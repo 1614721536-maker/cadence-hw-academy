@@ -1,0 +1,120 @@
+export type NavSection =
+  | 'dashboard'
+  | 'curriculum'
+  | 'projects'
+  | 'cheatsheet'
+  | 'calculators'
+  | 'quiz';
+
+export type DiagramId =
+  | 'cadence-flow'
+  | 'stackup-4-6'
+  | 'buck-loop'
+  | 'tb-pg-chain'
+  | 'proj-l1'
+  | 'proj-l2'
+  | 'proj-l3';
+
+export interface LessonConcept {
+  title: string;
+  body: string;
+  code?: string;
+}
+
+export interface CadenceStep {
+  menuPath: string;
+  detail: string;
+}
+
+export interface Lesson {
+  id: string;
+  stageId: string;
+  code: string;
+  title: string;
+  durationMin: number;
+  difficulty: '入门' | '进阶' | '实战';
+  summary: string;
+  objectives: string[];
+  diagramId?: DiagramId;
+  concepts: LessonConcept[];
+  cadenceSteps: CadenceStep[];
+  pitfalls: string[];
+  practiceTask: string;
+}
+
+export interface Stage {
+  id: string;
+  number: number;
+  title: string;
+  subtitle: string;
+  badge: string;
+}
+
+export interface ProjectCheckItem {
+  id: string;
+  phase: '原理图' | 'Layout' | 'DFM/生产' | '上电Debug';
+  text: string;
+}
+
+export interface ProjectSpec {
+  id: string;
+  level: 1 | 2 | 3;
+  badge: string;
+  title: string;
+  subtitle: string;
+  layers: string;
+  summary: string;
+  diagramId: DiagramId;
+  specs: { label: string; value: string }[];
+  keyChips: { part: string; role: string; reason: string }[];
+  stackup: { layer: string; name: string; usage: string; thickness: string }[];
+  cmRules: { rule: string; value: string; note: string }[];
+  layoutSteps: string[];
+  checklist: ProjectCheckItem[];
+}
+
+export type CheatCategory = 'orcad' | 'allegro' | 'env' | 'drc';
+
+export interface CheatEntry {
+  id: string;
+  category: 'orcad' | 'allegro';
+  shortcut: string;
+  command: string;
+  title: string;
+  detail: string;
+  group: string;
+}
+
+export interface DrcErrorEntry {
+  id: string;
+  code: string;
+  source: 'OrCAD/Netlist' | 'Allegro DRC';
+  meaning: string;
+  cause: string;
+  fix: string;
+}
+
+export interface QuizQuestion {
+  id: string;
+  stageId: string;
+  lessonId: string;
+  tag: string;
+  question: string;
+  options: [string, string, string, string];
+  answerIndex: 0 | 1 | 2 | 3;
+  explanation: string;
+}
+
+export interface UserProgress {
+  version: 1;
+  theme: 'dark' | 'light';
+  completedLessons: string[];
+  lessonNotes: Record<string, string>;
+  projectChecks: Record<string, string[]>;
+  quizHistory: {
+    totalAnswered: number;
+    totalCorrect: number;
+    wrongQuestionIds: string[];
+  };
+  updatedAt: string;
+}
