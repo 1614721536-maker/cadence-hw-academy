@@ -1,0 +1,393 @@
+import React, { useEffect, useState } from 'react';
+import {
+  AlertTriangle,
+  ArrowLeft,
+  ArrowRight,
+  BookOpen,
+  CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  Circle,
+  Clock,
+  NotebookPen,
+  Target,
+  Wrench,
+} from 'lucide-react';
+import type { UserProgress } from '../types';
+import { LESSONS, STAGES } from '../data/curriculum';
+import { EngineeringDiagram } from './diagrams/EngineeringDiagrams';
+
+interface CurriculumViewProps {
+  selectedLessonId: string;
+  progress: UserProgress;
+  onSelectLesson: (lessonId: string) => void;
+  onToggleComplete: (lessonId: string) => void;
+  onUpdateNote: (lessonId: string, note: string) => void;
+}
+
+export const CurriculumView: React.FC<CurriculumViewProps> = ({
+  selectedLessonId,
+  progress,
+  onSelectLesson,
+  onToggleComplete,
+  onUpdateNote,
+}) => {
+  const currentIndex = Math.max(
+    0,
+    LESSONS.findIndex((l) => l.id === selectedLessonId)
+  );
+  const lesson = LESSONS[currentIndex] ?? LESSONS[0];
+  const currentStage = STAGES.find((s) => s.id === lesson.stageId) ?? STAGES[0];
+  const completedSet = new Set(progress.completedLessons);
+  const isCompleted = completedSet.has(lesson.id);
+
+  const [expandedStages, setExpandedStages] = useState<Record<string, boolean>>(() => {
+    const initial: Record<string, boolean> = {};
+    for (const s of STAGES) {
+      initial[s.id] = true;
+    }
+    return initial;
+  });
+
+  useEffect(() => {
+    setExpandedStages((prev) =>
+      prev[lesson.stageId] ? prev : { ...prev, [lesson.stageId]: true }
+    );
+  }, [lesson.stageId]);
+
+  const toggleStage = (stageId: string) => {
+    setExpandedStages((prev) => ({ ...prev, [stageId]: !prev[stageId] }));
+  };
+
+  const prevLesson = currentIndex > 0 ? LESSONS[currentIndex - 1] : null;
+  const nextLesson = currentIndex < LESSONS.length - 1 ? LESSONS[currentIndex + 1] : null;
+  const noteText = progress.lessonNotes[lesson.id] ?? '';
+
+  return (
+    <div className="stack-lg">
+      <div className="page-header">
+        <div>
+          <h1 className="page-title">系统化 Cadence 硬件课程体系</h1>
+          <p className="page-subtitle">
+            6 大工程阶段 · 24 节高密度精讲课程（涵盖 17.4 / 22.1 / 23.1 菜单路径、真实避坑与 SI-V300 案例）
+          </p>
+        </div>
+        <span className="badge badge-green mono">
+          已掌握 {completedSet.size} / {LESSONS.length} 节
+        </span>
+      </div>
+
+      <div className="split-layout">
+        {/* Left Stage & Lesson Directory */}
+        <aside className="card stack-sm" style={{ padding: '14px' }} aria-label="课程目录">
+          <div className="flex-between" style={{ padding: '2px 4px 8px' }}>
+            <span style={{ fontWeight: 700, fontSize: '13.5px' }}>课程目录</span>
+            <span className="text-muted mono" style={{ fontSize: '11.5px' }}>
+              {Math.round((completedSet.size / LESSONS.length) * 100)}%
+            </span>
+          </div>
+
+          {STAGES.map((stage) => {
+            const stageLessons = LESSONS.filter((l) => l.stageId === stage.id);
+            const stageDone = stageLessons.filter((l) => completedSet.has(l.id)).length;
+            const open = expandedStages[stage.id] ?? true;
+
+            return (
+              <div
+                key={stage.id}
+                style={{
+                  border: '1px solid var(--border)',
+                  borderRadius: 'var(--radius-md)',
+                  overflow: 'hidden',
+                  background: 'var(--elevated)',
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={() => toggleStage(stage.id)}
+                  style={{
+                    width: '100%',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '8px',
+                    padding: '9px 10px',
+                    border: 'none',
+                    background: 'transparent',
+                    cursor: 'pointer',
+                    textAlign: 'left',
+                  }}
+                >
+                  <span className="flex-row" style={{ gap: '6px', minWidth: 0 }}>
+                    {open ? (
+                      <ChevronDown size={14} className="text-muted" />
+                    ) : (
+                      <ChevronRight size={14} className="text-muted" />
+                    )}
+                    <span
+                      style={{
+                        fontSize: '12.5px',
+                        fontWeight: 700,
+                        color: 'var(--text)',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      S{stage.number} · {stage.title}
+                    </span>
+                  </span>
+                  <span className="badge mono" style={{ fontSize: '10.5px' }}>
+                    {stageDone}/{stageLessons.length}
+                  </span>
+                </button>
+
+                {open && (
+                  <div
+                    className="stack-sm"
+                    style={{
+                      padding: '4px 6px 8px',
+                      gap: '4px',
+                      borderTop: '1px solid var(--border)',
+                      background: 'var(--panel)',
+                    }}
+                  >
+                    {stageLessons.map((item) => {
+                      const active = item.id === lesson.id;
+                      const done = completedSet.has(item.id);
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => onSelectLesson(item.id)}
+                          style={{
+                            width: '100%',
+                            display: 'flex',
+                            alignItems: 'flex-start',
+                            gap: '8px',
+                            padding: '7px 8px',
+                            borderRadius: 'var(--radius-sm)',
+                            border: active
+                              ? '1px solid var(--accent)'
+                              : '1px solid transparent',
+                            background: active ? 'var(--accent-soft)' : 'transparent',
+                            color: active ? 'var(--accent)' : 'var(--text)',
+                            textAlign: 'left',
+                            cursor: 'pointer',
+                            fontSize: '12.5px',
+                            lineHeight: 1.4,
+                          }}
+                        >
+                          <span style={{ marginTop: '2px', flexShrink: 0 }}>
+                            {done ? (
+                              <CheckCircle2 size={14} className="text-green" />
+                            ) : (
+                              <Circle size={14} className="text-muted" />
+                            )}
+                          </span>
+                          <span>
+                            <span className="mono" style={{ fontWeight: 700, marginRight: '5px' }}>
+                              {item.code}
+                            </span>
+                            <span>{item.title}</span>
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </aside>
+
+        {/* Right Main Lesson Reader */}
+        <article className="stack-md">
+          {/* Lesson Header */}
+          <div className="card stack-md">
+            <div className="flex-between flex-wrap">
+              <div className="flex-row flex-wrap" style={{ gap: '8px' }}>
+                <span className="badge badge-accent">
+                  阶段 {currentStage.number} · {currentStage.title}
+                </span>
+                <span className="badge mono">{lesson.code}</span>
+                <span
+                  className={`badge ${
+                    lesson.difficulty === '实战'
+                      ? 'badge-amber'
+                      : lesson.difficulty === '进阶'
+                        ? 'badge-accent'
+                        : 'badge-green'
+                  }`}
+                >
+                  {lesson.difficulty}
+                </span>
+                <span className="badge">
+                  <Clock size={12} /> {lesson.durationMin} 分钟
+                </span>
+              </div>
+
+              <button
+                type="button"
+                className={`btn btn-sm ${isCompleted ? 'btn-success' : 'btn-primary'}`}
+                onClick={() => onToggleComplete(lesson.id)}
+              >
+                <CheckCircle2 size={15} />
+                <span>{isCompleted ? '已掌握（点击取消）' : '标记本节已掌握'}</span>
+              </button>
+            </div>
+
+            <div className="stack-sm">
+              <h2 style={{ fontSize: '20px', fontWeight: 700 }}>{lesson.title}</h2>
+              <p className="text-muted" style={{ fontSize: '13.5px' }}>
+                {lesson.summary}
+              </p>
+            </div>
+
+            {/* Learning Objectives */}
+            <div className="callout callout-accent stack-sm">
+              <div className="flex-row" style={{ gap: '6px', fontWeight: 700, color: 'var(--accent)' }}>
+                <Target size={15} />
+                <span>本节学习目标</span>
+              </div>
+              <ul style={{ margin: 0, paddingLeft: '20px' }} className="stack-sm">
+                {lesson.objectives.map((obj) => (
+                  <li key={obj} style={{ fontSize: '13px' }}>
+                    {obj}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+
+          {/* Optional Engineering Diagram */}
+          {lesson.diagramId && <EngineeringDiagram diagramId={lesson.diagramId} />}
+
+          {/* Core Engineering Concepts */}
+          <div className="card stack-md">
+            <h3 className="card-title">
+              <BookOpen size={16} className="text-accent" />
+              <span>核心工程原理与实战精讲</span>
+            </h3>
+            <div className="stack-md">
+              {lesson.concepts.map((concept, idx) => (
+                <div key={concept.title} className="card-elevated stack-sm">
+                  <div style={{ fontWeight: 700, fontSize: '14.5px', color: 'var(--text)' }}>
+                    {idx + 1}. {concept.title}
+                  </div>
+                  <p style={{ fontSize: '13.5px', whiteSpace: 'pre-line', color: 'var(--text)' }}>
+                    {concept.body}
+                  </p>
+                  {concept.code && <pre className="code-block">{concept.code}</pre>}
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Cadence Step-by-Step Procedures */}
+          <div className="card stack-md">
+            <h3 className="card-title">
+              <Wrench size={16} className="text-green" />
+              <span>Cadence OrCAD / Allegro 标准实操步骤</span>
+            </h3>
+            <div className="step-list">
+              {lesson.cadenceSteps.map((step, idx) => (
+                <div key={`${lesson.id}-step-${idx}`} className="step-item">
+                  <span className="step-num">{idx + 1}</span>
+                  <div className="stack-sm" style={{ gap: '4px', minWidth: 0, flex: 1 }}>
+                    <div
+                      className="mono"
+                      style={{
+                        fontSize: '12.5px',
+                        fontWeight: 700,
+                        color: 'var(--accent)',
+                        wordBreak: 'break-word',
+                      }}
+                    >
+                      {step.menuPath}
+                    </div>
+                    <div style={{ fontSize: '13px', color: 'var(--text)' }}>{step.detail}</div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Common Pitfalls & Hands-on Practice */}
+          <div className="grid-2">
+            <div className="card stack-sm" style={{ borderColor: 'rgba(245, 158, 11, 0.4)' }}>
+              <h3 className="card-title text-amber">
+                <AlertTriangle size={16} />
+                <span>新人高频踩坑与排雷指南</span>
+              </h3>
+              <ul style={{ margin: 0, paddingLeft: '18px' }} className="stack-sm">
+                {lesson.pitfalls.map((pit) => (
+                  <li key={pit} style={{ fontSize: '13px' }}>
+                    {pit}
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            <div className="card stack-sm" style={{ borderColor: 'rgba(16, 185, 129, 0.4)' }}>
+              <h3 className="card-title text-green">
+                <CheckCircle2 size={16} />
+                <span>课后动手实战任务</span>
+              </h3>
+              <p style={{ fontSize: '13.5px', lineHeight: 1.7 }}>{lesson.practiceTask}</p>
+            </div>
+          </div>
+
+          {/* Personal Auto-Saved Notes */}
+          <div className="card stack-sm">
+            <div className="flex-between flex-wrap">
+              <h3 className="card-title">
+                <NotebookPen size={16} className="text-accent" />
+                <span>本节个人学习笔记与项目心得</span>
+              </h3>
+              <span className="badge badge-green">输入即自动保存到本地</span>
+            </div>
+            <textarea
+              className="textarea"
+              value={noteText}
+              onChange={(e) => onUpdateNote(lesson.id, e.target.value)}
+              placeholder={`记录你在 ${lesson.code} 中遇到的 Cadence 操作细节、公式换算或板级调试经验…`}
+            />
+          </div>
+
+          {/* Footer Navigation */}
+          <div className="flex-between flex-wrap">
+            <button
+              type="button"
+              className="btn"
+              disabled={!prevLesson}
+              onClick={() => prevLesson && onSelectLesson(prevLesson.id)}
+            >
+              <ArrowLeft size={15} />
+              <span>{prevLesson ? `上一节：${prevLesson.code}` : '已是第一节'}</span>
+            </button>
+
+            <button
+              type="button"
+              className={`btn ${isCompleted ? 'btn-success' : 'btn-primary'}`}
+              onClick={() => onToggleComplete(lesson.id)}
+            >
+              <CheckCircle2 size={15} />
+              <span>{isCompleted ? '本节已打卡掌握' : '学完打卡并标记掌握'}</span>
+            </button>
+
+            <button
+              type="button"
+              className="btn"
+              disabled={!nextLesson}
+              onClick={() => nextLesson && onSelectLesson(nextLesson.id)}
+            >
+              <span>{nextLesson ? `下一节：${nextLesson.code}` : '已是最后一节'}</span>
+              <ArrowRight size={15} />
+            </button>
+          </div>
+        </article>
+      </div>
+    </div>
+  );
+};

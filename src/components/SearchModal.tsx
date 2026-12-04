@@ -1,0 +1,345 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AlertTriangle,
+  BookOpen,
+  GraduationCap,
+  Layers,
+  Search,
+  Terminal,
+  X,
+} from 'lucide-react';
+import type { CheatCategory } from '../types';
+import { LESSONS, STAGES } from '../data/curriculum';
+import { PROJECTS } from '../data/projects';
+import { ALLEGRO_CHEATS, DRC_ERRORS, ORCAD_CHEATS } from '../data/cheatsheet';
+import { QUIZ_QUESTIONS } from '../data/quiz';
+
+interface SearchResult {
+  id: string;
+  kind: 'lesson' | 'project' | 'orcad' | 'allegro' | 'drc' | 'quiz';
+  badge: string;
+  title: string;
+  subtitle: string;
+  targetId: string;
+  searchHint?: string;
+}
+
+interface SearchModalProps {
+  open: boolean;
+  onClose: () => void;
+  onOpenLesson: (lessonId: string) => void;
+  onOpenProject: (projectId: string) => void;
+  onOpenCheatsheet: (tab: CheatCategory, query?: string) => void;
+  onOpenQuizQuestion: (questionId: string) => void;
+}
+
+const STAGE_TITLE_MAP = new Map(STAGES.map((s) => [s.id, `阶段 ${s.number} · ${s.title}`]));
+
+export const SearchModal: React.FC<SearchModalProps> = ({
+  open,
+  onClose,
+  onOpenLesson,
+  onOpenProject,
+  onOpenCheatsheet,
+  onOpenQuizQuestion,
+}) => {
+  const [query, setQuery] = useState('');
+  const [activeIndex, setActiveIndex] = useState(0);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (open) {
+      setQuery('');
+      setActiveIndex(0);
+      setTimeout(() => inputRef.current?.focus(), 20);
+    }
+  }, [open]);
+
+  const allItems = useMemo(() => {
+    const items: { result: SearchResult; haystack: string }[] = [];
+
+    for (const lesson of LESSONS) {
+      const stageLabel = STAGE_TITLE_MAP.get(lesson.stageId) ?? lesson.stageId;
+      items.push({
+        result: {
+          id: `lesson:${lesson.id}`,
+          kind: 'lesson',
+          badge: `课程 ${lesson.code}`,
+          title: lesson.title,
+          subtitle: `${stageLabel} — ${lesson.summary}`,
+          targetId: lesson.id,
+        },
+        haystack: [
+          lesson.code,
+          lesson.title,
+          lesson.summary,
+          stageLabel,
+          ...lesson.objectives,
+          ...lesson.concepts.map((c) => `${c.title} ${c.body}`),
+          ...lesson.cadenceSteps.map((s) => `${s.menuPath} ${s.detail}`),
+          ...lesson.pitfalls,
+        ]
+          .join(' ')
+          .toLowerCase(),
+      });
+    }
+
+    for (const project of PROJECTS) {
+      items.push({
+        result: {
+          id: `project:${project.id}`,
+          kind: 'project',
+          badge: `Level ${project.level} 实战`,
+          title: project.title,
+          subtitle: `${project.layers} — ${project.subtitle}`,
+          targetId: project.id,
+        },
+        haystack: [
+          project.title,
+          project.subtitle,
+          project.summary,
+          project.layers,
+          ...project.keyChips.map((c) => `${c.part} ${c.role}`),
+          ...project.cmRules.map((r) => `${r.rule} ${r.value}`),
+        ]
+          .join(' ')
+          .toLowerCase(),
+      });
+    }
+
+    for (const c of ORCAD_CHEATS) {
+      items.push({
+        result: {
+          id: `orcad:${c.id}`,
+          kind: 'orcad',
+          badge: 'OrCAD',
+          title: `${c.title}（${c.shortcut}）`,
+          subtitle: `${c.command} — ${c.detail}`,
+          targetId: c.id,
+          searchHint: c.title,
+        },
+        haystack: `${c.title} ${c.shortcut} ${c.command} ${c.detail} ${c.group} orcad`.toLowerCase(),
+      });
+    }
+
+    for (const c of ALLEGRO_CHEATS) {
+      items.push({
+        result: {
+          id: `allegro:${c.id}`,
+          kind: 'allegro',
+          badge: 'Allegro',
+          title: `${c.title}（${c.shortcut}）`,
+          subtitle: `${c.command} — ${c.detail}`,
+          targetId: c.id,
+          searchHint: c.command,
+        },
+        haystack: `${c.title} ${c.shortcut} ${c.command} ${c.detail} ${c.group} allegro`.toLowerCase(),
+      });
+    }
+
+    for (const d of DRC_ERRORS) {
+      items.push({
+        result: {
+          id: `drc:${d.id}`,
+          kind: 'drc',
+          badge: `DRC · ${d.code}`,
+          title: `${d.code} — ${d.meaning}`,
+          subtitle: `${d.cause}｜修复：${d.fix}`,
+          targetId: d.id,
+          searchHint: d.code,
+        },
+        haystack: `${d.code} ${d.source} ${d.meaning} ${d.cause} ${d.fix} drc`.toLowerCase(),
+      });
+    }
+
+    for (const q of QUIZ_QUESTIONS) {
+      items.push({
+        result: {
+          id: `quiz:${q.id}`,
+          kind: 'quiz',
+          badge: `题库 · ${q.tag}`,
+          title: q.question,
+          subtitle: q.explanation,
+          targetId: q.id,
+        },
+        haystack: `${q.tag} ${q.question} ${q.options.join(' ')} ${q.explanation}`.toLowerCase(),
+      });
+    }
+
+    return items;
+  }, []);
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) {
+      // Show curated quick-start suggestions
+      return [
+        ...allItems.filter((item) => item.result.kind === 'lesson').slice(0, 4),
+        ...allItems.filter((item) => item.result.kind === 'project'),
+        ...allItems.filter((item) => item.result.kind === 'drc').slice(0, 3),
+      ].map((item) => item.result);
+    }
+
+    const tokens = q.split(/\s+/).filter(Boolean);
+    return allItems
+      .filter((item) => tokens.every((token) => item.haystack.includes(token)))
+      .slice(0, 28)
+      .map((item) => item.result);
+  }, [allItems, query]);
+
+  useEffect(() => {
+    setActiveIndex(0);
+  }, [query]);
+
+  const handleSelect = (item: SearchResult) => {
+    switch (item.kind) {
+      case 'lesson':
+        onOpenLesson(item.targetId);
+        break;
+      case 'project':
+        onOpenProject(item.targetId);
+        break;
+      case 'orcad':
+        onOpenCheatsheet('orcad', item.searchHint ?? query);
+        break;
+      case 'allegro':
+        onOpenCheatsheet('allegro', item.searchHint ?? query);
+        break;
+      case 'drc':
+        onOpenCheatsheet('drc', item.searchHint ?? query);
+        break;
+      case 'quiz':
+        onOpenQuizQuestion(item.targetId);
+        break;
+    }
+    onClose();
+  };
+
+  if (!open) return null;
+
+  const renderIcon = (kind: SearchResult['kind']) => {
+    switch (kind) {
+      case 'lesson':
+        return <BookOpen size={15} className="text-accent" />;
+      case 'project':
+        return <Layers size={15} className="text-green" />;
+      case 'drc':
+        return <AlertTriangle size={15} className="text-amber" />;
+      case 'quiz':
+        return <GraduationCap size={15} className="text-accent" />;
+      default:
+        return <Terminal size={15} className="text-muted" />;
+    }
+  };
+
+  return (
+    <div
+      className="modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label="全局搜索"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="modal-dialog">
+        <div className="modal-search-header">
+          <Search size={18} className="text-accent" />
+          <input
+            ref={inputRef}
+            type="text"
+            className="modal-search-input"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="搜索课程、SI-V300、ALG0036、BGA、LTM4657、等长、TLP4176G…"
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                setActiveIndex((prev) => (filtered.length > 0 ? (prev + 1) % filtered.length : 0));
+              } else if (e.key === 'ArrowUp') {
+                e.preventDefault();
+                setActiveIndex((prev) =>
+                  filtered.length > 0 ? (prev - 1 + filtered.length) % filtered.length : 0
+                );
+              } else if (e.key === 'Enter' && filtered[activeIndex]) {
+                e.preventDefault();
+                handleSelect(filtered[activeIndex]);
+              } else if (e.key === 'Escape') {
+                onClose();
+              }
+            }}
+          />
+          <button type="button" className="btn btn-ghost btn-sm" onClick={onClose} aria-label="关闭搜索">
+            <X size={16} />
+          </button>
+        </div>
+
+        <div className="modal-search-results">
+          {filtered.length === 0 ? (
+            <div style={{ padding: '28px 16px', textAlign: 'center', color: 'var(--muted)' }}>
+              未找到与 “{query}” 匹配的内容，建议尝试更短的关键词（如 BGA、DRC、差分、光耦）。
+            </div>
+          ) : (
+            filtered.map((item, idx) => (
+              <button
+                key={item.id}
+                type="button"
+                className={`search-result-item ${idx === activeIndex ? 'active' : ''}`}
+                onMouseEnter={() => setActiveIndex(idx)}
+                onClick={() => handleSelect(item)}
+              >
+                <div className="flex-row" style={{ alignItems: 'flex-start', minWidth: 0, flex: 1 }}>
+                  <span style={{ marginTop: '2px', flexShrink: 0 }}>{renderIcon(item.kind)}</span>
+                  <div style={{ minWidth: 0, flex: 1 }}>
+                    <div
+                      style={{
+                        fontWeight: 600,
+                        fontSize: '13.5px',
+                        color: 'var(--text)',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {item.title}
+                    </div>
+                    <div
+                      style={{
+                        fontSize: '12px',
+                        color: 'var(--muted)',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                        marginTop: '2px',
+                      }}
+                    >
+                      {item.subtitle}
+                    </div>
+                  </div>
+                </div>
+                <span className="badge badge-accent">{item.badge}</span>
+              </button>
+            ))
+          )}
+        </div>
+
+        <div
+          className="flex-between"
+          style={{
+            padding: '10px 16px',
+            borderTop: '1px solid var(--border)',
+            fontSize: '11.5px',
+            color: 'var(--muted)',
+          }}
+        >
+          <span>共检索 24 节课程 · 3 个实战项目 · 68 条速查/DRC · 30 道工程题</span>
+          <span className="flex-row" style={{ gap: '6px' }}>
+            <span className="kbd">↑↓</span>
+            <span className="kbd">Enter</span>
+            <span className="kbd">Esc</span>
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+};

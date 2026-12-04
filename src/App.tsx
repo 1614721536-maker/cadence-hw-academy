@@ -1,0 +1,290 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { Cpu, Menu, Search } from 'lucide-react';
+import type { CheatCategory, NavSection, UserProgress } from './types';
+import { createDefaultProgress, loadProgress, saveProgress } from './utils/storage';
+import { Sidebar } from './components/Sidebar';
+import { SearchModal } from './components/SearchModal';
+import { Dashboard } from './components/Dashboard';
+import { CurriculumView } from './components/CurriculumView';
+import { ProjectsLab } from './components/ProjectsLab';
+import { CheatsheetView } from './components/CheatsheetView';
+import { CalculatorsView } from './components/CalculatorsView';
+import { QuizView } from './components/QuizView';
+
+export const App: React.FC = () => {
+  const [progress, setProgress] = useState<UserProgress>(() => loadProgress());
+  const [activeSection, setActiveSection] = useState<NavSection>('dashboard');
+  const [selectedLessonId, setSelectedLessonId] = useState<string>('s1-1');
+  const [selectedProjectId, setSelectedProjectId] = useState<string>('proj-l1');
+  const [cheatsheetTab, setCheatsheetTab] = useState<CheatCategory>('orcad');
+  const [cheatsheetQuery, setCheatsheetQuery] = useState<string>('');
+  const [focusQuestionId, setFocusQuestionId] = useState<string | null>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  // Persist progress and synchronize document theme attribute
+  useEffect(() => {
+    saveProgress(progress);
+    document.documentElement.setAttribute('data-theme', progress.theme);
+  }, [progress]);
+
+  // Global Ctrl+K / Cmd+K search modal shortcut
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setSearchOpen((prev) => !prev);
+      } else if (e.key === 'Escape') {
+        setSearchOpen(false);
+        setMobileMenuOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
+
+  const updateProgress = useCallback((updater: (prev: UserProgress) => UserProgress) => {
+    setProgress((prev) => ({
+      ...updater(prev),
+      updatedAt: new Date().toISOString(),
+    }));
+  }, []);
+
+  const handleToggleTheme = useCallback(() => {
+    updateProgress((prev) => ({
+      ...prev,
+      theme: prev.theme === 'dark' ? 'light' : 'dark',
+    }));
+  }, [updateProgress]);
+
+  const handleToggleLessonComplete = useCallback(
+    (lessonId: string) => {
+      updateProgress((prev) => {
+        const exists = prev.completedLessons.includes(lessonId);
+        return {
+          ...prev,
+          completedLessons: exists
+            ? prev.completedLessons.filter((id) => id !== lessonId)
+            : [...prev.completedLessons, lessonId],
+        };
+      });
+    },
+    [updateProgress]
+  );
+
+  const handleUpdateLessonNote = useCallback(
+    (lessonId: string, note: string) => {
+      updateProgress((prev) => ({
+        ...prev,
+        lessonNotes: {
+          ...prev.lessonNotes,
+          [lessonId]: note,
+        },
+      }));
+    },
+    [updateProgress]
+  );
+
+  const handleToggleProjectCheck = useCallback(
+    (projectId: string, checkId: string) => {
+      updateProgress((prev) => {
+        const current = prev.projectChecks[projectId] ?? [];
+        const exists = current.includes(checkId);
+        return {
+          ...prev,
+          projectChecks: {
+            ...prev.projectChecks,
+            [projectId]: exists
+              ? current.filter((id) => id !== checkId)
+              : [...current, checkId],
+          },
+        };
+      });
+    },
+    [updateProgress]
+  );
+
+  const handleRecordQuizAnswer = useCallback(
+    (questionId: string, isCorrect: boolean) => {
+      updateProgress((prev) => {
+        const wrongSet = new Set(prev.quizHistory.wrongQuestionIds);
+        if (!isCorrect) {
+          wrongSet.add(questionId);
+        }
+        return {
+          ...prev,
+          quizHistory: {
+            totalAnswered: prev.quizHistory.totalAnswered + 1,
+            totalCorrect: prev.quizHistory.totalCorrect + (isCorrect ? 1 : 0),
+            wrongQuestionIds: Array.from(wrongSet),
+          },
+        };
+      });
+    },
+    [updateProgress]
+  );
+
+  const handleRemoveWrongQuestion = useCallback(
+    (questionId: string) => {
+      updateProgress((prev) => ({
+        ...prev,
+        quizHistory: {
+          ...prev.quizHistory,
+          wrongQuestionIds: prev.quizHistory.wrongQuestionIds.filter((id) => id !== questionId),
+        },
+      }));
+    },
+    [updateProgress]
+  );
+
+  const handleImportProgress = useCallback((data: UserProgress) => {
+    setProgress({
+      ...data,
+      updatedAt: new Date().toISOString(),
+    });
+  }, []);
+
+  const handleResetProgress = useCallback(() => {
+    const fresh = createDefaultProgress();
+    setProgress(fresh);
+  }, []);
+
+  const handleNavigate = useCallback((section: NavSection) => {
+    setActiveSection(section);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
+  const handleOpenLesson = useCallback((lessonId: string) => {
+    setSelectedLessonId(lessonId);
+    setActiveSection('curriculum');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
+  const handleOpenProject = useCallback((projectId: string) => {
+    setSelectedProjectId(projectId);
+    setActiveSection('projects');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
+  const handleOpenCheatsheet = useCallback((tab: CheatCategory, query = '') => {
+    setCheatsheetTab(tab);
+    setCheatsheetQuery(query);
+    setActiveSection('cheatsheet');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
+  const handleOpenQuizQuestion = useCallback((questionId: string) => {
+    setFocusQuestionId(questionId);
+    setActiveSection('quiz');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
+  const handleClearFocusQuestion = useCallback(() => {
+    setFocusQuestionId(null);
+  }, []);
+
+  return (
+    <div className="app-shell">
+      <Sidebar
+        activeSection={activeSection}
+        progress={progress}
+        mobileOpen={mobileMenuOpen}
+        onCloseMobile={() => setMobileMenuOpen(false)}
+        onNavigate={handleNavigate}
+        onOpenSearch={() => setSearchOpen(true)}
+        onToggleTheme={handleToggleTheme}
+      />
+
+      <div className="main-area">
+        {/* Mobile Top Navigation Bar */}
+        <header className="mobile-topbar">
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() => setMobileMenuOpen(true)}
+            aria-label="打开导航菜单"
+          >
+            <Menu size={16} />
+          </button>
+          <div className="flex-row" style={{ gap: '8px', fontWeight: 700 }}>
+            <Cpu size={17} className="text-accent" />
+            <span>Cadence 硬件学院</span>
+          </div>
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() => setSearchOpen(true)}
+            aria-label="全局搜索"
+          >
+            <Search size={16} />
+          </button>
+        </header>
+
+        <main className="main-content">
+          {activeSection === 'dashboard' && (
+            <Dashboard
+              progress={progress}
+              onNavigate={handleNavigate}
+              onOpenLesson={handleOpenLesson}
+              onOpenProject={handleOpenProject}
+              onImportProgress={handleImportProgress}
+              onResetProgress={handleResetProgress}
+            />
+          )}
+
+          {activeSection === 'curriculum' && (
+            <CurriculumView
+              selectedLessonId={selectedLessonId}
+              progress={progress}
+              onSelectLesson={setSelectedLessonId}
+              onToggleComplete={handleToggleLessonComplete}
+              onUpdateNote={handleUpdateLessonNote}
+            />
+          )}
+
+          {activeSection === 'projects' && (
+            <ProjectsLab
+              selectedProjectId={selectedProjectId}
+              progress={progress}
+              onSelectProject={setSelectedProjectId}
+              onToggleCheck={handleToggleProjectCheck}
+            />
+          )}
+
+          {activeSection === 'cheatsheet' && (
+            <CheatsheetView
+              activeTab={cheatsheetTab}
+              searchQuery={cheatsheetQuery}
+              onTabChange={setCheatsheetTab}
+              onSearchChange={setCheatsheetQuery}
+            />
+          )}
+
+          {activeSection === 'calculators' && <CalculatorsView />}
+
+          {activeSection === 'quiz' && (
+            <QuizView
+              progress={progress}
+              focusQuestionId={focusQuestionId}
+              onClearFocusQuestion={handleClearFocusQuestion}
+              onRecordAnswer={handleRecordQuizAnswer}
+              onRemoveWrong={handleRemoveWrongQuestion}
+              onOpenLesson={handleOpenLesson}
+            />
+          )}
+        </main>
+      </div>
+
+      <SearchModal
+        open={searchOpen}
+        onClose={() => setSearchOpen(false)}
+        onOpenLesson={handleOpenLesson}
+        onOpenProject={handleOpenProject}
+        onOpenCheatsheet={handleOpenCheatsheet}
+        onOpenQuizQuestion={handleOpenQuizQuestion}
+      />
+    </div>
+  );
+};
+
+export default App;

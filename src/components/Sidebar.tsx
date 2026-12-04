@@ -1,0 +1,198 @@
+import React from 'react';
+import {
+  BookOpen,
+  Calculator,
+  CheckCircle2,
+  Cpu,
+  GraduationCap,
+  Layers,
+  LayoutDashboard,
+  Moon,
+  Search,
+  Sun,
+  Terminal,
+  X,
+} from 'lucide-react';
+import type { NavSection, UserProgress } from '../types';
+import { LESSONS } from '../data/curriculum';
+import { PROJECTS } from '../data/projects';
+import { QUIZ_QUESTIONS } from '../data/quiz';
+
+interface SidebarProps {
+  activeSection: NavSection;
+  progress: UserProgress;
+  mobileOpen: boolean;
+  onCloseMobile: () => void;
+  onNavigate: (section: NavSection) => void;
+  onOpenSearch: () => void;
+  onToggleTheme: () => void;
+}
+
+export const Sidebar: React.FC<SidebarProps> = ({
+  activeSection,
+  progress,
+  mobileOpen,
+  onCloseMobile,
+  onNavigate,
+  onOpenSearch,
+  onToggleTheme,
+}) => {
+  const totalLessons = LESSONS.length;
+  const completedLessonsCount = progress.completedLessons.length;
+  const totalProjectChecks = PROJECTS.reduce((sum, p) => sum + p.checklist.length, 0);
+  const completedChecksCount = PROJECTS.reduce((sum, p) => {
+    const validIds = new Set(p.checklist.map((item) => item.id));
+    const checked = (progress.projectChecks[p.id] ?? []).filter((id) => validIds.has(id));
+    return sum + checked.length;
+  }, 0);
+
+  const overallPercent = Math.round(
+    ((completedLessonsCount + completedChecksCount) / (totalLessons + totalProjectChecks)) * 100
+  );
+
+  const navItems: {
+    id: NavSection;
+    label: string;
+    icon: React.ReactNode;
+    badge: string;
+  }[] = [
+    {
+      id: 'dashboard',
+      label: '学习总览',
+      icon: <LayoutDashboard size={17} />,
+      badge: `${overallPercent}%`,
+    },
+    {
+      id: 'curriculum',
+      label: '系统课程',
+      icon: <BookOpen size={17} />,
+      badge: `${completedLessonsCount}/${totalLessons}`,
+    },
+    {
+      id: 'projects',
+      label: '3 级实战工坊',
+      icon: <Layers size={17} />,
+      badge: `${completedChecksCount}/${totalProjectChecks}`,
+    },
+    {
+      id: 'cheatsheet',
+      label: 'Cadence 速查辞典',
+      icon: <Terminal size={17} />,
+      badge: 'ENV/DRC',
+    },
+    {
+      id: 'calculators',
+      label: '硬件计算器',
+      icon: <Calculator size={17} />,
+      badge: '6 合 1',
+    },
+    {
+      id: 'quiz',
+      label: '自测与错题本',
+      icon: <GraduationCap size={17} />,
+      badge:
+        progress.quizHistory.wrongQuestionIds.length > 0
+          ? `错 ${progress.quizHistory.wrongQuestionIds.length}`
+          : `${QUIZ_QUESTIONS.length} 题`,
+    },
+  ];
+
+  const handleSelect = (id: NavSection) => {
+    onNavigate(id);
+    onCloseMobile();
+  };
+
+  return (
+    <>
+      <div
+        className={`mobile-drawer-backdrop ${mobileOpen ? 'open' : ''}`}
+        onClick={onCloseMobile}
+        aria-hidden="true"
+      />
+      <aside className={`sidebar ${mobileOpen ? 'open' : ''}`} aria-label="主导航">
+        <div className="flex-between">
+          <div className="sidebar-brand">
+            <span className="sidebar-brand-icon">
+              <Cpu size={20} />
+            </span>
+            <div>
+              <div className="sidebar-brand-title">Cadence 硬件学院</div>
+              <div className="sidebar-brand-sub">OrCAD · Allegro · SI-V300</div>
+            </div>
+          </div>
+          {mobileOpen && (
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={onCloseMobile}
+              aria-label="关闭导航"
+            >
+              <X size={16} />
+            </button>
+          )}
+        </div>
+
+        <button
+          type="button"
+          className="sidebar-search-btn"
+          onClick={() => {
+            onCloseMobile();
+            onOpenSearch();
+          }}
+        >
+          <span className="flex-row" style={{ gap: '8px' }}>
+            <Search size={15} />
+            <span>全局搜索课程 / DRC…</span>
+          </span>
+          <span className="kbd">Ctrl K</span>
+        </button>
+
+        <nav className="sidebar-nav">
+          {navItems.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className={`nav-item ${activeSection === item.id ? 'active' : ''}`}
+              onClick={() => handleSelect(item.id)}
+            >
+              {item.icon}
+              <span className="nav-item-label">{item.label}</span>
+              <span className="nav-item-badge">{item.badge}</span>
+            </button>
+          ))}
+        </nav>
+
+        <div className="sidebar-footer">
+          <div className="stack-sm" style={{ gap: '6px' }}>
+            <div className="flex-between" style={{ fontSize: '12px' }}>
+              <span className="text-muted flex-row" style={{ gap: '5px' }}>
+                <CheckCircle2 size={13} className="text-green" />
+                综合掌握进度
+              </span>
+              <span className="mono" style={{ fontWeight: 700, color: 'var(--accent)' }}>
+                {overallPercent}%
+              </span>
+            </div>
+            <div className="progress-track">
+              <div className="progress-fill" style={{ width: `${overallPercent}%` }} />
+            </div>
+          </div>
+
+          <button type="button" className="btn" onClick={onToggleTheme} style={{ width: '100%' }}>
+            {progress.theme === 'dark' ? (
+              <>
+                <Sun size={15} />
+                <span>切换浅色文档主题</span>
+              </>
+            ) : (
+              <>
+                <Moon size={15} />
+                <span>切换深色 EDA 主题</span>
+              </>
+            )}
+          </button>
+        </div>
+      </aside>
+    </>
+  );
+};
