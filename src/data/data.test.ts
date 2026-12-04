@@ -35,8 +35,9 @@ describe('projects data integrity', () => {
     expect(PROJECTS.map((p) => p.level)).toEqual([1, 2, 3]);
   });
 
-  it('has globally unique checklist IDs and complete sections per project', () => {
+  it('has globally unique checklist IDs, covers all 4 phases, and has complete sections per project', () => {
     const allCheckIds = new Set<string>();
+    const requiredPhases = ['原理图', 'Layout', 'DFM/生产', '上电Debug'] as const;
 
     for (const project of PROJECTS) {
       expect(project.specs.length).toBeGreaterThan(0);
@@ -45,6 +46,11 @@ describe('projects data integrity', () => {
       expect(project.cmRules.length).toBeGreaterThan(0);
       expect(project.layoutSteps.length).toBeGreaterThan(0);
       expect(project.checklist.length).toBeGreaterThan(0);
+
+      const phases = new Set(project.checklist.map((item) => item.phase));
+      for (const phase of requiredPhases) {
+        expect(phases.has(phase)).toBe(true);
+      }
 
       for (const item of project.checklist) {
         expect(allCheckIds.has(item.id)).toBe(false);
@@ -59,13 +65,22 @@ describe('projects data integrity', () => {
 });
 
 describe('cheatsheet data integrity', () => {
-  it('meets minimum counts and contains practical env directives', () => {
+  it('meets minimum counts and contains valid copy-ready env directives without inline comments', () => {
     expect(ORCAD_CHEATS.length).toBeGreaterThanOrEqual(22);
     expect(ALLEGRO_CHEATS.length).toBeGreaterThanOrEqual(24);
     expect(DRC_ERRORS.length).toBeGreaterThanOrEqual(16);
 
     expect(ENV_TEMPLATE).toContain('funckey');
     expect(ENV_TEMPLATE).toContain('psmpath');
+
+    const commandLines = ENV_TEMPLATE.split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter((line) => line.startsWith('funckey ') || line.startsWith('set '));
+
+    expect(commandLines.length).toBeGreaterThan(0);
+    for (const line of commandLines) {
+      expect(line).not.toContain('#');
+    }
   });
 
   it('has unique IDs across all cheat and DRC entries', () => {
@@ -79,13 +94,13 @@ describe('cheatsheet data integrity', () => {
 });
 
 describe('quiz data integrity', () => {
-  it('has 30 unique questions with 5 per stage and valid lesson references', () => {
+  it('has 30 unique questions with 5 per stage and consistent stage/lesson references', () => {
     expect(QUIZ_QUESTIONS).toHaveLength(30);
 
     const quizIds = new Set(QUIZ_QUESTIONS.map((q) => q.id));
     expect(quizIds.size).toBe(30);
 
-    const validLessonIds = new Set(LESSONS.map((l) => l.id));
+    const lessonById = new Map(LESSONS.map((l) => [l.id, l]));
 
     for (const stage of STAGES) {
       const stageQuestions = QUIZ_QUESTIONS.filter((q) => q.stageId === stage.id);
@@ -93,7 +108,9 @@ describe('quiz data integrity', () => {
     }
 
     for (const q of QUIZ_QUESTIONS) {
-      expect(validLessonIds.has(q.lessonId)).toBe(true);
+      const lesson = lessonById.get(q.lessonId);
+      expect(lesson).toBeDefined();
+      expect(q.stageId).toBe(lesson?.stageId);
       expect(q.options).toHaveLength(4);
       expect([0, 1, 2, 3]).toContain(q.answerIndex);
       expect(q.explanation.trim().length).toBeGreaterThan(0);

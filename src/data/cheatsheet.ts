@@ -487,49 +487,76 @@ set devpath = ./03_lib/devices D:/Cadence_Lib/devices $devpath
 set steppath = ./03_lib/step3d D:/Cadence_Lib/step3d $steppath
 
 # ----------------------------------------------------------------------------
-# 2. 核心高频操作 funckey (单键免回车，全左手覆盖)
+# 2. 核心高频操作 funckey (单键免回车，全左手覆盖；注：Allegro 仅支持整行 # 注释)
 # ----------------------------------------------------------------------------
-funckey f mirror                  # F: 器件镜像到背面 (Bottom)
-funckey s add connect             # S: 开始交互式布线
-funckey d delete                  # D: 删除线段/过孔/元素
-funckey m move                    # M: 移动器件或丝印文字
-funckey r iangle 90               # R: 移动/放置时原地旋转 90 度
-funckey e slide                   # E: 修线与推挤走线 (Slide)
-funckey t delay tune              # T: 蛇形等长绕线 (Delay Tune)
-funckey q show element            # Q: 查看对象精确属性与线长
-funckey g define grid             # G: 弹出格点设置对话框
-funckey c color192                # C: 打开图层颜色可见性窗口
-funckey x done                    # X: 结束当前命令 (替代右键 Done)
-funckey z oops                    # Z: 布线退回上一拐点 / 撤销一步
-funckey " " "pop bbdrill;pop swap;subclass -+"  # Space: 布线中一键打孔切层
+# F: 器件镜像到背面 (Bottom)
+funckey f mirror
+# S: 开始交互式布线
+funckey s add connect
+# D: 删除线段/过孔/元素
+funckey d delete
+# M: 移动器件或丝印文字
+funckey m move
+# R: 移动/放置时原地旋转 90 度
+funckey r iangle 90
+# E: 修线与推挤走线 (Slide)
+funckey e slide
+# T: 蛇形等长绕线 (Delay Tune)
+funckey t delay tune
+# Q: 查看对象精确属性与线长
+funckey q show element
+# G: 弹出格点设置对话框
+funckey g define grid
+# C: 打开图层颜色可见性窗口
+funckey c color192
+# X: 结束当前命令 (替代右键 Done)
+funckey x done
+# Z: 布线退回上一拐点 / 撤销一步
+funckey z oops
+# Space: 布线中一键打孔切层
+funckey " " "pop bbdrill;pop swap;subclass -+"
 
 # ----------------------------------------------------------------------------
 # 3. 视图控制与快捷格点切换
 # ----------------------------------------------------------------------------
-funckey 1 "options active_subclass TOP"         # 1: 切到顶层 (TOP)
-funckey 2 "options active_subclass GND"         # 2: 切到第 2 层
-funckey 3 "options active_subclass IN1"         # 3: 切到第 3 层
-funckey 4 "options active_subclass BOTTOM"      # 4: 切到底层 (BOTTOM)
-funckey F2 zoom fit                             # F2: 全板居中显示
-funckey F3 show measure                         # F3: 测量净距 (Air Gap)
-funckey F4 hilight                              # F4: 高亮网络
-funckey F5 dehilight                            # F5: 取消高亮
-funckey F6 "grid toggle"                        # F6: 开关格点显示
+# 1~4: 快速切换活动布线层
+funckey 1 "options active_subclass TOP"
+funckey 2 "options active_subclass GND"
+funckey 3 "options active_subclass IN1"
+funckey 4 "options active_subclass BOTTOM"
+# F2: 全板居中显示
+funckey F2 zoom fit
+# F3: 测量净距 (Air Gap)
+funckey F3 show measure
+# F4: 高亮网络
+funckey F4 hilight
+# F5: 取消高亮
+funckey F5 dehilight
+# F6: 开关格点显示
+funckey F6 "grid toggle"
 
 # ----------------------------------------------------------------------------
 # 4. 实用环境变量 (提升布线手感、滚轮缩放与自动保存防崩溃)
 # ----------------------------------------------------------------------------
-set no_dragpopup                  # 禁止右键轻微拖动弹出烦人菜单
-set pcb_cursor = infinite         # 全屏十字光标，布局对齐极度舒适
-set roampan                       # 按住鼠标中键平滑拖动画布
-set buttonfactor = 1.5            # 优化鼠标滚轮缩放步进手感
-set autosave                      # 开启后台定时自动保存
-set autosave_time = 15            # 每 15 分钟自动备份一次 .sav
-set autosave_dbcheck              # 自动保存前不中断工作流
-set allegro_dynam_timing = on     # 开启布线实时等长动态标尺显示
-set allegro_etch_length_on        # 实时显示当前走线总长度
+# 禁止右键轻微拖动弹出烦人菜单
+set no_dragpopup
+# 全屏十字光标，布局对齐极度舒适
+set pcb_cursor = infinite
+# 按住鼠标中键平滑拖动画布
+set roampan
+# 优化鼠标滚轮缩放步进手感
+set buttonfactor = 1.5
+# 开启后台定时自动保存 (每 15 分钟备份 .sav，保存前不中断工作流)
+set autosave
+set autosave_time = 15
+set autosave_dbcheck
+# 开启布线实时等长动态标尺与走线总长度显示
+set allegro_dynam_timing = on
+set allegro_etch_length_on
+# 使用新版 Padstack Editor 界面
 set padstack_editor_use_legacy = no
-set display_nohilitefont          # 高亮文字时保持清晰不发虚
+# 高亮文字时保持清晰不发虚
+set display_nohilitefont
 `;
 
 export const DRC_ERRORS: DrcErrorEntry[] = [
@@ -538,7 +565,7 @@ export const DRC_ERRORS: DrcErrorEntry[] = [
     code: 'ALG0036',
     source: 'OrCAD/Netlist',
     meaning: '无法从设备或符号属性中正常读取指定的 PCB Footprint 封装，或封装名包含非法字符/路径异常。',
-    cause: '原理图某器件 PCB Footprint 属性留空、含有空格/中文/非法标点，或 Allegros 生成 pstchip.dat 时遇到器件引脚名与属性冲突。',
+    cause: '原理图某器件 PCB Footprint 属性留空、含有空格/中文/非法标点，或 Allegro 生成 pstchip.dat 时遇到器件引脚名与属性冲突。',
     fix: '在 OrCAD 中按 Ctrl+E 全局检查所有器件的 PCB Footprint 列，清除空格与特殊符号，补全缺失封装名后重新执行 Create Netlist 并查阅 netrev.lst。',
   },
   {

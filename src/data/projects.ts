@@ -297,7 +297,7 @@ export const PROJECTS: ProjectSpec[] = [
     subtitle: '直击真实工业量产板卡架构：484-ball BGA 扇出、双域电源树、大电流模块电源 Kelvin 采样、9 路光耦联锁链与真机排障闭环',
     layers: '6 层 · 2.0mm FR4 · SIG-GND-SIG-SIG-PWR-SIG',
     summary:
-      '对标真实工业测试主控板 SI-V300 的旗舰级 6 层高密板卡实战。核心围绕 Xilinx Artix-7 XC7A35T-2FGG484C（1.0mm BGA）构建，划分 UPS+12V 常电监控域与受联锁控制的 +24V 业务功率域，集成 LTM4657EY 降压与 LTM4656EY 31V 升压模块电源、9 路并联线或光耦 TB_PG 电源联锁报警链、CDCD800 PCIe 100MHz 差分时钟扇出、SPI Flash 与串联 JTAG 链。覆盖从 BGA 区域约束到真机上电排障的全套高级工程方法论。',
+      '对标真实工业测试主控板 SI-V300 的旗舰级 6 层高密板卡实战。核心围绕 Xilinx Artix-7 XC7A35T-2FGG484C（1.0mm BGA）构建，划分 UPS+12V 常电监控域与受联锁控制的 +24V 业务功率域，集成 LTM4657EY 降压与 LTM4656EY 31V 升压模块电源、9 路并联线或光耦 TB_PG 电源联锁报警链、CDCDB800 PCIe 100MHz 差分时钟扇出、SPI Flash 与串联 JTAG 链。覆盖从 BGA 区域约束到真机上电排障的全套高级工程方法论。',
     diagramId: 'proj-l3',
     specs: [
       { label: '板层与板厚', value: '6 层 2.0mm（SIG-GND-SIG-SIG-PWR-SIG），沉金 ENIG，阻抗控制' },
@@ -305,7 +305,7 @@ export const PROJECTS: ProjectSpec[] = [
       { label: '双域电源架构', value: 'UPS+12V 常电监控域 + 受继电器/MOS 联锁控制的 +24V 业务功率域' },
       { label: '模块电源系统', value: '多路 LTM4657EY（大电流核心降压）+ LTM4656EY（31V 升压模块）' },
       { label: '安全联锁链', value: '9 路并联线或（Wired-OR）光耦 TB_PG 电源好监测与急停联锁链' },
-      { label: '高速与配置', value: 'CDCD800 PCIe 100MHz 差分时钟扇出、MT25QL256 SPI Flash、串联 JTAG 链' },
+      { label: '高速与配置', value: 'CDCDB800 PCIe 100MHz 差分时钟扇出、MT25QL256 SPI Flash、串联 JTAG 链' },
     ],
     keyChips: [
       {
@@ -324,7 +324,7 @@ export const PROJECTS: ProjectSpec[] = [
         reason: '构成 9 路并联线或 TB_PG 联锁与急停断电控制链，选型或焊接一旦把常闭/常开极性搞反，整板 +24V 业务域将直接锁死或误触发。',
       },
       {
-        part: 'CDCD800',
+        part: 'CDCDB800',
         role: '超低抖动 PCIe 100MHz 差分时钟缓冲与多路扇出器',
         reason: '为 FPGA GTP/高速总线与背板槽位分发同源 100MHz HCSL/LVDS 差分时钟，要求严格 100Ω/85Ω 阻抗、端接匹配与极低 Skew。',
       },
@@ -343,7 +343,7 @@ export const PROJECTS: ProjectSpec[] = [
       {
         layer: 'L1 (TOP - SIG)',
         name: '顶层器件与主高速信号层',
-        usage: '放置 FPGA、LTM4657/4656 模块、CDCD800 与关键高速差分线，紧邻 L2 完整 GND 参考面',
+        usage: '放置 FPGA、LTM4657/4656 模块、CDCDB800 与关键高速差分线，紧邻 L2 完整 GND 参考面',
         thickness: '1oz (35μm / 1.4mil)',
       },
       {
@@ -384,7 +384,7 @@ export const PROJECTS: ProjectSpec[] = [
         note: '在 Constraint Manager 建立 BGA_484 Region，出了 BGA 外框自动恢复 5/5mil 或 6/6mil 提升良率',
       },
       {
-        rule: 'PCIe / 高速差分时钟（CDCD800）',
+        rule: 'PCIe / 高速差分时钟（CDCDB800）',
         value: '100Ω（或 PCIe Gen3 85Ω）±10% 差分阻抗，组内等长 ±5mil，多路时钟间 Skew ≤ ±25mil',
         note: '隔直电容对称成对摆放，焊盘正下方相邻参考层按仿真尺寸开窗（Void）补偿容性突变',
       },
@@ -422,9 +422,9 @@ export const PROJECTS: ProjectSpec[] = [
     layoutSteps: [
       '在 OrCAD 中按 Heterogeneous 多 Part（Bank0/14/15/16/34/35/PWR/GND）完成 XC7A35T-FGG484 符号建库与层级原理图搭建，逐一核对双域电源时序、9 路 TB_PG 线或光耦型号（常闭 TLP4176G vs 常开 TLP3215）及各 LED 限流与驱动链路。',
       '制定 2.0mm 6 层叠层（SIG-GND-SIG-SIG-PWR-SIG）并与板厂确认 50Ω/85Ω/100Ω 阻抗线宽参数；在 Allegro CM 中导入 BGA_484 Region、HV Class-to-Class、Diff Pair 与 Match Group 规则。',
-      '实施严密整板分区布局：板卡一侧布置 UPS+12V 常电域与 20-pin 安全联锁接口；功率区集中布置 +24V 输入、LTM4657/LTM4656 模块电源；中央核心区放 XC7A35T FPGA、MT25QL256 与 CDCD800；测试前端区放 ADG1409 模拟矩阵与隔离光耦阵列。',
+      '实施严密整板分区布局：板卡一侧布置 UPS+12V 常电域与 20-pin 安全联锁接口；功率区集中布置 +24V 输入、LTM4657/LTM4656 模块电源；中央核心区放 XC7A35T FPGA、MT25QL256 与 CDCDB800；测试前端区放 ADG1409 模拟矩阵与隔离光耦阵列。',
       '完成 FGG484 BGA 十字通道扇出（Dog-bone Fanout）与背面去耦电容矩阵摆放：优先打通中心 1.0V/1.8V 电源地过孔群，确保 L5 电源平面不被过孔墙完全打穿形成“瑞士奶酪”高阻瓶颈。',
-      '布通高优先级关键网络：1) LTM4657/4656 大电流功率回路与 Kelvin Sense 远端采样差分对；2) CDCD800 PCIe 100MHz 差分时钟对（含参考层隔直电容开窗与等长绕线）；3) FPGA Quad-SPI 与串联 JTAG 链。',
+      '布通高优先级关键网络：1) LTM4657/4656 大电流功率回路与 Kelvin Sense 远端采样差分对；2) CDCDB800 PCIe 100MHz 差分时钟对（含参考层隔直电容开窗与等长绕线）；3) FPGA Quad-SPI 与串联 JTAG 链。',
       '布通 9 路并联线或 TB_PG 联锁链与 ADG1409 模拟测试通道：确保每路光耦输出均带独立标注丝印的测试点与 0Ω 排查隔离电阻，模拟通道全程加 Guard Ring 防漏电与串扰。',
       '开展全面投板前终检：校验 L3/L4 正交走线无大面积平行重叠、验证 L2 地平面完整无割裂、核对 BGA 焊盘阻焊开窗（NSMD）与微孔塞孔（Via-in-Pad 树脂塞孔电镀填平工艺标注）、确认 Status 四零并生成全套 Gerber/ODB++ 交付包。',
       '按 SI-V300 真机调试规范执行首板上电闭环：先高倍镜检 BGA 周边及 20-pin 排针防歪针连锡 → 测各电压轨对地静态阻抗 → 限流源先起 UPS+12V 常电域 → 验证 9 路光耦 TB_PG 联锁解锁 +24V 业务域 → 逐路核查电源好信号与 CFx_LED 指示链路。',
@@ -434,8 +434,8 @@ export const PROJECTS: ProjectSpec[] = [
       { id: 'l3-c2', phase: '原理图', text: 'UPS+12V 常电监控域与受控 +24V 业务域网络名及供电边界清晰，无跨域漏电（反向灌电）路径' },
       { id: 'l3-c3', phase: '原理图', text: '9 路并联线或 TB_PG 联锁链中常闭光耦（TLP4176G）与常开光耦（TLP3215）料号及有效极性逐颗核验无误' },
       { id: 'l3-c4', phase: '原理图', text: 'LTM4657EY / LTM4656EY 反馈分压、VOSNS± 远端采样、RUN 使能与 PGOOD 上拉电平匹配且已接入联锁监测' },
-      { id: 'l3-c5', phase: 'Layout', text: 'FGG484 BGA 采用 NSMD 阻焊限定焊盘、Region 4/4mil 规则与十字通道扇出，背面去耦电容回路电感最小化' },
-      { id: 'l3-c6', phase: 'Layout', text: 'CDCD800 输出的多路 100MHz 差分时钟满足 100Ω/85Ω 阻抗、组内 ±5mil 等长，隔直电容下方参考层已按规开窗' },
+      { id: 'l3-c5', phase: 'Layout', text: 'FGG484 BGA 采用 NSMD 非阻焊限定焊盘、Region 4/4mil 规则与十字通道扇出，背面去耦电容回路电感最小化' },
+      { id: 'l3-c6', phase: 'Layout', text: 'CDCDB800 输出的多路 100MHz 差分时钟满足 100Ω/85Ω 阻抗、组内 ±5mil 等长，隔直电容下方参考层已按规开窗' },
       { id: 'l3-c7', phase: 'Layout', text: 'LTM4657/4656 底部散热焊盘阵列过孔充足，Kelvin Sense 差分采样线避开功率电感与 SW 节点直达负载端' },
       { id: 'l3-c8', phase: 'Layout', text: 'L2 主地平面全程完整无割裂，L3 与 L4 相邻信号层走线严格正交，跨层高速线过孔旁均配置伴随地过孔' },
       { id: 'l3-c9', phase: 'Layout', text: '9 路光耦每路均预留带丝印位号的测试点与 0Ω 排查电阻，ADG1409 精密模拟通道已加 Guard Ring 护环' },
@@ -447,7 +447,7 @@ export const PROJECTS: ProjectSpec[] = [
       { id: 'l3-c15', phase: '上电Debug', text: '限流源先上电 UPS+12V 常电域，逐路确认 9 路并联线或光耦 TB_PG 静态极性与拉低逻辑，防止误焊常闭/常开件导致锁死' },
       { id: 'l3-c16', phase: '上电Debug', text: '解除联锁后上电 +24V 业务域，用短地弹簧示波器核验 LTM4657 各路电压、31V 升压纹波及 FPGA 上电单调时序' },
       { id: 'l3-c17', phase: '上电Debug', text: '复现并验证状态指示排查法：实测面板 CFx_LED 阳极/阴极压降与限流电阻两端压差，结合欧姆定律识别 LED 开路或驱动未拉低，并正确区分在板万用表二极管档 0.64V ESD 钳位旁路读数' },
-      { id: 'l3-c18', phase: '上电Debug', text: 'Vivado 通过串联 JTAG 链稳定识别 XC7A35T 并完成 MT25QL256 SPI Flash 固化启动，实测 CDCD800 100MHz 差分时钟眼图与抖动合格' },
+      { id: 'l3-c18', phase: '上电Debug', text: 'Vivado 通过串联 JTAG 链稳定识别 XC7A35T 并完成 MT25QL256 SPI Flash 固化启动，实测 CDCDB800 100MHz 差分时钟眼图与抖动合格' },
     ],
   },
 ];
