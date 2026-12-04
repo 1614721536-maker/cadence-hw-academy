@@ -1,0 +1,750 @@
+import React from 'react';
+import type { DiagramId } from '../../types';
+
+interface EngineeringDiagramProps {
+  diagramId: DiagramId;
+}
+
+const DIAGRAM_META: Record<DiagramId, { title: string; caption: string }> = {
+  'cadence-flow': {
+    title: 'Cadence OrCAD + Allegro 端到端硬件工程流与文件体系',
+    caption: '从建库、原理图出网表到 Allegro Layout、CM 约束、光绘出图与上电 Debug / ECO 闭环',
+  },
+  'stackup-4-6': {
+    title: '典型 4 层板与 6 层板工业叠层结构与回流耦合对比',
+    caption: '高速信号层必须紧邻完整参考平面（GND/PWR），回流路径沿走线正下方紧密耦合',
+  },
+  'buck-loop': {
+    title: 'DC-DC Buck 高频热回路（Hot Loop）与 Kelvin 远端反馈路径',
+    caption: '输入电容→上下管→SW 节点高频脉动环路面积最小化；FB/AGND 采样从输出电容后端独立拉回',
+  },
+  'tb-pg-chain': {
+    title: 'SI-V300 TB_PG 多路光耦线或联锁链与板级 Debug 电压模型',
+    caption: '9 路光耦并联监控电源健康状态（TLP4176G 常闭 / TLP3215 常开），含低边 LED 与 ESD 钳位排查要点',
+  },
+  'proj-l1': {
+    title: 'Level 1 系统架构：2 层 USB-C 供电与双路隔离串口调试板',
+    caption: 'USB 90Ω 差分与 ESD 防护入口，经双路数字隔离器跨越 ≥2.5mm 爬电隔离带输出独立串口',
+  },
+  'proj-l2': {
+    title: 'Level 2 系统架构：4 层 STM32 + RMII 以太网 + 隔离 RS485 工控核心板',
+    caption: '24V→5V→3.3V 双级电源、STM32F407 主控、50MHz RMII 网口（变压器下挖空）与三级防雷 RS485',
+  },
+  'proj-l3': {
+    title: 'Level 3 系统架构：6 层 Artix-7 FPGA + 高速总线工业测试主控板（SI-V300）',
+    caption: 'LTM4657/LTM4656 模块电源 + TB_PG 联锁、CDCDB800 PCIe 时钟扇出与 FGG484 BGA 高速通道',
+  },
+};
+
+function CadenceFlowSvg() {
+  const steps = [
+    { x: 18, title: '1. 符号与封装建库', files: '.olb / .pad / .dra / .psm', sub: 'Heterogeneous 多 Part + IPC 焊盘', color: 'var(--accent)' },
+    { x: 186, title: '2. OrCAD 原理图', files: '.opj / .dsn / DRC', sub: '层次化设计 + 属性/BOM/出网表', color: 'var(--accent)' },
+    { x: 354, title: '3. Allegro 布局布线', files: '.brd / env / CM', sub: '叠层阻抗 + 差分等长 + 扇出铺铜', color: 'var(--green)' },
+    { x: 522, title: '4. 光绘与 DFM 投板', files: '.art / .drl / IPC-356', sub: 'Status 四零 + CAM350 复查', color: 'var(--amber)' },
+    { x: 690, title: '5. 上电 Debug & ECO', files: '带载波形 / 改版回注', sub: '先测阻抗再限流上电 + 反标', color: 'var(--red)' },
+  ];
+
+  return (
+    <svg viewBox="0 0 860 220" role="img" aria-label="Cadence 端到端硬件工程流程">
+      <defs>
+        <marker id="arrow-accent" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--accent)" />
+        </marker>
+        <marker id="arrow-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--amber)" />
+        </marker>
+      </defs>
+
+      {steps.map((s, idx) => (
+        <g key={s.title}>
+          <rect
+            x={s.x}
+            y={26}
+            width={150}
+            height={118}
+            rx={10}
+            fill="var(--panel)"
+            stroke={s.color}
+            strokeWidth={1.6}
+          />
+          <rect x={s.x} y={26} width={150} height={28} rx={10} fill={s.color} fillOpacity={0.16} />
+          <text x={s.x + 75} y={45} textAnchor="middle" fill="var(--text)" fontSize={12} fontWeight={700}>
+            {s.title}
+          </text>
+          <text
+            x={s.x + 75}
+            y={80}
+            textAnchor="middle"
+            fill={s.color}
+            fontSize={10.5}
+            fontFamily="var(--font-mono)"
+            fontWeight={600}
+          >
+            {s.files}
+          </text>
+          <text x={s.x + 75} y={110} textAnchor="middle" fill="var(--muted)" fontSize={10}>
+            {s.sub.slice(0, 14)}
+          </text>
+          <text x={s.x + 75} y={126} textAnchor="middle" fill="var(--muted)" fontSize={10}>
+            {s.sub.slice(14)}
+          </text>
+
+          {idx < steps.length - 1 && (
+            <line
+              x1={s.x + 150}
+              y1={85}
+              x2={steps[idx + 1].x - 4}
+              y2={85}
+              stroke="var(--accent)"
+              strokeWidth={1.8}
+              markerEnd="url(#arrow-accent)"
+            />
+          )}
+        </g>
+      ))}
+
+      {/* Back-annotation / ECO loop */}
+      <path
+        d="M 765 144 L 765 186 L 261 186 L 261 148"
+        fill="none"
+        stroke="var(--amber)"
+        strokeWidth={1.6}
+        strokeDasharray="6 4"
+        markerEnd="url(#arrow-amber)"
+      />
+      <rect x={410} y={173} width={220} height={24} rx={12} fill="var(--panel)" stroke="var(--amber)" strokeWidth={1.2} />
+      <text x={520} y={189} textAnchor="middle" fill="var(--amber)" fontSize={11} fontWeight={600}>
+        ECO 改版 / Back-Annotation 回注原理图
+      </text>
+    </svg>
+  );
+}
+
+function Stackup46Svg() {
+  const layers4 = [
+    { name: 'L1 TOP (信号 + 器件)', type: 'sig', thick: '1 oz (35µm)', color: '#38bdf8' },
+    { name: 'PP 介质 (H ≈ 4~5 mil)', type: 'diel', thick: 'Er ≈ 4.2', color: '#475569' },
+    { name: 'L2 GND (完整主参考地)', type: 'gnd', thick: '1 oz (35µm)', color: '#10b981' },
+    { name: 'Core 芯板 (≈ 1.1~1.2 mm)', type: 'core', thick: 'FR-4 Core', color: '#334155' },
+    { name: 'L3 PWR (电源平面分割)', type: 'pwr', thick: '1 oz (35µm)', color: '#f59e0b' },
+    { name: 'PP 介质 (H ≈ 4~5 mil)', type: 'diel', thick: 'Er ≈ 4.2', color: '#475569' },
+    { name: 'L4 BOT (低速信号 + 器件)', type: 'sig', thick: '1 oz (35µm)', color: '#38bdf8' },
+  ];
+
+  const layers6 = [
+    { name: 'L1 TOP (器件 + 高速微带)', type: 'sig', thick: '1 oz', color: '#38bdf8' },
+    { name: 'L2 GND02 (完整主参考地)', type: 'gnd', thick: '1 oz', color: '#10b981' },
+    { name: 'L3 SIG03 (高速带状线 / 差分)', type: 'sig', thick: '0.5~1 oz', color: '#38bdf8' },
+    { name: 'L4 SIG04 (正交信号 / 次地)', type: 'sig', thick: '0.5~1 oz', color: '#818cf8' },
+    { name: 'L5 PWR05 (多电源轨平面)', type: 'pwr', thick: '1 oz', color: '#f59e0b' },
+    { name: 'L6 BOT (器件 + 低速走线)', type: 'sig', thick: '1 oz', color: '#38bdf8' },
+  ];
+
+  return (
+    <svg viewBox="0 0 860 285" role="img" aria-label="4层板与6层板叠层对比">
+      {/* Left: 4-layer */}
+      <text x={205} y={24} textAnchor="middle" fill="var(--text)" fontSize={13.5} fontWeight={700}>
+        4 层板标准工业叠层（1.6mm FR-4）
+      </text>
+      {(() => {
+        let y = 40;
+        return layers4.map((l) => {
+          const h = l.type === 'core' ? 48 : l.type === 'diel' ? 20 : 28;
+          const cy = y + h / 2 + 4;
+          const currentY = y;
+          y += h + 3;
+          return (
+            <g key={l.name}>
+              <rect
+                x={30}
+                y={currentY}
+                width={350}
+                height={h}
+                rx={4}
+                fill={l.color}
+                fillOpacity={l.type === 'diel' || l.type === 'core' ? 0.22 : 0.24}
+                stroke={l.color}
+                strokeWidth={1.3}
+              />
+              <text x={44} y={cy} fill="var(--text)" fontSize={11.5} fontWeight={l.type === 'diel' || l.type === 'core' ? 400 : 600}>
+                {l.name}
+              </text>
+              <text x={368} y={cy} textAnchor="end" fill="var(--muted)" fontSize={10.5} fontFamily="var(--font-mono)">
+                {l.thick}
+              </text>
+            </g>
+          );
+        });
+      })()}
+      {/* Return path coupling note */}
+      <path d="M 386 54 C 402 54, 402 98, 386 98" fill="none" stroke="var(--green)" strokeWidth={1.6} strokeDasharray="3 2" />
+      <text x={392} y={79} fill="var(--green)" fontSize={10} fontWeight={600}>
+        紧耦合
+      </text>
+
+      {/* Right: 6-layer */}
+      <text x={650} y={24} textAnchor="middle" fill="var(--text)" fontSize={13.5} fontWeight={700}>
+        6 层板高速推荐叠层（假八层 / 高密 BGA）
+      </text>
+      {layers6.map((l, idx) => {
+        const y = 40 + idx * 36;
+        return (
+          <g key={l.name}>
+            <rect
+              x={470}
+              y={y}
+              width={360}
+              height={28}
+              rx={4}
+              fill={l.color}
+              fillOpacity={0.24}
+              stroke={l.color}
+              strokeWidth={1.3}
+            />
+            <text x={484} y={y + 18} fill="var(--text)" fontSize={11.5} fontWeight={600}>
+              {l.name}
+            </text>
+            <text x={818} y={y + 18} textAnchor="end" fill="var(--muted)" fontSize={10.5} fontFamily="var(--font-mono)">
+              {l.thick}
+            </text>
+          </g>
+        );
+      })}
+      <rect x={470} y={256} width={360} height={22} rx={6} fill="var(--accent-soft)" stroke="var(--accent)" strokeWidth={1} />
+      <text x={650} y={271} textAnchor="middle" fill="var(--accent)" fontSize={10.5} fontWeight={600}>
+        要点：L3/L4 严格正交布线减少串扰；差分换层旁必放双回流 GND 过孔
+      </text>
+      <rect x={30} y={256} width={350} height={22} rx={6} fill="var(--green-soft)" stroke="var(--green)" strokeWidth={1} />
+      <text x={205} y={271} textAnchor="middle" fill="var(--green)" fontSize={10.5} fontWeight={600}>
+        要点：优先 L1 走高速线参考 L2 GND；20H 原则内缩 L3 电源层
+      </text>
+    </svg>
+  );
+}
+
+function BuckLoopSvg() {
+  return (
+    <svg viewBox="0 0 860 250" role="img" aria-label="Buck DC-DC 热回路与 Kelvin 反馈图">
+      <defs>
+        <marker id="arrow-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--red)" />
+        </marker>
+        <marker id="arrow-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--green)" />
+        </marker>
+      </defs>
+
+      {/* Hot Loop Zone */}
+      <rect x={28} y={22} width={320} height={162} rx={12} fill="var(--red-soft)" stroke="var(--red)" strokeWidth={1.6} strokeDasharray="6 4" />
+      <text x={44} y={42} fill="var(--red)" fontSize={12} fontWeight={700}>
+        高频 di/dt 热回路（Hot Loop）— 面积必须最小！
+      </text>
+
+      {/* VIN + CIN */}
+      <rect x={48} y={66} width={86} height={86} rx={8} fill="var(--panel)" stroke="var(--amber)" strokeWidth={1.5} />
+      <text x={91} y={96} textAnchor="middle" fill="var(--amber)" fontSize={12} fontWeight={700}>
+        CIN 陶瓷电容
+      </text>
+      <text x={91} y={116} textAnchor="middle" fill="var(--muted)" fontSize={10}>
+        10µF + 0.1µF
+      </text>
+      <text x={91} y={134} textAnchor="middle" fill="var(--muted)" fontSize={10}>
+        紧贴 VIN/PGND
+      </text>
+
+      {/* Buck IC / LTM4657 */}
+      <rect x={182} y={58} width={144} height={106} rx={8} fill="var(--panel)" stroke="var(--accent)" strokeWidth={1.8} />
+      <text x={254} y={82} textAnchor="middle" fill="var(--text)" fontSize={12.5} fontWeight={700}>
+        Buck IC / LTM4657
+      </text>
+      <text x={254} y={102} textAnchor="middle" fill="var(--muted)" fontSize={10.5} fontFamily="var(--font-mono)">
+        HS-FET + LS-FET
+      </text>
+      <text x={200} y={128} fill="var(--amber)" fontSize={10} fontFamily="var(--font-mono)">VIN</text>
+      <text x={200} y={148} fill="var(--green)" fontSize={10} fontFamily="var(--font-mono)">PGND</text>
+      <text x={294} y={108} fill="var(--red)" fontSize={10} fontFamily="var(--font-mono)">SW</text>
+      <text x={294} y={148} fill="var(--green)" fontSize={10} fontFamily="var(--font-mono)">FB</text>
+
+      {/* Connections in Hot Loop */}
+      <line x1={134} y1={94} x2={182} y2={94} stroke="var(--red)" strokeWidth={2.2} markerEnd="url(#arrow-red)" />
+      <line x1={182} y1={142} x2={134} y2={142} stroke="var(--red)" strokeWidth={2.2} markerEnd="url(#arrow-red)" />
+
+      {/* SW -> Inductor -> COUT -> Load */}
+      <rect x={392} y={76} width={116} height={54} rx={8} fill="var(--panel)" stroke="var(--amber)" strokeWidth={1.6} />
+      <text x={450} y={100} textAnchor="middle" fill="var(--amber)" fontSize={12} fontWeight={700}>
+        功率电感 L1
+      </text>
+      <text x={450} y={118} textAnchor="middle" fill="var(--muted)" fontSize={10}>
+        SW 铜皮短而宽
+      </text>
+      <line x1={326} y1={103} x2={392} y2={103} stroke="var(--amber)" strokeWidth={2.4} />
+      <text x={359} y={95} textAnchor="middle" fill="var(--red)" fontSize={10} fontWeight={700}>SW</text>
+
+      <rect x={556} y={66} width={112} height={80} rx={8} fill="var(--panel)" stroke="var(--accent)" strokeWidth={1.5} />
+      <text x={612} y={96} textAnchor="middle" fill="var(--accent)" fontSize={12} fontWeight={700}>
+        COUT 输出电容
+      </text>
+      <text x={612} y={115} textAnchor="middle" fill="var(--muted)" fontSize={10}>
+        低 ESR 陶瓷 + 钽
+      </text>
+      <text x={612} y={132} textAnchor="middle" fill="var(--muted)" fontSize={10}>
+        先过电容再给负载
+      </text>
+      <line x1={508} y1={103} x2={556} y2={103} stroke="var(--accent)" strokeWidth={2.4} />
+
+      <rect x={718} y={76} width={112} height={56} rx={8} fill="var(--panel)" stroke="var(--border-strong)" strokeWidth={1.5} />
+      <text x={774} y={101} textAnchor="middle" fill="var(--text)" fontSize={12} fontWeight={700}>
+        VOUT 负载
+      </text>
+      <text x={774} y={119} textAnchor="middle" fill="var(--muted)" fontSize={10}>
+        FPGA / MCU 核心
+      </text>
+      <line x1={668} y1={103} x2={718} y2={103} stroke="var(--accent)" strokeWidth={2.4} />
+
+      {/* Quiet Kelvin Sense Feedback Path */}
+      <path
+        d="M 692 103 L 692 214 L 460 214 L 460 214 L 254 214 L 254 166"
+        fill="none"
+        stroke="var(--green)"
+        strokeWidth={2}
+        markerEnd="url(#arrow-green)"
+      />
+      <rect x={378} y={196} width={226} height={34} rx={8} fill="var(--panel)" stroke="var(--green)" strokeWidth={1.4} />
+      <text x={491} y={211} textAnchor="middle" fill="var(--green)" fontSize={11} fontWeight={700}>
+        安静 Kelvin Sense 反馈线（远离 SW / 电感）
+      </text>
+      <text x={491} y={225} textAnchor="middle" fill="var(--muted)" fontSize={9.5}>
+        Rtop / Rbot 紧靠芯片 FB 与 AGND 引脚，单点接 PGND
+      </text>
+    </svg>
+  );
+}
+
+function TbPgChainSvg() {
+  return (
+    <svg viewBox="0 0 860 265" role="img" aria-label="SI-V300 TB_PG 光耦联锁与 LED 排查图">
+      <defs>
+        <marker id="arrow-accent-2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--accent)" />
+        </marker>
+      </defs>
+
+      {/* Left: 9-opto TB_PG wired-OR */}
+      <rect x={18} y={18} width={485} height={230} rx={12} fill="var(--panel)" stroke="var(--border-strong)" strokeWidth={1.4} />
+      <text x={36} y={40} fill="var(--text)" fontSize={12.5} fontWeight={700}>
+        SI-V300 TB_PG 9 路光耦并联线或（Wired-OR）联锁链
+      </text>
+
+      {/* Pull-up rail */}
+      <line x1={76} y1={72} x2={468} y2={72} stroke="var(--accent)" strokeWidth={2.2} />
+      <text x={40} y={76} fill="var(--accent)" fontSize={11} fontFamily="var(--font-mono)" fontWeight={700}>
+        TB_PG
+      </text>
+      <rect x={386} y={48} width={78} height={20} rx={4} fill="var(--accent-soft)" stroke="var(--accent)" />
+      <text x={425} y={62} textAnchor="middle" fill="var(--accent)" fontSize={10} fontFamily="var(--font-mono)">
+        上拉 3.3V
+      </text>
+
+      {/* Opto 1..3 */}
+      {[
+        { x: 96, title: 'CH1 (TLP4176G)', sub: '1-Form-B 常闭 NC', state: '失电闭合→拉低告警', col: 'var(--amber)' },
+        { x: 226, title: 'CH2..8 电源轨', sub: 'LTM4657 PGOOD', state: '任一异常→拉低总轨', col: 'var(--accent)' },
+        { x: 356, title: 'CH9 (TLP3215)', sub: '1-Form-A 常开 NO', state: '选型误混→逻辑反转', col: 'var(--red)' },
+      ].map((c) => (
+        <g key={c.title}>
+          <line x1={c.x + 52} y1={72} x2={c.x + 52} y2={98} stroke={c.col} strokeWidth={1.8} />
+          <rect x={c.x} y={98} width={108} height={92} rx={8} fill="var(--elevated)" stroke={c.col} strokeWidth={1.4} />
+          <text x={c.x + 54} y={118} textAnchor="middle" fill="var(--text)" fontSize={10.5} fontWeight={700}>
+            {c.title}
+          </text>
+          <text x={c.x + 54} y={137} textAnchor="middle" fill={c.col} fontSize={10} fontFamily="var(--font-mono)">
+            {c.sub}
+          </text>
+          <text x={c.x + 54} y={158} textAnchor="middle" fill="var(--muted)" fontSize={9.5}>
+            {c.state.slice(0, 9)}
+          </text>
+          <text x={c.x + 54} y={173} textAnchor="middle" fill="var(--muted)" fontSize={9.5}>
+            {c.state.slice(9)}
+          </text>
+          <line x1={c.x + 52} y1={190} x2={c.x + 52} y2={216} stroke="var(--green)" strokeWidth={1.8} />
+        </g>
+      ))}
+      <line x1={76} y1={216} x2={468} y2={216} stroke="var(--green)" strokeWidth={2.2} />
+      <text x={44} y={220} fill="var(--green)" fontSize={11} fontFamily="var(--font-mono)" fontWeight={700}>
+        GND
+      </text>
+      <text x={270} y={237} textAnchor="middle" fill="var(--muted)" fontSize={10}>
+        排查口诀：9 路并联时若 TB_PG 被拉低，不可只测总轨，需逐路断开/测光耦输入侧定位故障源
+      </text>
+
+      {/* Right: CF3_LED & ESD 0.64V Debug */}
+      <rect x={520} y={18} width={322} height={230} rx={12} fill="var(--panel)" stroke="var(--border-strong)" strokeWidth={1.4} />
+      <text x={538} y={40} fill="var(--text)" fontSize={12.5} fontWeight={700}>
+        板级 Debug：CF3_LED 与 ESD 0.64V 旁路
+      </text>
+
+      {/* LED Circuit */}
+      <rect x={542} y={56} width={278} height={82} rx={8} fill="var(--elevated)" stroke="var(--green)" strokeWidth={1.3} />
+      <text x={556} y={76} fill="var(--green)" fontSize={11} fontWeight={700}>
+        低边驱动 LED 欧姆定律铁证（CF3_LED）
+      </text>
+      <text x={556} y={96} fill="var(--text)" fontSize={10.5} fontFamily="var(--font-mono)">
+        3.3V ─[R]─(阳极 A)─▶|─(阴极 K)─[Driver]
+      </text>
+      <text x={556} y={116} fill="var(--muted)" fontSize={10}>
+        若实测 A=3.30V 且 K=0.00V 却不亮：回路压差满载
+      </text>
+      <text x={556} y={131} fill="var(--amber)" fontSize={10} fontWeight={600}>
+        → 必为 LED 焊反 / 虚焊 / 内部开路（与前级逻辑无关）
+      </text>
+
+      {/* ESD Bypass */}
+      <rect x={542} y={150} width={278} height={84} rx={8} fill="var(--elevated)" stroke="var(--amber)" strokeWidth={1.3} />
+      <text x={556} y={170} fill="var(--amber)" fontSize={11} fontWeight={700}>
+        万用表二极管档 0.64V 在路测量陷阱
+      </text>
+      <text x={556} y={190} fill="var(--muted)" fontSize={10}>
+        未焊掉器件在路测到 0.64V，往往只是芯片 IO 内部
+      </text>
+      <text x={556} y={206} fill="var(--muted)" fontSize={10}>
+        ESD 保护二极管导通压降，而非目标光耦/LED 完好！
+      </text>
+      <text x={556} y={223} fill="var(--accent)" fontSize={10} fontWeight={600}>
+        → 先目检弯针/连锡，再结合上电各节点电位交叉验证
+      </text>
+    </svg>
+  );
+}
+
+function ProjectL1Svg() {
+  return (
+    <svg viewBox="0 0 860 220" role="img" aria-label="Level 1 USB-C 双路隔离串口板框图">
+      {/* Isolation barrier */}
+      <line x1={474} y1={18} x2={474} y2={204} stroke="var(--amber)" strokeWidth={2.2} strokeDasharray="7 5" />
+      <rect x={410} y={182} width={128} height={22} rx={10} fill="var(--amber-soft)" stroke="var(--amber)" />
+      <text x={474} y={197} textAnchor="middle" fill="var(--amber)" fontSize={10} fontWeight={700}>
+        隔离带 ≥ 2.5mm 爬电
+      </text>
+
+      {/* Primary Side */}
+      <rect x={24} y={40} width={126} height={112} rx={8} fill="var(--panel)" stroke="var(--accent)" strokeWidth={1.6} />
+      <text x={87} y={66} textAnchor="middle" fill="var(--text)" fontSize={12} fontWeight={700}>USB-C 16Pin</text>
+      <text x={87} y={88} textAnchor="middle" fill="var(--accent)" fontSize={10} fontFamily="var(--font-mono)">5.1kΩ CC1/CC2</text>
+      <text x={87} y={108} textAnchor="middle" fill="var(--muted)" fontSize={10}>USBLC6-2SC6 ESD</text>
+      <text x={87} y={128} textAnchor="middle" fill="var(--muted)" fontSize={10}>D+/D- 90Ω 差分</text>
+
+      <rect x={188} y={24} width={144} height={66} rx={8} fill="var(--panel)" stroke="var(--green)" strokeWidth={1.6} />
+      <text x={260} y={48} textAnchor="middle" fill="var(--green)" fontSize={11.5} fontWeight={700}>电源转换与切换</text>
+      <text x={260} y={68} textAnchor="middle" fill="var(--muted)" fontSize={10}>5V→3.3V / 5V 可选 + 保险丝</text>
+
+      <rect x={188} y={106} width={144} height={66} rx={8} fill="var(--panel)" stroke="var(--accent)" strokeWidth={1.6} />
+      <text x={260} y={130} textAnchor="middle" fill="var(--accent)" fontSize={11.5} fontWeight={700}>USB 转双串口芯片</text>
+      <text x={260} y={150} textAnchor="middle" fill="var(--muted)" fontSize={10}>CP2102N / CH343P</text>
+
+      {/* Isolator */}
+      <rect x={392} y={42} width={164} height={124} rx={8} fill="var(--panel)" stroke="var(--amber)" strokeWidth={1.8} />
+      <text x={474} y={70} textAnchor="middle" fill="var(--amber)" fontSize={12} fontWeight={700}>数字隔离 + 隔离电源</text>
+      <text x={474} y={94} textAnchor="middle" fill="var(--text)" fontSize={10.5} fontFamily="var(--font-mono)">ADuM1201 / CA-IS3722</text>
+      <text x={474} y={116} textAnchor="middle" fill="var(--muted)" fontSize={10}>B0505S 隔离 DC-DC</text>
+      <text x={474} y={138} textAnchor="middle" fill="var(--muted)" fontSize={10}>GND_USB ≠ GND_ISO</text>
+
+      {/* Secondary Side */}
+      <rect x={614} y={32} width={220} height={62} rx={8} fill="var(--panel)" stroke="var(--green)" strokeWidth={1.5} />
+      <text x={724} y={56} textAnchor="middle" fill="var(--text)" fontSize={12} fontWeight={700}>隔离通道 1：TTL UART</text>
+      <text x={724} y={76} textAnchor="middle" fill="var(--muted)" fontSize={10}>3.3V / 5V 跳线 + TX/RX 指示 LED</text>
+
+      <rect x={614} y={112} width={220} height={62} rx={8} fill="var(--panel)" stroke="var(--accent)" strokeWidth={1.5} />
+      <text x={724} y={136} textAnchor="middle" fill="var(--text)" fontSize={12} fontWeight={700}>隔离通道 2：RS232 / TTL</text>
+      <text x={724} y={156} textAnchor="middle" fill="var(--muted)" fontSize={10}>防反接排针 + TVS 静电防护</text>
+
+      {/* Wires */}
+      <line x1={150} y1={66} x2={188} y2={57} stroke="var(--green)" strokeWidth={1.8} />
+      <line x1={150} y1={120} x2={188} y2={138} stroke="var(--accent)" strokeWidth={1.8} />
+      <line x1={332} y1={57} x2={392} y2={76} stroke="var(--green)" strokeWidth={1.8} />
+      <line x1={332} y1={138} x2={392} y2={128} stroke="var(--accent)" strokeWidth={1.8} />
+      <line x1={556} y1={76} x2={614} y2={63} stroke="var(--green)" strokeWidth={1.8} />
+      <line x1={556} y1={128} x2={614} y2={143} stroke="var(--accent)" strokeWidth={1.8} />
+    </svg>
+  );
+}
+
+function ProjectL2Svg() {
+  return (
+    <svg viewBox="0 0 860 230" role="img" aria-label="Level 2 STM32 RMII 以太网与隔离 RS485 框图">
+      {/* Power */}
+      <rect x={20} y={24} width={170} height={82} rx={8} fill="var(--panel)" stroke="var(--amber)" strokeWidth={1.6} />
+      <text x={105} y={48} textAnchor="middle" fill="var(--amber)" fontSize={12} fontWeight={700}>24V 工业输入保护</text>
+      <text x={105} y={68} textAnchor="middle" fill="var(--muted)" fontSize={10}>TVS + 防反接 + 共模电感</text>
+      <text x={105} y={88} textAnchor="middle" fill="var(--text)" fontSize={10.5} fontFamily="var(--font-mono)">24V → 5V → 3.3V</text>
+
+      {/* Debug / Clock */}
+      <rect x={20} y={126} width={170} height={78} rx={8} fill="var(--panel)" stroke="var(--border-strong)" strokeWidth={1.4} />
+      <text x={105} y={150} textAnchor="middle" fill="var(--text)" fontSize={11.5} fontWeight={700}>晶振 / SWD / 复位</text>
+      <text x={105} y={170} textAnchor="middle" fill="var(--muted)" fontSize={10}>8MHz + 25MHz 包地走线</text>
+      <text x={105} y={188} textAnchor="middle" fill="var(--muted)" fontSize={10}>10Pin SWD + 看门狗</text>
+
+      {/* MCU */}
+      <rect x={244} y={46} width={200} height={138} rx={10} fill="var(--panel)" stroke="var(--accent)" strokeWidth={2} />
+      <text x={344} y={76} textAnchor="middle" fill="var(--accent)" fontSize={13.5} fontWeight={700}>STM32F407VGT6</text>
+      <text x={344} y={98} textAnchor="middle" fill="var(--muted)" fontSize={10.5} fontFamily="var(--font-mono)">LQFP100 / 168MHz</text>
+      <text x={344} y={122} textAnchor="middle" fill="var(--text)" fontSize={10.5}>4 层 TOP-GND-PWR-BOT</text>
+      <text x={344} y={144} textAnchor="middle" fill="var(--muted)" fontSize={10}>MAC RMII + USART + CAN</text>
+      <text x={344} y={164} textAnchor="middle" fill="var(--green)" fontSize={10}>每组 VDD 紧贴 0.1µF 去耦</text>
+
+      {/* RMII Ethernet */}
+      <rect x={502} y={24} width={160} height={82} rx={8} fill="var(--panel)" stroke="var(--green)" strokeWidth={1.6} />
+      <text x={582} y={48} textAnchor="middle" fill="var(--green)" fontSize={12} fontWeight={700}>LAN8720A PHY</text>
+      <text x={582} y={68} textAnchor="middle" fill="var(--muted)" fontSize={10}>50MHz RMII 等长 ±50mil</text>
+      <text x={582} y={88} textAnchor="middle" fill="var(--muted)" fontSize={10}>TX/RX 100Ω 差分对</text>
+
+      <rect x={696} y={24} width={144} height={82} rx={8} fill="var(--panel)" stroke="var(--green)" strokeWidth={1.6} />
+      <text x={768} y={48} textAnchor="middle" fill="var(--text)" fontSize={12} fontWeight={700}>HR911105A RJ45</text>
+      <text x={768} y={68} textAnchor="middle" fill="var(--amber)" fontSize={10} fontWeight={600}>网变下方全层挖空</text>
+      <text x={768} y={88} textAnchor="middle" fill="var(--muted)" fontSize={10}>Bob-Smith 75Ω + 2kV</text>
+
+      {/* Isolated RS485 */}
+      <rect x={502} y={126} width={160} height={78} rx={8} fill="var(--panel)" stroke="var(--amber)" strokeWidth={1.6} />
+      <text x={582} y={150} textAnchor="middle" fill="var(--amber)" fontSize={12} fontWeight={700}>ADM2483 / ISO3082</text>
+      <text x={582} y={170} textAnchor="middle" fill="var(--muted)" fontSize={10}>磁耦隔离 RS485 收发</text>
+      <text x={582} y={188} textAnchor="middle" fill="var(--muted)" fontSize={10}>120Ω 终端电阻跳线</text>
+
+      <rect x={696} y={126} width={144} height={78} rx={8} fill="var(--panel)" stroke="var(--red)" strokeWidth={1.5} />
+      <text x={768} y={150} textAnchor="middle" fill="var(--red)" fontSize={12} fontWeight={700}>三级防雷浪涌</text>
+      <text x={768} y={170} textAnchor="middle" fill="var(--muted)" fontSize={10}>GDT + PTC + SMBJ TVS</text>
+      <text x={768} y={188} textAnchor="middle" fill="var(--muted)" fontSize={10}>直连机壳大地 PGND</text>
+
+      {/* Connections */}
+      <line x1={190} y1={65} x2={244} y2={88} stroke="var(--amber)" strokeWidth={1.8} />
+      <line x1={190} y1={165} x2={244} y2={145} stroke="var(--muted)" strokeWidth={1.6} />
+      <line x1={444} y1={85} x2={502} y2={65} stroke="var(--green)" strokeWidth={1.8} />
+      <line x1={662} y1={65} x2={696} y2={65} stroke="var(--green)" strokeWidth={1.8} />
+      <line x1={444} y1={145} x2={502} y2={165} stroke="var(--amber)" strokeWidth={1.8} />
+      <line x1={662} y1={165} x2={696} y2={165} stroke="var(--red)" strokeWidth={1.8} />
+    </svg>
+  );
+}
+
+function ProjectL3Svg() {
+  return (
+    <svg viewBox="0 0 860 245" role="img" aria-label="Level 3 6层 Artix-7 FPGA SI-V300 架构框图">
+      {/* Power Tree */}
+      <rect x={18} y={20} width={196} height={100} rx={8} fill="var(--panel)" stroke="var(--amber)" strokeWidth={1.6} />
+      <text x={116} y={44} textAnchor="middle" fill="var(--amber)" fontSize={12} fontWeight={700}>模块化电源树（SI-V300）</text>
+      <text x={116} y={64} textAnchor="middle" fill="var(--text)" fontSize={10.5} fontFamily="var(--font-mono)">LTM4657 (8A Buck)</text>
+      <text x={116} y={82} textAnchor="middle" fill="var(--text)" fontSize={10.5} fontFamily="var(--font-mono)">LTM4656 (24V→31V Boost)</text>
+      <text x={116} y={102} textAnchor="middle" fill="var(--muted)" fontSize={10}>时序：1.0V→1.8V→3.3V Kelvin 反馈</text>
+
+      {/* TB_PG Interlock */}
+      <rect x={18} y={136} width={196} height={88} rx={8} fill="var(--panel)" stroke="var(--red)" strokeWidth={1.5} />
+      <text x={116} y={160} textAnchor="middle" fill="var(--red)" fontSize={12} fontWeight={700}>TB_PG 9 路光耦联锁</text>
+      <text x={116} y={180} textAnchor="middle" fill="var(--muted)" fontSize={10}>TLP4176G(NC) / TLP3215(NO)</text>
+      <text x={116} y={200} textAnchor="middle" fill="var(--muted)" fontSize={10}>任一电源异常即触发保护停机</text>
+
+      {/* Core FPGA */}
+      <rect x={274} y={36} width={236} height={174} rx={10} fill="var(--panel)" stroke="var(--accent)" strokeWidth={2} />
+      <text x={392} y={66} textAnchor="middle" fill="var(--accent)" fontSize={14} fontWeight={700}>Artix-7 FPGA</text>
+      <text x={392} y={88} textAnchor="middle" fill="var(--text)" fontSize={11} fontFamily="var(--font-mono)">XC7A35T-2FGG484</text>
+      <text x={392} y={114} textAnchor="middle" fill="var(--muted)" fontSize={10.5}>6 层板 / 1.0mm BGA 十字通道扇出</text>
+      <text x={392} y={136} textAnchor="middle" fill="var(--muted)" fontSize={10.5}>NSMD 焊盘 + Region 4/4mil 规则</text>
+      <text x={392} y={158} textAnchor="middle" fill="var(--green)" fontSize={10.5}>MT25QL256 QSPI Flash + JTAG 链</text>
+      <text x={392} y={182} textAnchor="middle" fill="var(--amber)" fontSize={10}>Bank 0/14/15/34/35 独立供电去耦</text>
+
+      {/* High-speed Clock */}
+      <rect x={574} y={20} width={264} height={94} rx={8} fill="var(--panel)" stroke="var(--green)" strokeWidth={1.6} />
+      <text x={706} y={44} textAnchor="middle" fill="var(--green)" fontSize={12} fontWeight={700}>CDCDB800 PCIe 时钟扇出 & 高速总线</text>
+      <text x={706} y={66} textAnchor="middle" fill="var(--text)" fontSize={10.5} fontFamily="var(--font-mono)">100MHz HCSL 100Ω Diff (±5mil)</text>
+      <text x={706} y={86} textAnchor="middle" fill="var(--muted)" fontSize={10}>背板高速连接器 + 紧邻回流过孔</text>
+      <text x={706} y={102} textAnchor="middle" fill="var(--muted)" fontSize={10}>SI 串扰隔离 ≥ 3W 间距约束</text>
+
+      {/* Switch Matrix & Bench IO */}
+      <rect x={574} y={130} width={264} height={94} rx={8} fill="var(--panel)" stroke="var(--accent)" strokeWidth={1.6} />
+      <text x={706} y={154} textAnchor="middle" fill="var(--accent)" fontSize={12} fontWeight={700}>测试矩阵与状态诊断接口</text>
+      <text x={706} y={176} textAnchor="middle" fill="var(--text)" fontSize={10.5} fontFamily="var(--font-mono)">ADG1409 模拟开关 + ULN2803 驱动</text>
+      <text x={706} y={196} textAnchor="middle" fill="var(--muted)" fontSize={10}>板载测试点 TP + CF3_LED 状态灯阵</text>
+      <text x={706} y={212} textAnchor="middle" fill="var(--muted)" fontSize={10}>完整上电核验 / 示波器接地弹簧测点</text>
+
+      {/* Connecting Lines */}
+      <line x1={214} y1={70} x2={274} y2={92} stroke="var(--amber)" strokeWidth={2} />
+      <line x1={214} y1={180} x2={274} y2={166} stroke="var(--red)" strokeWidth={2} />
+      <line x1={510} y1={92} x2={574} y2={67} stroke="var(--green)" strokeWidth={2} />
+      <line x1={510} y1={166} x2={574} y2={176} stroke="var(--accent)" strokeWidth={2} />
+    </svg>
+  );
+}
+
+export const EngineeringDiagram: React.FC<EngineeringDiagramProps> = ({ diagramId }) => {
+  const meta = DIAGRAM_META[diagramId];
+
+  const renderSvg = () => {
+    switch (diagramId) {
+      case 'cadence-flow':
+        return <CadenceFlowSvg />;
+      case 'stackup-4-6':
+        return <Stackup46Svg />;
+      case 'buck-loop':
+        return <BuckLoopSvg />;
+      case 'tb-pg-chain':
+        return <TbPgChainSvg />;
+      case 'proj-l1':
+        return <ProjectL1Svg />;
+      case 'proj-l2':
+        return <ProjectL2Svg />;
+      case 'proj-l3':
+        return <ProjectL3Svg />;
+    }
+  };
+
+  return (
+    <div className="diagram-box stack-sm">
+      <div className="flex-between flex-wrap">
+        <span style={{ fontWeight: 600, fontSize: '13px', color: 'var(--text)' }}>{meta.title}</span>
+        <span className="badge badge-accent">矢量工程图解</span>
+      </div>
+      {renderSvg()}
+      <p style={{ fontSize: '12px', color: 'var(--muted)', textAlign: 'center' }}>{meta.caption}</p>
+    </div>
+  );
+};
+
+interface ImpedanceSectionDiagramProps {
+  topology: 'microstrip' | 'stripline';
+  er: number;
+  hMil: number;
+  wMil: number;
+  tMil: number;
+  sMil: number;
+}
+
+export const ImpedanceSectionDiagram: React.FC<ImpedanceSectionDiagramProps> = ({
+  topology,
+  er,
+  hMil,
+  wMil,
+  tMil,
+  sMil,
+}) => {
+  const safeVal = (v: number) => (Number.isFinite(v) && v > 0 ? v.toFixed(1) : '--');
+
+  if (topology === 'microstrip') {
+    return (
+      <div className="diagram-box stack-sm">
+        <div className="flex-between">
+          <span style={{ fontSize: '12.5px', fontWeight: 600 }}>外层微带线（Microstrip）横截面示意</span>
+          <span className="badge badge-accent mono">Er = {safeVal(er)}</span>
+        </div>
+        <svg viewBox="0 0 560 190" role="img" aria-label="微带线阻抗横截面图">
+          {/* Solder Mask / Air */}
+          <text x={280} y={20} textAnchor="middle" fill="var(--muted)" fontSize={11}>
+            空气 / 绿油阻焊层（Soldermask）
+          </text>
+
+          {/* Differential Pair Traces */}
+          <rect x={148} y={54} width={96} height={22} rx={3} fill="var(--amber)" fillOpacity={0.85} stroke="var(--amber)" strokeWidth={1.5} />
+          <text x={196} y={69} textAnchor="middle" fill="#06131f" fontSize={11} fontWeight={700} fontFamily="var(--font-mono)">
+            W = {safeVal(wMil)} mil
+          </text>
+
+          <rect x={316} y={54} width={96} height={22} rx={3} fill="var(--amber)" fillOpacity={0.85} stroke="var(--amber)" strokeWidth={1.5} />
+          <text x={364} y={69} textAnchor="middle" fill="#06131f" fontSize={11} fontWeight={700} fontFamily="var(--font-mono)">
+            W = {safeVal(wMil)} mil
+          </text>
+
+          {/* Spacing S */}
+          <line x1={244} y1={42} x2={316} y2={42} stroke="var(--accent)" strokeWidth={1.5} />
+          <line x1={244} y1={36} x2={244} y2={48} stroke="var(--accent)" strokeWidth={1.5} />
+          <line x1={316} y1={36} x2={316} y2={48} stroke="var(--accent)" strokeWidth={1.5} />
+          <text x={280} y={36} textAnchor="middle" fill="var(--accent)" fontSize={11} fontFamily="var(--font-mono)" fontWeight={700}>
+            S = {safeVal(sMil)} mil
+          </text>
+
+          {/* Copper thickness T */}
+          <line x1={426} y1={54} x2={426} y2={76} stroke="var(--red)" strokeWidth={1.5} />
+          <text x={436} y={69} fill="var(--red)" fontSize={11} fontFamily="var(--font-mono)" fontWeight={600}>
+            T = {safeVal(tMil)} mil
+          </text>
+
+          {/* Dielectric substrate */}
+          <rect x={44} y={76} width={472} height={66} rx={4} fill="var(--accent-soft)" stroke="var(--border-strong)" strokeWidth={1.4} />
+          <text x={280} y={113} textAnchor="middle" fill="var(--text)" fontSize={12} fontWeight={600}>
+            FR-4 / 高速介质层（Er = {safeVal(er)}）
+          </text>
+
+          {/* Height H dimension */}
+          <line x1={82} y1={76} x2={82} y2={142} stroke="var(--green)" strokeWidth={1.8} />
+          <line x1={74} y1={76} x2={90} y2={76} stroke="var(--green)" strokeWidth={1.5} />
+          <line x1={74} y1={142} x2={90} y2={142} stroke="var(--green)" strokeWidth={1.5} />
+          <text x={94} y={113} fill="var(--green)" fontSize={11} fontFamily="var(--font-mono)" fontWeight={700}>
+            H = {safeVal(hMil)} mil
+          </text>
+
+          {/* Reference GND Plane */}
+          <rect x={44} y={142} width={472} height={28} rx={4} fill="var(--green)" fillOpacity={0.28} stroke="var(--green)" strokeWidth={1.5} />
+          <text x={280} y={160} textAnchor="middle" fill="var(--green)" fontSize={11.5} fontWeight={700}>
+            完整参考地平面（GND Reference Plane）
+          </text>
+        </svg>
+      </div>
+    );
+  }
+
+  return (
+    <div className="diagram-box stack-sm">
+      <div className="flex-between">
+        <span style={{ fontSize: '12.5px', fontWeight: 600 }}>内层对称带状线（Stripline）横截面示意</span>
+        <span className="badge badge-accent mono">Er = {safeVal(er)}</span>
+      </div>
+      <svg viewBox="0 0 560 205" role="img" aria-label="带状线阻抗横截面图">
+        {/* Top Reference Plane */}
+        <rect x={44} y={16} width={472} height={26} rx={4} fill="var(--green)" fillOpacity={0.28} stroke="var(--green)" strokeWidth={1.5} />
+        <text x={280} y={33} textAnchor="middle" fill="var(--green)" fontSize={11.5} fontWeight={700}>
+          上参考平面（Upper Reference Plane）
+        </text>
+
+        {/* Dielectric Sandwich */}
+        <rect x={44} y={42} width={472} height={116} rx={4} fill="var(--accent-soft)" stroke="var(--border-strong)" strokeWidth={1.4} />
+
+        {/* Total H dimension */}
+        <line x1={72} y1={42} x2={72} y2={158} stroke="var(--green)" strokeWidth={1.8} />
+        <line x1={64} y1={42} x2={80} y2={42} stroke="var(--green)" strokeWidth={1.5} />
+        <line x1={64} y1={158} x2={80} y2={158} stroke="var(--green)" strokeWidth={1.5} />
+        <text x={82} y={104} fill="var(--green)" fontSize={10.5} fontFamily="var(--font-mono)" fontWeight={700}>
+          总 H={safeVal(hMil)}
+        </text>
+
+        {/* Inner Differential Traces */}
+        <rect x={162} y={89} width={92} height={22} rx={3} fill="var(--amber)" fillOpacity={0.85} stroke="var(--amber)" strokeWidth={1.5} />
+        <text x={208} y={104} textAnchor="middle" fill="#06131f" fontSize={10.5} fontWeight={700} fontFamily="var(--font-mono)">
+          W={safeVal(wMil)}
+        </text>
+
+        <rect x={316} y={89} width={92} height={22} rx={3} fill="var(--amber)" fillOpacity={0.85} stroke="var(--amber)" strokeWidth={1.5} />
+        <text x={362} y={104} textAnchor="middle" fill="#06131f" fontSize={10.5} fontWeight={700} fontFamily="var(--font-mono)">
+          W={safeVal(wMil)}
+        </text>
+
+        {/* Spacing S */}
+        <line x1={254} y1={77} x2={316} y2={77} stroke="var(--accent)" strokeWidth={1.5} />
+        <text x={285} y={71} textAnchor="middle" fill="var(--accent)" fontSize={10.5} fontFamily="var(--font-mono)" fontWeight={700}>
+          S = {safeVal(sMil)} mil
+        </text>
+
+        {/* Thickness T */}
+        <line x1={422} y1={89} x2={422} y2={111} stroke="var(--red)" strokeWidth={1.5} />
+        <text x={432} y={104} fill="var(--red)" fontSize={10.5} fontFamily="var(--font-mono)" fontWeight={600}>
+          T={safeVal(tMil)}
+        </text>
+
+        <text x={285} y={142} textAnchor="middle" fill="var(--muted)" fontSize={10.5}>
+          上下介质包覆（Er = {safeVal(er)}，抗 EMI 能力显著优于表层微带线）
+        </text>
+
+        {/* Bottom Reference Plane */}
+        <rect x={44} y={158} width={472} height={26} rx={4} fill="var(--green)" fillOpacity={0.28} stroke="var(--green)" strokeWidth={1.5} />
+        <text x={280} y={175} textAnchor="middle" fill="var(--green)" fontSize={11.5} fontWeight={700}>
+          下参考平面（Lower Reference Plane）
+        </text>
+      </svg>
+    </div>
+  );
+};
