@@ -233,6 +233,30 @@ describe('calcViaParams', () => {
     expect(withDefault.inductanceNh).toBeCloseTo(explicit.inductanceNh, 6);
   });
 
+  it('handles 0.10 mm annular ring IEEE-754 boundary without false warning and warns below 0.10 mm', () => {
+    // (0.6 - 0.4) / 2 === 0.09999999999999998 in IEEE-754
+    const exactBoundary = calcViaParams({
+      drillMm: 0.4,
+      padMm: 0.6,
+      boardThicknessMm: 1.6,
+      totalCurrentA: 1,
+    });
+    expect(exactBoundary.ok).toBe(true);
+    if (!exactBoundary.ok) return;
+    expect(exactBoundary.advice).not.toMatch(/建议\s*≥\s*0\.10\s*mm|破环风险/);
+    expect(exactBoundary.advice).toMatch(/孔环余量良好/);
+
+    const narrowRing = calcViaParams({
+      drillMm: 0.3,
+      padMm: 0.45,
+      boardThicknessMm: 1.6,
+      totalCurrentA: 1,
+    });
+    expect(narrowRing.ok).toBe(true);
+    if (!narrowRing.ok) return;
+    expect(narrowRing.advice).toMatch(/建议\s*≥\s*0\.10\s*mm/);
+  });
+
   it('guards against padMm <= drillMm and non-positive or non-finite values', () => {
     expect(
       calcViaParams({ drillMm: 0.3, padMm: 0.3, boardThicknessMm: 1.6, totalCurrentA: 2 }).ok
@@ -279,6 +303,12 @@ describe('calcDcdcDivider (E96 1%)', () => {
 
     expect(res.rTopIdealKohm).toBeCloseTo(9.95, 4);
     expect(res.rTopE96Kohm).toBeCloseTo(10, 4);
+  });
+
+  it('guards against extreme overflow/underflow without hanging', () => {
+    expect(calcDcdcDivider({ vout: 1e307, vref: 0.6, rBotKohm: 100 }).ok).toBe(false);
+    expect(calcDcdcDivider({ vout: 3.3, vref: 0.6, rBotKohm: 1e-320 }).ok).toBe(false);
+    expect(calcDcdcDivider({ vout: 1e307, vref: 0.6, rBotKohm: 1e-320 }).ok).toBe(false);
   });
 
   it('guards against vout <= vref, non-positive values, and NaN', () => {
@@ -330,6 +360,22 @@ describe('calcRcFilter', () => {
     }
   });
 
+  it('gives ~-3.01 dB attenuation at the cutoff frequency fc', () => {
+    const base = calcRcFilter({ rOhm: 1000, cNf: 10 });
+    expect(base.ok).toBe(true);
+    if (!base.ok) return;
+
+    const atFc = calcRcFilter({
+      rOhm: 1000,
+      cNf: 10,
+      signalFreqHz: base.fcHz,
+    });
+    expect(atFc.ok).toBe(true);
+    if (!atFc.ok) return;
+
+    expect(atFc.attenuationDb).toBeCloseTo(-3.0103, 3);
+  });
+
   it('guards against non-positive or non-finite inputs', () => {
     expect(calcRcFilter({ rOhm: 0, cNf: 10 }).ok).toBe(false);
     expect(calcRcFilter({ rOhm: 1000, cNf: -5 }).ok).toBe(false);
@@ -373,6 +419,11 @@ describe('calcLedResistor (E24 5%)', () => {
     const p1206 = calcLedResistor({ supplyV: 24, vfV: 2, targetMa: 10 });
     expect(p1206.ok).toBe(true);
     if (p1206.ok) expect(p1206.recommendedPkg).toBe('1206');
+  });
+
+  it('guards against extreme overflow inputs without hanging', () => {
+    expect(calcLedResistor({ supplyV: 1e307, vfV: 1.8, targetMa: 5 }).ok).toBe(false);
+    expect(calcLedResistor({ supplyV: 1e307, vfV: 1.8, targetMa: 10000 }).ok).toBe(false);
   });
 
   it('guards against supplyV <= vfV, vfV < 0, targetMa <= 0, and non-finite values', () => {

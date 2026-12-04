@@ -43,19 +43,26 @@ function findStandardValue(
   series: readonly number[],
   minRatio = 0
 ): number {
+  if (!isPositiveFinite(target)) return Number.NaN;
+
   const baseExp = Math.floor(Math.log10(target));
+  if (!Number.isFinite(baseExp)) return Number.NaN;
+
   const minAllowed = target * minRatio;
 
   let bestValue = Number.NaN;
   let bestDiff = Number.POSITIVE_INFINITY;
 
-  for (let exp = baseExp - 1; exp <= baseExp + 1; exp++) {
+  for (const exp of [baseExp - 1, baseExp, baseExp + 1]) {
     const scale = Math.pow(10, exp);
+    if (!isPositiveFinite(scale)) continue;
     for (const mantissa of series) {
-      const candidate = Number((mantissa * scale).toPrecision(6));
-      if (candidate < minAllowed) continue;
+      const raw = mantissa * scale;
+      if (!isPositiveFinite(raw)) continue;
+      const candidate = Number(raw.toPrecision(6));
+      if (!isPositiveFinite(candidate) || candidate < minAllowed) continue;
       const diff = Math.abs(candidate - target);
-      if (diff < bestDiff) {
+      if (Number.isFinite(diff) && diff < bestDiff) {
         bestDiff = diff;
         bestValue = candidate;
       }
@@ -121,6 +128,21 @@ export function calcTraceWidth(input: TraceWidthInput): TraceWidthResult {
   const resistanceOhm = (rho * (lengthMm * 1e-3)) / areaM2;
   const voltageDropMv = currentA * resistanceOhm * 1000;
   const powerLossMw = currentA * currentA * resistanceOhm * 1000;
+
+  if (
+    !isPositiveFinite(areaMil2) ||
+    !isPositiveFinite(thicknessMil) ||
+    !isPositiveFinite(widthMil) ||
+    !isPositiveFinite(widthMm) ||
+    !isPositiveFinite(resistanceOhm) ||
+    !Number.isFinite(voltageDropMv) ||
+    !Number.isFinite(powerLossMw)
+  ) {
+    return {
+      ok: false,
+      error: '输入参数超出可计算的合理数值范围（发生溢出或下溢），请检查单位与数量级。',
+    };
+  }
 
   let advice: string;
   if (widthMm > 2.5 || voltageDropMv > 50) {
@@ -307,8 +329,21 @@ export function calcViaParams(input: ViaInput): ViaResult {
   );
   const annularRingMm = (padMm - drillMm) / 2;
 
+  if (
+    !isPositiveFinite(areaMil2) ||
+    !isPositiveFinite(annularRingMm) ||
+    !isPositiveFinite(singleViaCurrentA) ||
+    !isPositiveFinite(inductanceNh) ||
+    !isPositiveFinite(recommendedVias)
+  ) {
+    return {
+      ok: false,
+      error: '过孔计算结果超出合理数值范围（发生溢出或下溢），请检查输入参数。',
+    };
+  }
+
   const advice =
-    annularRingMm < 0.1
+    annularRingMm < 0.1 - 1e-9
       ? `单边孔环仅 ${annularRingMm.toFixed(3)} mm（建议 ≥ 0.10 mm），存在钻偏破环风险；电源换层建议均匀布置至少 ${recommendedVias} 颗过孔（已含 1.5x 降额余量）。`
       : `孔环余量良好（${annularRingMm.toFixed(2)} mm）；按 1.5x 安全降额建议并联至少 ${recommendedVias} 颗过孔，去耦电容回流孔应成对紧贴焊盘放置以压低寄生电感。`;
 
@@ -366,11 +401,30 @@ export function calcDcdcDivider(input: DcdcDividerInput): DcdcDividerResult {
     };
   }
 
-  const rTopIdealKohm = rBotKohm * (vout / vref - 1);
+  const rTopIdealKohm = rBotKohm * ((vout - vref) / vref);
+  if (!isPositiveFinite(rTopIdealKohm)) {
+    return {
+      ok: false,
+      error: '上分压电阻理想值超出可计算范围（发生溢出或下溢），请检查电压与 Rbot 数量级。',
+    };
+  }
+
   const rTopE96Kohm = findStandardValue(rTopIdealKohm, E96_SERIES);
   const actualVout = vref * (1 + rTopE96Kohm / rBotKohm);
   const errorPct = ((actualVout - vout) / vout) * 100;
   const dividerCurrentUa = (vout / (rTopE96Kohm + rBotKohm)) * 1000;
+
+  if (
+    !isPositiveFinite(rTopE96Kohm) ||
+    !Number.isFinite(actualVout) ||
+    !Number.isFinite(errorPct) ||
+    !Number.isFinite(dividerCurrentUa)
+  ) {
+    return {
+      ok: false,
+      error: '分压计算结果超出可计算范围（发生溢出或下溢），请调整输入参数。',
+    };
+  }
 
   let advice: string;
   if (dividerCurrentUa < 10) {
@@ -439,11 +493,28 @@ export function calcRcFilter(input: RcFilterInput): RcFilterResult {
   const fcHz = 1 / (2 * Math.PI * rOhm * cF);
   const riseTimeUs = 2.2 * tauUs;
 
+  if (
+    !isPositiveFinite(tauUs) ||
+    !isPositiveFinite(fcHz) ||
+    !isPositiveFinite(riseTimeUs)
+  ) {
+    return {
+      ok: false,
+      error: 'RC 滤波参数超出可计算范围（发生溢出或下溢），请检查 R 与 C 数量级。',
+    };
+  }
+
   let attenuationDb: number | undefined;
   let warning: string | undefined;
 
   if (signalFreqHz !== undefined && signalFreqHz > 0) {
-    attenuationDb = -10 * Math.log10(1 + Math.pow(signalFreqHz / fcHz, 2));
+    attenuationDb = -20 * Math.log10(Math.hypot(1, signalFreqHz / fcHz));
+    if (!Number.isFinite(attenuationDb)) {
+      return {
+        ok: false,
+        error: '信号频率衰减计算超出合理数值范围，请检查频率与 RC 参数。',
+      };
+    }
     if (signalFreqHz > fcHz / 3) {
       warning = `信号频率（${signalFreqHz.toFixed(1)} Hz）超过截止频率的 1/3（${(fcHz / 3).toFixed(1)} Hz），该 RC 滤波器会明显磨圆数字信号边沿并引入较大幅度衰减！`;
     }
@@ -511,9 +582,27 @@ export function calcLedResistor(input: LedInput): LedResult {
 
   const dropV = supplyV - vfV;
   const rIdealOhm = (dropV / targetMa) * 1000;
+  if (!isPositiveFinite(rIdealOhm)) {
+    return {
+      ok: false,
+      error: '限流电阻理想值超出可计算范围（发生溢出或下溢），请检查输入参数。',
+    };
+  }
+
   const rStandardOhm = findStandardValue(rIdealOhm, E24_SERIES, 0.9);
   const actualMa = (dropV / rStandardOhm) * 1000;
   const powerMw = dropV * actualMa;
+
+  if (
+    !isPositiveFinite(rStandardOhm) ||
+    !Number.isFinite(actualMa) ||
+    !Number.isFinite(powerMw)
+  ) {
+    return {
+      ok: false,
+      error: 'LED 限流电阻计算结果超出合理数值范围（发生溢出或下溢），请调整输入参数。',
+    };
+  }
 
   let recommendedPkg: LedPackage;
   if (powerMw < 30) {
