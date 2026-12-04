@@ -1,0 +1,398 @@
+import { describe, it, expect, beforeEach } from 'vitest';
+import type { UserProgress } from '../types';
+import {
+  STORAGE_KEY,
+  createDefaultProgress,
+  loadProgress,
+  saveProgress,
+  exportProgressJson,
+  parseProgressBackup,
+  type StorageLike,
+} from './storage';
+
+function createMemoryStorage(initial: Record<string, string> = {}): StorageLike & {
+  store: Map<string, string>;
+} {
+  const store = new Map<string, string>(Object.entries(initial));
+  return {
+    store,
+    getItem(key: string): string | null {
+      return store.has(key) ? store.get(key)! : null;
+    },
+    setItem(key: string, value: string): void {
+      store.set(key, value);
+    },
+    removeItem(key: string): void {
+      store.delete(key);
+    },
+  };
+}
+
+function makeSampleProgress(overrides: Partial<UserProgress> = {}): UserProgress {
+  return {
+    version: 1,
+    theme: 'light',
+    completedLessons: ['s1-l1', 's1-l2'],
+    lessonNotes: {
+      's1-l1': '记住 OrCAD 原理图检查 DRC 顺序',
+    },
+    projectChecks: {
+      'proj-l1': ['chk-1', 'chk-2'],
+    },
+    quizHistory: {
+      totalAnswered: 10,
+      totalCorrect: 8,
+      wrongQuestionIds: ['q-03', 'q-07'],
+    },
+    updatedAt: '2026-12-04T10:00:00.000Z',
+    ...overrides,
+  };
+}
+
+describe('createDefaultProgress', () => {
+  it('returns clean default UserProgress with version 1, dark theme, empty collections, and valid ISO updatedAt', () => {
+    const progress = createDefaultProgress();
+
+    expect(progress.version).toBe(1);
+    expect(progress.theme).toBe('dark');
+    expect(progress.completedLessons).toEqual([]);
+    expect(progress.lessonNotes).toEqual({});
+    expect(progress.projectChecks).toEqual({});
+    expect(progress.quizHistory).toEqual({
+      totalAnswered: 0,
+      totalCorrect: 0,
+      wrongQuestionIds: [],
+    });
+    expect(typeof progress.updatedAt).toBe('string');
+    expect(Number.isNaN(Date.parse(progress.updatedAt))).toBe(false);
+    expect(new Date(progress.updatedAt).toISOString()).toBe(progress.updatedAt);
+  });
+
+  it('returns fresh independent objects on each invocation', () => {
+    const a = createDefaultProgress();
+    const b = createDefaultProgress();
+
+    a.completedLessons.push('s1-l1');
+    a.lessonNotes['s1-l1'] = 'note';
+    a.projectChecks['p1'] = ['c1'];
+    a.quizHistory.wrongQuestionIds.push('q1');
+
+    expect(b.completedLessons).toEqual([]);
+    expect(b.lessonNotes).toEqual({});
+    expect(b.projectChecks).toEqual({});
+    expect(b.quizHistory.wrongQuestionIds).toEqual([]);
+  });
+});
+
+describe('loadProgress & saveProgress', () => {
+  let memoryStorage: ReturnType<typeof createMemoryStorage>;
+
+  beforeEach(() => {
+    memoryStorage = createMemoryStorage();
+  });
+
+  it('returns defaults when storage is empty', () => {
+    const loaded = loadProgress(memoryStorage);
+
+    expect(loaded.version).toBe(1);
+    expect(loaded.theme).toBe('dark');
+    expect(loaded.completedLessons).toEqual([]);
+    expect(loaded.lessonNotes).toEqual({});
+    expect(loaded.projectChecks).toEqual({});
+    expect(loaded.quizHistory).toEqual({
+      totalAnswered: 0,
+      totalCorrect: 0,
+      wrongQuestionIds: [],
+    });
+  });
+
+  it('returns defaults when stored JSON is malformed', () => {
+    memoryStorage.setItem(STORAGE_KEY, '{not valid json');
+
+    const loaded = loadProgress(memoryStorage);
+    expect(loaded.version).toBe(1);
+    expect(loaded.theme).toBe('dark');
+    expect(loaded.completedLessons).toEqual([]);
+  });
+
+  it('returns defaults when stored data has corrupted schema or types', () => {
+    memoryStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        version: 1,
+        theme: 'purple',
+        completedLessons: [123],
+        lessonNotes: null,
+        projectChecks: {},
+        quizHistory: { totalAnswered: 5, totalCorrect: 9, wrongQuestionIds: [] },
+        updatedAt: '2026-12-04T10:00:00.000Z',
+      }),
+    );
+
+    const loaded = loadProgress(memoryStorage);
+    expect(loaded.theme).toBe('dark');
+    expect(loaded.completedLessons).toEqual([]);
+    expect(loaded.quizHistory.totalAnswered).toBe(0);
+  });
+
+  it('returns defaults safely when storage.getItem throws (e.g. private mode)', () => {
+    const throwingStorage: StorageLike = {
+      getItem() {
+        throw new Error('SecurityError: Access is denied');
+      },
+      setItem() {
+        throw new Error('SecurityError: Access is denied');
+      },
+    };
+
+    const loaded = loadProgress(throwingStorage);
+    expect(loaded.version).toBe(1);
+    expect(loaded.theme).toBe('dark');
+  });
+
+  it('returns defaults safely when storage is omitted in node environment', () => {
+    const loaded = loadProgress();
+    expect(loaded.version).toBe(1);
+    expect(loaded.theme).toBe('dark');
+  });
+
+  it('saves serialized JSON and loads it back cleanly', () => {
+    const sample = makeSampleProgress();
+    const ok = saveProgress(sample, memoryStorage);
+
+    expect(ok).toBe(true);
+    expect(memoryStorage.store.has(STORAGE_KEY)).toBe(true);
+
+    const loaded = loadProgress(memoryStorage);
+    expect(loaded).toEqual(sample);
+  });
+
+  it('returns false and never throws when storage.setItem throws QuotaExceededError', () => {
+    const quotaStorage: StorageLike = {
+      getItem: () => null,
+      setItem() {
+        const err = new Error('QuotaExceededError');
+        err.name = 'QuotaExceededError';
+        throw err;
+      },
+    };
+
+    const sample = makeSampleProgress();
+    expect(() => saveProgress(sample, quotaStorage)).not.toThrow();
+    expect(saveProgress(sample, quotaStorage)).toBe(false);
+  });
+
+  it('returns false when storage is explicitly null', () => {
+    expect(saveProgress(makeSampleProgress(), null)).toBe(false);
+  });
+});
+
+describe('exportProgressJson', () => {
+  it('produces pretty-formatted JSON that round-trips cleanly via parseProgressBackup', () => {
+    const sample = makeSampleProgress();
+    const jsonText = exportProgressJson(sample);
+
+    expect(jsonText).toContain('\n  "version": 1');
+    const parsed = parseProgressBackup(jsonText);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.data).toEqual(sample);
+  });
+});
+
+describe('parseProgressBackup', () => {
+  it('parses valid backup, deduplicates string arrays, and strips extra unknown keys', () => {
+    const raw = JSON.stringify({
+      version: 1,
+      theme: 'dark',
+      completedLessons: ['s1-l1', 's1-l2', 's1-l1', 's2-l1'],
+      lessonNotes: { 's1-l1': 'note A' },
+      projectChecks: {
+        'proj-l1': ['c1', 'c2', 'c1'],
+        'proj-l2': ['c9', 'c9'],
+      },
+      quizHistory: {
+        totalAnswered: 5,
+        totalCorrect: 3,
+        wrongQuestionIds: ['q1', 'q2', 'q1'],
+      },
+      updatedAt: '2026-12-04T12:34:56.000Z',
+      unexpectedField: 'should-be-dropped',
+    });
+
+    const result = parseProgressBackup(raw);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+
+    expect(result.data).toEqual({
+      version: 1,
+      theme: 'dark',
+      completedLessons: ['s1-l1', 's1-l2', 's2-l1'],
+      lessonNotes: { 's1-l1': 'note A' },
+      projectChecks: {
+        'proj-l1': ['c1', 'c2'],
+        'proj-l2': ['c9'],
+      },
+      quizHistory: {
+        totalAnswered: 5,
+        totalCorrect: 3,
+        wrongQuestionIds: ['q1', 'q2'],
+      },
+      updatedAt: '2026-12-04T12:34:56.000Z',
+    });
+    expect('unexpectedField' in result.data).toBe(false);
+  });
+
+  it('fills a valid ISO updatedAt if omitted in an otherwise valid backup', () => {
+    const { updatedAt: _omit, ...withoutUpdatedAt } = makeSampleProgress();
+    void _omit;
+
+    const result = parseProgressBackup(JSON.stringify(withoutUpdatedAt));
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(Number.isNaN(Date.parse(result.data.updatedAt))).toBe(false);
+  });
+
+  it('rejects malformed or empty JSON with a clear Chinese error message', () => {
+    for (const bad of ['', '   ', '{broken', 'undefined']) {
+      const res = parseProgressBackup(bad);
+      expect(res.ok).toBe(false);
+      if (!res.ok) {
+        expect(res.error).toMatch(/[\u4e00-\u9fa5]/);
+      }
+    }
+  });
+
+  it('rejects non-object JSON roots', () => {
+    for (const bad of ['null', '[]', '123', '"hello"', 'true']) {
+      const res = parseProgressBackup(bad);
+      expect(res.ok).toBe(false);
+      if (!res.ok) {
+        expect(res.error).toMatch(/[\u4e00-\u9fa5]/);
+      }
+    }
+  });
+
+  it('rejects wrong or missing version', () => {
+    const base = makeSampleProgress();
+
+    for (const version of [undefined, 0, 2, '1', null]) {
+      const payload = { ...base, version };
+      const res = parseProgressBackup(JSON.stringify(payload));
+      expect(res.ok).toBe(false);
+      if (!res.ok) {
+        expect(res.error).toMatch(/版本|version/i);
+      }
+    }
+  });
+
+  it('rejects missing or wrong-typed theme', () => {
+    const base = makeSampleProgress();
+
+    for (const theme of [undefined, 'system', 'blue', 123, null]) {
+      const payload = { ...base, theme };
+      const res = parseProgressBackup(JSON.stringify(payload));
+      expect(res.ok).toBe(false);
+      if (!res.ok) {
+        expect(res.error).toMatch(/主题|theme/i);
+      }
+    }
+  });
+
+  it('rejects missing or wrong-typed completedLessons', () => {
+    const base = makeSampleProgress();
+
+    for (const completedLessons of [undefined, null, 's1-l1', {}, [123], ['s1-l1', null]]) {
+      const payload = { ...base, completedLessons };
+      const res = parseProgressBackup(JSON.stringify(payload));
+      expect(res.ok).toBe(false);
+      if (!res.ok) {
+        expect(res.error).toMatch(/completedLessons|已完成课程/);
+      }
+    }
+  });
+
+  it('rejects missing or wrong-typed lessonNotes', () => {
+    const base = makeSampleProgress();
+
+    for (const lessonNotes of [undefined, null, [], 'note', { 's1-l1': 42 }, { 's1-l1': null }]) {
+      const payload = { ...base, lessonNotes };
+      const res = parseProgressBackup(JSON.stringify(payload));
+      expect(res.ok).toBe(false);
+      if (!res.ok) {
+        expect(res.error).toMatch(/lessonNotes|课程笔记/);
+      }
+    }
+  });
+
+  it('rejects missing or wrong-typed projectChecks', () => {
+    const base = makeSampleProgress();
+
+    for (const projectChecks of [
+      undefined,
+      null,
+      [],
+      'checks',
+      { 'proj-l1': 'c1' },
+      { 'proj-l1': [1, 2] },
+      { 'proj-l1': null },
+    ]) {
+      const payload = { ...base, projectChecks };
+      const res = parseProgressBackup(JSON.stringify(payload));
+      expect(res.ok).toBe(false);
+      if (!res.ok) {
+        expect(res.error).toMatch(/projectChecks|项目检查/);
+      }
+    }
+  });
+
+  it('rejects missing or invalid quizHistory including negative, NaN/float, or totalCorrect > totalAnswered', () => {
+    const base = makeSampleProgress();
+
+    const invalidHistories: unknown[] = [
+      undefined,
+      null,
+      [],
+      { totalAnswered: -1, totalCorrect: 0, wrongQuestionIds: [] },
+      { totalAnswered: 5, totalCorrect: -2, wrongQuestionIds: [] },
+      { totalAnswered: 5, totalCorrect: 6, wrongQuestionIds: [] },
+      { totalAnswered: 2.5, totalCorrect: 1, wrongQuestionIds: [] },
+      { totalAnswered: 5, totalCorrect: 1.2, wrongQuestionIds: [] },
+      { totalAnswered: '5', totalCorrect: 2, wrongQuestionIds: [] },
+      { totalAnswered: 5, totalCorrect: '2', wrongQuestionIds: [] },
+      { totalAnswered: null, totalCorrect: 0, wrongQuestionIds: [] },
+      { totalAnswered: 5, totalCorrect: 2, wrongQuestionIds: 'q1' },
+      { totalAnswered: 5, totalCorrect: 2, wrongQuestionIds: [123] },
+    ];
+
+    for (const quizHistory of invalidHistories) {
+      const payload = { ...base, quizHistory };
+      const res = parseProgressBackup(JSON.stringify(payload));
+      expect(res.ok).toBe(false);
+      if (!res.ok) {
+        expect(res.error).toMatch(/[\u4e00-\u9fa5]/);
+      }
+    }
+
+    // Explicitly verify JSON representation of NaN/Infinity (becomes null in JSON) and invalid raw NaN string
+    const nanPayload = {
+      ...base,
+      quizHistory: { totalAnswered: Number.NaN, totalCorrect: 0, wrongQuestionIds: [] },
+    };
+    const nanRes = parseProgressBackup(JSON.stringify(nanPayload));
+    expect(nanRes.ok).toBe(false);
+  });
+
+  it('rejects wrong-typed or unparseable updatedAt', () => {
+    const base = makeSampleProgress();
+
+    for (const updatedAt of [12345, null, '', 'not-a-valid-date']) {
+      const payload = { ...base, updatedAt };
+      const res = parseProgressBackup(JSON.stringify(payload));
+      expect(res.ok).toBe(false);
+      if (!res.ok) {
+        expect(res.error).toMatch(/updatedAt|更新时间/);
+      }
+    }
+  });
+});
