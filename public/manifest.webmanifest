@@ -1,0 +1,24 @@
+{
+  "name": "Cadence 硬件工程师全配套学习平台",
+  "short_name": "Cadence学院",
+  "description": "OrCAD Capture + Allegro PCB + PSpice + 3 级实战项目与 6 合 1 离线硬件计算器",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0B111A",
+  "theme_color": "#0B111A",
+  "icons": [
+    {
+      "src": "./apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
