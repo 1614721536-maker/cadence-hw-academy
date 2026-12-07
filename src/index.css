@@ -1235,11 +1235,34 @@ textarea {
 }
 
 .tutor-msg {
-  padding: 10px 12px;
+  padding: 11px 14px;
   border-radius: var(--radius-md);
-  font-size: 13px;
-  max-width: 94%;
+  font-size: 13.5px;
+  max-width: 95%;
   word-break: break-word;
+}
+
+.tutor-msg-content {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  white-space: pre-wrap;
+  line-height: 1.75;
+}
+
+.tutor-block {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.tutor-block-head {
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.tutor-block-body {
+  color: var(--text);
 }
 
 .tutor-msg.user {

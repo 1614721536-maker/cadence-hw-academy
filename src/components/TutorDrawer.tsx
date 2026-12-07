@@ -43,8 +43,8 @@ export const TutorDrawer: React.FC<TutorDrawerProps> = ({ studyContext }) => {
     {
       id: 'welcome',
       role: 'assistant',
-      text: '你好！我是你的随身硬件助教。你现在在看哪套电路或哪节课，我都自动同步着——直接点下面的快捷问题，或打字问我哪里没看懂！\n\n• 当前默认「离线助教」0 配置直接用（断网也能答）；\n• 点右上角 ⚙ 填入你的 Gemini / DeepSeek / 通义千问 Key，可开启真正的大模型一对一自由追问。',
-      sourceLabel: '离线助教就绪',
+      text: '你好！我已经同步了你当前在看的电路/课程。\n直接点下面问题，或打字问我——我会用 3 句大白话讲清楚，绝不啰嗦！',
+      sourceLabel: '极简白话助教',
       createdAt: new Date().toISOString(),
     },
   ]);
@@ -430,28 +430,58 @@ export const TutorDrawer: React.FC<TutorDrawerProps> = ({ studyContext }) => {
                 {messages.map((m) => (
                   <div key={m.id} className={`tutor-msg ${m.role}`}>
                     {m.sourceLabel && (
-                      <div style={{ fontSize: '10.5px', color: 'var(--muted)', marginBottom: '4px' }}>
+                      <div style={{ fontSize: '10.5px', color: 'var(--muted)', marginBottom: '5px' }}>
                         {m.sourceLabel}
                       </div>
                     )}
-                    <div style={{ whiteSpace: 'pre-wrap', lineHeight: 1.65 }}>{m.text}</div>
+                    <div className="tutor-msg-content">
+                      {m.text.split('\n\n').map((block, bi) => {
+                        const lines = block.split('\n');
+                        const first = lines[0] ?? '';
+                        const isSectionLead = /^(📌|🔍|💡|⚠️|📐|🎯)/.test(first);
+                        if (isSectionLead && lines.length > 1) {
+                          return (
+                            <div key={bi} className="tutor-block">
+                              <div className="tutor-block-head">{first}</div>
+                              <div className="tutor-block-body">{lines.slice(1).join('\n')}</div>
+                            </div>
+                          );
+                        }
+                        return (
+                          <div
+                            key={bi}
+                            className={`tutor-block ${isSectionLead ? 'tutor-block-head' : ''}`}
+                          >
+                            {block}
+                          </div>
+                        );
+                      })}
+                    </div>
                   </div>
                 ))}
 
                 {loading && (
                   <div className="tutor-msg assistant flex-row" style={{ gap: '8px' }}>
                     <Loader2 size={15} className="text-accent" />
-                    <span>AI 导师正在结合当前电路为你白话拆解…</span>
+                    <span>正在整理 3 句大白话回答…</span>
                   </div>
                 )}
 
-                {/* Dynamic Contextual Quick-Ask Chips */}
+                {/* Contextual Quick-Ask or Beginner Follow-up Chips */}
                 <div className="stack-sm" style={{ paddingTop: '6px' }}>
                   <div style={{ fontSize: '11px', color: 'var(--muted)' }}>
-                    针对当前页面一键提问：
+                    {messages.length > 1 ? '继续追问（点一下就行）：' : '点一下直接问：'}
                   </div>
                   <div className="flex-row flex-wrap" style={{ gap: '6px' }}>
-                    {resolvedCtx.quickPrompts.map((prompt) => (
+                    {(messages.length > 1
+                      ? [
+                          '还是没懂，换个更简单的比喻',
+                          '举个具体数值例子',
+                          '画错会烧板吗？',
+                          ...resolvedCtx.quickPrompts.slice(0, 1),
+                        ]
+                      : resolvedCtx.quickPrompts
+                    ).map((prompt) => (
                       <button
                         key={prompt}
                         type="button"

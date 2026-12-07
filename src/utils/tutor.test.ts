@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   answerOfflineQuestion,
   buildCopyableHandoffPrompt,
+  cleanTutorReplyText,
   resolveStudyContext,
 } from './tutor';
 
@@ -100,5 +101,27 @@ describe('hardware tutor engine', () => {
     });
     expect(prompt).toContain('PMOS 防反接');
     expect(prompt).toContain('为什么需要稳压管？');
+  });
+
+  it('strips noisy Markdown and LaTeX syntax from live AI replies', () => {
+    const dirty = '### **核心公式**\n---\n$$V_{out} = V_{in} \\times \\frac{R2}{R1+R2}$$\n- 阻值约 `10k` \\Omega';
+    const clean = cleanTutorReplyText(dirty);
+    expect(clean).not.toContain('###');
+    expect(clean).not.toContain('**');
+    expect(clean).not.toContain('$$');
+    expect(clean).not.toContain('\\frac');
+    expect(clean).toContain('Vout = Vin × R2 / R1+R2');
+    expect(clean).toContain('• 阻值约 10k Ω');
+  });
+
+  it('handles beginner "explain simpler" follow-up cleanly', () => {
+    const simpler = answerOfflineQuestion('还是没懂，换个更简单的比喻', {
+      section: 'circuits',
+      lessonId: 's0-1',
+      circuitBlockId: 'buck-basic',
+      projectId: 'proj-l0',
+    });
+    expect(simpler).toContain('生活类比');
+    expect(simpler).toContain('2 步');
   });
 });

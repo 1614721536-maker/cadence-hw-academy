@@ -168,10 +168,10 @@ export function resolveStudyContext(ctx: StudyContext): ResolvedStudyContext {
       badge: `电路 · ${block.category}`,
       summaryText: summaryLines.join('\n'),
       quickPrompts: [
-        '再用更简单的大白话讲一遍工作原理',
-        '不加这个电路会出什么问题？',
-        '这里面最关键的电阻/电容怎么算？',
-        '画原理图和 PCB 最容易踩什么坑？',
+        '用大白话 3 步讲懂它',
+        '不加这个电路会怎样？',
+        '最关键的电阻电容怎么选？',
+        '画图最容易踩啥坑？',
       ],
     };
   }
@@ -191,10 +191,10 @@ export function resolveStudyContext(ctx: StudyContext): ResolvedStudyContext {
       badge: `课程 · S${stage?.number ?? 0}`,
       summaryText: summaryLines.join('\n'),
       quickPrompts: [
-        '总结这节课最核心的 3 个重点',
-        '这节课里提到的专业名词帮我翻译一下',
-        '实操时最容易犯什么错？',
-        '学完这节建议去看哪套核心电路？',
+        '一句话总结这节学什么',
+        '这节的专业词帮我翻译成白话',
+        '最容易犯的 2 个错是什么？',
+        '学完推荐去看哪套核心电路？',
       ],
     };
   }
@@ -213,10 +213,10 @@ export function resolveStudyContext(ctx: StudyContext): ResolvedStudyContext {
       badge: `实战工坊`,
       summaryText: summaryLines.join('\n'),
       quickPrompts: [
-        '这个项目我该按什么顺序下手画原理图？',
-        '项目里最容易画错的地方有哪些？',
-        'Layout 布板最关键的规则是什么？',
-        '首板回板怎么安全上电防止烧板？',
+        '按什么顺序下手画原理图？',
+        '最容易画错的地方有哪些？',
+        '布板最关键的规则是啥？',
+        '回板怎么上电才不烧板？',
       ],
     };
   }
@@ -227,12 +227,57 @@ export function resolveStudyContext(ctx: StudyContext): ResolvedStudyContext {
     summaryText:
       '用户正在浏览 Cadence 硬件工程师学习平台（包含阶段 0-6 共 30 节课程、40 套核心电路、4 级实战项目、68 条速查/DRC 与 6 合 1 计算器）。',
     quickPrompts: [
-      'LDO 和 Buck 降压到底什么时候用哪个？',
-      '为什么 I2C 总线必须接上拉电阻？',
+      'LDO 和 Buck 降压什么时候用哪个？',
+      '为什么 I2C 必须接上拉电阻？',
       'ALG0036 网表报错怎么修？',
-      '零基础怎么一步步成为合格硬件工程师？',
+      '零基础怎么一步步学硬件？',
     ],
   };
+}
+
+/**
+ * Clean raw Markdown / LaTeX noise from LLM outputs so iPad chat bubbles stay crisp and readable.
+ */
+export function cleanTutorReplyText(raw: string): string {
+  return raw
+    // Unwrap fenced code blocks while preserving content
+    .replace(/```[a-zA-Z0-9_-]*\n?([\s\S]*?)```/g, '$1')
+    // Remove horizontal rules
+    .replace(/^\s*([-*_]){3,}\s*$/gm, '')
+    // Strip Markdown heading markers (### Title -> Title)
+    .replace(/^\s{0,3}#{1,6}\s+/gm, '')
+    // Convert simple LaTeX fractions \frac{a}{b} -> a / b
+    .replace(/\\frac\{([^{}]+)\}\{([^{}]+)\}/g, '$1 / $2')
+    // Replace common LaTeX operators & Greek letters
+    .replace(/\\times/g, '×')
+    .replace(/\\cdot/g, '·')
+    .replace(/\\div/g, '÷')
+    .replace(/\\approx/g, '≈')
+    .replace(/\\leq?/g, '≤')
+    .replace(/\\geq?/g, '≥')
+    .replace(/\\pm/g, '±')
+    .replace(/\\Omega/g, 'Ω')
+    .replace(/\\mu/g, 'μ')
+    .replace(/\\beta/g, 'β')
+    .replace(/\\Delta/g, 'Δ')
+    .replace(/\\(?:right)?arrow|\\to\b/g, '→')
+    .replace(/\\text\{([^{}]+)\}/g, '$1')
+    // Simplify _{sub} and ^{sup}
+    .replace(/_\{([^{}]+)\}/g, '$1')
+    .replace(/\^\{([^{}]+)\}/g, '^$1')
+    // Strip math delimiters $$, $, \(, \), \[, \]
+    .replace(/\$\$/g, '')
+    .replace(/\$/g, '')
+    .replace(/\\[()[\]]/g, '')
+    // Strip Markdown bold / italic / inline code markers
+    .replace(/\*\*([^*\n]+)\*\*/g, '$1')
+    .replace(/__([^_\n]+)__/g, '$1')
+    .replace(/`([^`\n]+)`/g, '$1')
+    // Normalize markdown list markers (- or *) to neat bullets
+    .replace(/^\s*[-*]\s+/gm, '• ')
+    // Collapse excess blank lines
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
 }
 
 /**
@@ -245,21 +290,17 @@ export function answerOfflineQuestion(question: string, ctx: StudyContext): stri
   // 0. High-frequency beginner comparison & roadmap questions
   if (/ldo/i.test(q) && /buck|dcdc|dc-dc|开关电源/i.test(q)) {
     return [
-      '一句话分清 LDO 和 Buck（降压 DC-DC）什么时候用：',
-      '• 选 LDO（线性稳压）：压差小（如 5V→3.3V）、电流小（≤300~500mA），或者给 ADC/运放/射频等怕干扰的模拟电路供电。优点是电路超简单（就 2 颗电容）、输出纹波极低；缺点是多余电压全变热量，大压差大电流会烫手。',
-      '• 选 Buck（开关降压）：压差大（如 24V→5V、12V→3.3V）或电流大（>500mA）。优点是效率高达 85%~95% 不发烫；缺点是需要电感+二极管/同步管+反馈电阻，Layout 必须控制功率热环路和纹波。',
-      '💡 工业板卡经典黄金搭档：先用 Buck 把 24V/12V 高效降到 5V/3.8V，后面再挂 LDO 降到干净的 3.3V 给 MCU 和模拟电路！',
-      '（提示：可在「核心电路」里直接对比《LDO 线性稳压》和《Buck 同步降压》，或到「工程计算器」算 LDO 温升。）',
+      '📌 一句话分清：小压差小电流用 LDO，大压差大电流用 Buck。',
+      '🔍 选型直觉：\n1. LDO（线性降压）：比如 5V 降 3.3V、电流 ≤300mA。好处是电路超简单、电源干净；缺点是降掉的电压全变热量，电流一大就烫手。\n2. Buck（开关降压）：比如 24V/12V 降 5V 或电流 >500mA。好处是省电不发烫（效率约 90%）；缺点是外围多了电感和二极管，画板要讲究走线。',
+      '💡 就记这一句：先用 Buck 把高压高效降到 5V，再用 LDO 降到干净的 3.3V 给单片机，这就是最经典的工业板黄金搭档。',
     ].join('\n\n');
   }
 
   if (/零基础|怎么学|路线|合格.*硬件工程师|学习顺序/.test(q)) {
     return [
-      '零基础成长为合格硬件工程师的 4 步实战路线（本平台已按此编排）：',
-      '1. 先补齐底层直觉（阶段 0 共 6 节）：彻底搞懂电压/电流/电阻电容、电源选型、MCU 最小系统、5 大接口和看 Datasheet。',
-      '2. 吃透 40 套高频核心电路（左侧「核心电路」）：先刷完标有「基础必备」的 20+ 套电路，默认打开「零基础白话模式」，记住每套电路的作用、类比和选值公式。',
-      '3. 从最简单板子开始照画（左侧「实战工坊」Level 0 → Level 3）：先画 Type-C 转串口小板找手感，再进阶 STM32 最小系统、工业 Modbus 采集板，最后挑战高速多电源主板。',
-      '4. 熟练 Cadence 工具与排错（阶段 1-6 + 速查/DRC）：掌握 OrCAD 建库画图、出网表修 DRC、Allegro 叠层/布线/出 Gerber，以及首板限流上电 Debug。',
+      '📌 一句话路线：先懂电路直觉 → 刷熟常用电路 → 从小板照画 → 练熟 Cadence。',
+      '🔍 按这 4 步走最不迷路：\n1. 先看「系统课程」阶段 0（6 节）：弄懂电压电流、电阻电容和 5 大接口。\n2. 再看「核心电路」标「基础必备」的电路，开着「零基础白话模式」记住作用和选值。\n3. 去「实战工坊」从 Level 0（最简单的串口小板）照着画第一块板子。\n4. 最后顺着阶段 1-6 练熟 OrCAD/Allegro 建库、布线和上电排错。',
+      '💡 就记这一句：别等把所有书背完再画板，先照着 Level 0 画出第一块小板，进步最快！',
     ].join('\n\n');
   }
 
@@ -291,49 +332,62 @@ export function answerOfflineQuestion(question: string, ctx: StudyContext): stri
 
     const asksCurrentCircuit =
       !mentionsOtherTopic &&
-      /这(个|套|里|边|电路)|当前|再讲|大白话|不懂|原理|作用|干啥|没它|不加|怎么算|公式|电阻|电容|坑|画错|注意|术语|黑话/.test(
+      /这(个|套|里|边|电路)|当前|再讲|大白话|不懂|没听懂|简单|比喻|通俗|原理|作用|干啥|没它|不加|怎么算|怎么选|数值|例子|公式|电阻|电容|坑|画错|烧板|注意|术语|黑话/.test(
         q
       );
 
     if (asksCurrentCircuit) {
+      if (/没听懂|更简单|再简单|比喻|通俗/.test(q)) {
+        const steps = (beg?.stepByStep ?? block.howItWorks).slice(0, 2);
+        return [
+          `📌 扔掉专业词，只记【${block.title}】这个生活类比：\n${beg?.analogy ?? block.summary}`,
+          `🔍 你只需要记住这 2 步：\n${steps.map((s, i) => `${i + 1}. ${s}`).join('\n')}`,
+          `💡 记住结果就行：${beg?.plainRole ?? block.summary}`,
+        ].join('\n\n');
+      }
+
       if (/作用|干啥|没它|不加/.test(q)) {
         return [
-          `关于【${block.title}】的作用：`,
-          `• 核心作用：${beg?.plainRole ?? block.summary}`,
-          beg ? `• 生活类比：${beg.analogy}` : '',
-          `• 如果省掉或画错会怎样：\n${block.ifWrong.map((w, i) => `  ${i + 1}. ${w}`).join('\n')}`,
+          `📌 一句话说白【${block.title}】的作用：\n${beg?.plainRole ?? block.summary}`,
+          beg ? `💡 生活类比：\n${beg.analogy}` : '',
+          `⚠️ 不加或画错最直接后果：\n• ${block.ifWrong[0]}`,
         ]
           .filter(Boolean)
           .join('\n\n');
       }
 
-      if (/公式|怎么算|阻值|多大|电阻|电容|参数|选型/.test(q)) {
-        const formulaText = block.formulas
-          .map((f) => `• ${f.name}\n  公式：${f.expr}\n  算例：${f.example}`)
+      if (/公式|怎么算|怎么选|数值|例子|阻值|多大|电阻|电容|参数|选型/.test(q)) {
+        const topFormulas = block.formulas.slice(0, 2);
+        const formulaText = topFormulas
+          .map((f) => `• ${f.name}：${f.expr}\n  算例：${f.example}`)
           .join('\n\n');
-        const partsText = block.keyParts
-          .map((p) => `• ${p.part}：推荐 ${p.value}（${p.role}）`)
+        const topParts = block.keyParts
+          .slice(0, 2)
+          .map((p) => `• ${p.part} → 常用 ${p.value}（${p.role}）`)
           .join('\n');
-        return `【${block.title}】关键参数计算与选型：\n\n${formulaText}\n\n常用选值参考：\n${partsText}`;
-      }
-
-      if (/坑|画错|注意|orcad|pcb|layout/i.test(q)) {
         return [
-          `【${block.title}】最容易踩的坑与落地规范：`,
-          block.ifWrong.map((w, i) => `${i + 1}. ${w}`).join('\n'),
-          `选型底线：\n${block.designSpecs.map((s) => `• ${s}`).join('\n')}`,
-          `OrCAD / Allegro 建议：${block.orcadTip}`,
+          `📌 【${block.title}】最核心的计算与选值：`,
+          `📐 核心公式与例子：\n${formulaText}`,
+          `💡 直接抄作业参考值：\n${topParts}`,
         ].join('\n\n');
       }
 
-      // Default: slow-motion plain explanation + glossary
+      if (/坑|画错|烧板|注意|orcad|pcb|layout/i.test(q)) {
+        return [
+          `📌 【${block.title}】新手最容易踩的 2 个坑：\n${block.ifWrong
+            .slice(0, 2)
+            .map((w, i) => `${i + 1}. ${w}`)
+            .join('\n')}`,
+          `💡 画图记住这一条：\n${block.orcadTip}`,
+        ].join('\n\n');
+      }
+
+      // Default: crisp 3-step plain explanation
+      const shortSteps = (beg?.stepByStep ?? block.howItWorks).slice(0, 3);
       return [
-        `我用最通俗的方式再带你过一遍【${block.title}】：`,
-        beg ? `💡 先记一个类比：${beg.analogy}` : '',
-        `🔍 电流/信号慢镜头：\n${(beg?.stepByStep ?? block.howItWorks).map((s, i) => `${i + 1}. ${s}`).join('\n')}`,
-        beg
-          ? `📖 关键名词翻译：\n${beg.glossary.map((g) => `• ${g.term}：${g.plain}`).join('\n')}`
-          : '',
+        `📌 一句话说白【${block.title}】：\n${beg?.plainRole ?? block.summary}`,
+        beg ? `💡 生活类比：\n${beg.analogy}` : '',
+        `🔍 拆成 ${shortSteps.length} 步看懂：\n${shortSteps.map((s, i) => `${i + 1}. ${s}`).join('\n')}`,
       ]
         .filter(Boolean)
         .join('\n\n');
@@ -343,25 +397,26 @@ export function answerOfflineQuestion(question: string, ctx: StudyContext): stri
   // 2. Check context-specific quick intents when viewing a Lesson
   if (ctx.section === 'curriculum') {
     const lesson = LESSONS.find((l) => l.id === ctx.lessonId);
-    if (lesson && /这节|本节|重点|总结|踩坑|错|实操|步骤|名词|翻译|核心电路/.test(q)) {
+    if (lesson && /这节|本节|重点|总结|学什么|踩坑|错|实操|步骤|名词|专业词|翻译|核心电路/.test(q)) {
       if (/坑|错/.test(q)) {
-        return `【${lesson.code} ${lesson.title}】高频踩坑清单：\n\n${lesson.pitfalls
+        return `📌 【${lesson.code}】最容易犯的 2 个错：\n${lesson.pitfalls
+          .slice(0, 2)
           .map((p, i) => `${i + 1}. ${p}`)
           .join('\n')}`;
       }
-      if (/名词|术语|翻译/.test(q)) {
-        return `【${lesson.code} ${lesson.title}】核心概念白话拆解：\n\n${lesson.concepts
-          .map((c, i) => `${i + 1}. ${c.title}\n   ${c.body}`)
+      if (/名词|专业词|术语|翻译/.test(q)) {
+        return `📌 【${lesson.code}】核心概念一句话白话：\n${lesson.concepts
+          .slice(0, 3)
+          .map((c, i) => `${i + 1}. ${c.title}：${c.body.slice(0, 68)}…`)
           .join('\n\n')}`;
       }
       if (/核心电路|看哪套/.test(q)) {
-        return `学完【${lesson.code} ${lesson.title}】后，建议切到左侧「核心电路」里筛「基础必备」优先精读相关电路（比如电源类先看 LDO / Buck / PMOS防反接，MCU 类先看去耦 / 复位 / 晶振，接口类先看 I2C / USB-C / RS485），并打开顶部的「零基础白话模式」对着原理图逐个元件过一遍！`;
+        return `💡 学完 ${lesson.code} 建议去左侧「核心电路」点「基础必备」筛出入门电路（电源先看 LDO/Buck，单片机先看去耦/复位/晶振，接口先看 I2C/USB-C），开着白话模式对着图看最省力！`;
       }
       return [
-        `【${lesson.code} ${lesson.title}】核心提炼：`,
-        `🎯 学习目标：\n${lesson.objectives.map((o) => `• ${o}`).join('\n')}`,
-        `🔧 Cadence 实操主线：\n${lesson.cadenceSteps.map((s, i) => `${i + 1}. ${s.menuPath} — ${s.detail}`).join('\n')}`,
-        `🧪 课后练习：${lesson.practiceTask}`,
+        `📌 一句话看懂【${lesson.code} ${lesson.title}】：\n${lesson.summary}`,
+        `🔍 本节最重要的 2 个目标：\n${lesson.objectives.slice(0, 2).map((o, i) => `${i + 1}. ${o}`).join('\n')}`,
+        `💡 课后练手：${lesson.practiceTask}`,
       ].join('\n\n');
     }
   }
@@ -493,12 +548,10 @@ export function answerOfflineQuestion(question: string, ctx: StudyContext): stri
     const b = bestCircuit.block;
     const beg = b.beginnerGuide;
     return [
-      `为你匹配到核心电路【${b.title}】：`,
-      `🎯 核心作用：${beg?.plainRole ?? b.summary}`,
-      beg ? `💡 类比理解：${beg.analogy}` : '',
-      `🔍 工作原理慢镜头：\n${(beg?.stepByStep ?? b.howItWorks).slice(0, 3).map((s, i) => `${i + 1}. ${s}`).join('\n')}`,
-      `📐 关键公式：${b.formulas[0]?.name} → ${b.formulas[0]?.expr}`,
-      `（提示：如需针对具体数字或自定义电路自由追问，可点右上角 ⚙ 配置你的 Gemini / DeepSeek API Key 开启真 AI 对话！）`,
+      `📌 一句话说白【${b.title}】：\n${beg?.plainRole ?? b.summary}`,
+      beg ? `💡 生活类比：\n${beg.analogy}` : '',
+      `🔍 核心 2 步：\n${(beg?.stepByStep ?? b.howItWorks).slice(0, 2).map((s, i) => `${i + 1}. ${s}`).join('\n')}`,
+      `💡 最关键公式：${b.formulas[0]?.name} → ${b.formulas[0]?.expr}`,
     ]
       .filter(Boolean)
       .join('\n\n');
@@ -541,15 +594,21 @@ export async function askRemoteTutor(
   }
 
   const resolved = resolveStudyContext(ctx);
+  const asksDetail = /详细|展开|推导|完整|所有|全部/.test(question);
   const systemPrompt = [
-    '你是一位极有耐心、擅长带零基础硬件新人的资深板级硬件工程师与 Cadence（OrCAD / Allegro）导师。',
-    '教学原则：',
-    '1. 先用大白话和生活化类比让新人 10 秒听懂“作用和直觉”，绝不一开始就堆晦涩术语；',
-    '2. 遇到任何专业名词（如 Vgs、虚短、占空比、开漏、ESR、续流、共模等）顺手用括号给一句白话翻译；',
-    '3. 结合学生当前正在阅读的页面内容直接回答，给出具体的阻容数值例子和新手易踩坑提醒；',
-    '4. 回复条理清晰、简洁友好，纯中文输出。',
+    '你是专带零基础小白的硬件电路私教。你的唯一目标：让零基础的人 15 秒内彻底听懂，绝不啰嗦！',
+    '必须严格遵守的硬性规则：',
+    asksDetail
+      ? '1. 学生明确要求展开讲，可以多讲一步，但仍保持短句分段、条理清楚，不超过 350 字。'
+      : '1. 极度精简：整段回复严格控制在 120～180 字以内！严禁长篇大论，严禁把整个电路从头背到尾，只直接回答学生问的那一个点。',
+    '2. 全程说大白话：能用“水阀、水流、蓄水池、开关打开/关上”讲清，就绝不蹦专业术语；万一绕不开 1 个词，括号里用 5 个字翻译。',
+    '3. 严禁输出任何 Markdown 符号（不要写 **、###、---、```）和 LaTeX 数学代码（不要写 $、$$、\\frac、\\times），公式直接用普通字符写（如 Vout = Vin × D）。',
+    '4. 固定用这 3 个短块排版（每块之间空一行）：',
+    '📌 一句话说白：（不超过 25 字，直接给核心答案）',
+    '🔍 2～3 步看懂：（用 1. 2. 3. 编号，每步只有 1 句大白话）',
+    '💡 就记这一句：（1 句最实用的选型或防踩坑结论）',
     '',
-    '=== 学生当前正在学习的页面上下文 ===',
+    '=== 学生当前正在看的页面背景（仅作参考，不要照抄） ===',
     resolved.summaryText,
   ].join('\n');
 
@@ -594,7 +653,7 @@ export async function askRemoteTutor(
         body: JSON.stringify({
           system_instruction: { parts: [{ text: systemPrompt }] },
           contents,
-          generationConfig: { temperature: 0.4 },
+          generationConfig: { temperature: 0.3, maxOutputTokens: asksDetail ? 900 : 520 },
         }),
       });
     } catch {
@@ -611,7 +670,7 @@ export async function askRemoteTutor(
     };
     const reply = data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('').trim();
     if (!reply) throw new Error('Gemini 未返回有效文本内容，请重试。');
-    return reply;
+    return cleanTutorReplyText(reply);
   }
 
   // OpenAI-compatible protocol (SiliconFlow / DeepSeek / Qwen / OpenAI / custom)
@@ -636,7 +695,8 @@ export async function askRemoteTutor(
       body: JSON.stringify({
         model,
         messages,
-        temperature: 0.4,
+        temperature: 0.3,
+        max_tokens: asksDetail ? 900 : 520,
       }),
     });
   } catch {
@@ -655,7 +715,7 @@ export async function askRemoteTutor(
   };
   const reply = data.choices?.[0]?.message?.content?.trim();
   if (!reply) throw new Error('模型未返回有效文本内容，请重试。');
-  return reply;
+  return cleanTutorReplyText(reply);
 }
 
 export function buildCopyableHandoffPrompt(question: string, ctx: StudyContext): string {
