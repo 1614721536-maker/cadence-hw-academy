@@ -36,6 +36,8 @@ export const TutorDrawer: React.FC<TutorDrawerProps> = ({ studyContext }) => {
   const [config, setConfig] = useState<TutorConfig>(() => loadTutorConfig());
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
+  const [testingConn, setTestingConn] = useState(false);
+  const [testResult, setTestResult] = useState<{ ok: boolean; msg: string } | null>(null);
   const [copiedHandoff, setCopiedHandoff] = useState(false);
   const [messages, setMessages] = useState<TutorMessage[]>([
     {
@@ -61,6 +63,39 @@ export const TutorDrawer: React.FC<TutorDrawerProps> = ({ studyContext }) => {
   const updateConfig = (next: TutorConfig) => {
     setConfig(next);
     saveTutorConfig(next);
+    setTestResult(null);
+  };
+
+  const activePreset = useMemo(
+    () =>
+      AI_PROVIDER_PRESETS.find(
+        (p) =>
+          p.provider === config.provider &&
+          p.baseUrl === config.baseUrl &&
+          p.model === config.model
+      ) ??
+      AI_PROVIDER_PRESETS.find(
+        (p) => p.provider === config.provider && p.baseUrl === config.baseUrl
+      ) ??
+      null,
+    [config]
+  );
+
+  const handleTestConnection = async () => {
+    if (testingConn) return;
+    setTestingConn(true);
+    setTestResult(null);
+    try {
+      await askRemoteTutor('请只回复四个字：连接成功', [], studyContext, config);
+      setTestResult({ ok: true, msg: `连接成功！已接通 ${config.model}，可以返回直接提问。` });
+    } catch (err) {
+      setTestResult({
+        ok: false,
+        msg: err instanceof Error ? err.message : '连接测试失败，请检查 Key 或切换预设。',
+      });
+    } finally {
+      setTestingConn(false);
+    }
   };
 
   const handleSend = async (rawQuestion?: string) => {
@@ -268,24 +303,24 @@ export const TutorDrawer: React.FC<TutorDrawerProps> = ({ studyContext }) => {
                   </button>
                   <button
                     type="button"
+                    className={`btn btn-sm ${config.provider === 'openai-compat' ? 'btn-primary' : ''}`}
+                    onClick={() => updateConfig({ ...config, provider: 'openai-compat' })}
+                  >
+                    国内直连 / OpenAI 兼容
+                  </button>
+                  <button
+                    type="button"
                     className={`btn btn-sm ${config.provider === 'gemini' ? 'btn-primary' : ''}`}
                     onClick={() =>
                       updateConfig({
                         ...config,
                         provider: 'gemini',
                         baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
-                        model: config.model.includes('gemini') ? config.model : 'gemini-2.5-flash',
+                        model: config.model.includes('gemini') ? config.model : 'gemini-flash-latest',
                       })
                     }
                   >
                     Google Gemini
-                  </button>
-                  <button
-                    type="button"
-                    className={`btn btn-sm ${config.provider === 'openai-compat' ? 'btn-primary' : ''}`}
-                    onClick={() => updateConfig({ ...config, provider: 'openai-compat' })}
-                  >
-                    DeepSeek / 通义 / OpenAI
                   </button>
                 </div>
               </div>
@@ -295,30 +330,32 @@ export const TutorDrawer: React.FC<TutorDrawerProps> = ({ studyContext }) => {
                   <div className="stack-sm">
                     <span className="field-label">快捷服务预设（点一下自动填地址与模型）</span>
                     <div className="flex-row flex-wrap" style={{ gap: '6px' }}>
-                      {AI_PROVIDER_PRESETS.map((preset) => (
-                        <button
-                          key={preset.id}
-                          type="button"
-                          className="btn btn-sm"
-                          onClick={() =>
-                            updateConfig({
-                              ...config,
-                              provider: preset.provider,
-                              baseUrl: preset.baseUrl,
-                              model: preset.model,
-                            })
-                          }
-                        >
-                          {preset.id === 'gemini'
-                            ? 'Gemini'
-                            : preset.id === 'deepseek'
-                              ? 'DeepSeek'
-                              : preset.id === 'qwen'
-                                ? '通义千问'
-                                : 'OpenAI'}
-                        </button>
-                      ))}
+                      {AI_PROVIDER_PRESETS.map((preset) => {
+                        const isSelected = activePreset?.id === preset.id;
+                        return (
+                          <button
+                            key={preset.id}
+                            type="button"
+                            className={`btn btn-sm ${isSelected ? 'btn-primary' : ''}`}
+                            onClick={() =>
+                              updateConfig({
+                                ...config,
+                                provider: preset.provider,
+                                baseUrl: preset.baseUrl,
+                                model: preset.model,
+                              })
+                            }
+                          >
+                            {preset.shortLabel}
+                          </button>
+                        );
+                      })}
                     </div>
+                    {activePreset && (
+                      <div className="callout callout-accent" style={{ fontSize: '12px' }}>
+                        {activePreset.hint}
+                      </div>
+                    )}
                   </div>
 
                   <label className="field">
@@ -351,17 +388,40 @@ export const TutorDrawer: React.FC<TutorDrawerProps> = ({ studyContext }) => {
                       onChange={(e) => updateConfig({ ...config, baseUrl: e.target.value })}
                     />
                   </label>
+
+                  {testResult && (
+                    <div
+                      className={`callout ${testResult.ok ? 'callout-green' : 'callout-red'}`}
+                      style={{ fontSize: '12px' }}
+                    >
+                      {testResult.msg}
+                    </div>
+                  )}
                 </>
               )}
 
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={() => setShowSettings(false)}
-              >
-                <Sparkles size={15} />
-                <span>保存并返回提问</span>
-              </button>
+              <div className="flex-row flex-wrap" style={{ gap: '8px' }}>
+                {config.provider !== 'offline' && (
+                  <button
+                    type="button"
+                    className="btn"
+                    disabled={testingConn || !config.apiKey.trim()}
+                    onClick={handleTestConnection}
+                  >
+                    {testingConn ? <Loader2 size={14} /> : <Wifi size={14} />}
+                    <span>{testingConn ? '测试中…' : '测试连接'}</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  style={{ flex: 1 }}
+                  onClick={() => setShowSettings(false)}
+                >
+                  <Sparkles size={15} />
+                  <span>保存并返回提问</span>
+                </button>
+              </div>
             </div>
           ) : (
             <>

@@ -42,12 +42,13 @@ export const TUTOR_CONFIG_KEY = 'cadence-hw-academy:tutor-config:v1';
 export const DEFAULT_TUTOR_CONFIG: TutorConfig = {
   provider: 'offline',
   apiKey: '',
-  baseUrl: 'https://api.deepseek.com/v1',
-  model: 'deepseek-chat',
+  baseUrl: 'https://api.siliconflow.cn/v1',
+  model: 'Qwen/Qwen2.5-7B-Instruct',
 };
 
 export const AI_PROVIDER_PRESETS: {
   id: string;
+  shortLabel: string;
   label: string;
   provider: TutorProvider;
   baseUrl: string;
@@ -55,36 +56,58 @@ export const AI_PROVIDER_PRESETS: {
   hint: string;
 }[] = [
   {
+    id: 'siliconflow-free',
+    shortLabel: '硅基流动(免费)',
+    label: '硅基流动免费模型（国内直连首选）',
+    provider: 'openai-compat',
+    baseUrl: 'https://api.siliconflow.cn/v1',
+    model: 'Qwen/Qwen2.5-7B-Instruct',
+    hint: '推荐！国内免代理直连 + 支持 iPad 浏览器跨域（CORS）。去 cloud.siliconflow.cn 注册后创建 API Key（sk-...），该模型常年免费或用赠送额度即可调用。',
+  },
+  {
+    id: 'siliconflow-ds',
+    shortLabel: '硅基DeepSeek',
+    label: '硅基流动 DeepSeek-V3（国内直连）',
+    provider: 'openai-compat',
+    baseUrl: 'https://api.siliconflow.cn/v1',
+    model: 'deepseek-ai/DeepSeek-V3',
+    hint: '推荐！通过硅基流动调用满血版 DeepSeek-V3，国内直连且原生支持浏览器跨域，可用新注册赠送余额直接体验。',
+  },
+  {
     id: 'gemini',
-    label: 'Google Gemini（推荐，原生支持浏览器直连）',
+    shortLabel: 'Gemini(免费)',
+    label: 'Google Gemini（官方免费层 · 需代理）',
     provider: 'gemini',
     baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
-    model: 'gemini-2.5-flash',
-    hint: '填入 Google AI Studio 的 API Key（AIza...）即可在 iPad Safari 直接对话',
+    model: 'gemini-flash-latest',
+    hint: 'Google AI Studio（aistudio.google.com/apikey）免费领 Key（AIza...），原生支持浏览器直连；需开美/日/新等非香港节点代理。',
   },
   {
     id: 'deepseek',
-    label: 'DeepSeek（OpenAI 兼容）',
+    shortLabel: 'DeepSeek官方',
+    label: 'DeepSeek 官方（OpenAI 兼容）',
     provider: 'openai-compat',
     baseUrl: 'https://api.deepseek.com/v1',
     model: 'deepseek-chat',
-    hint: '填入 DeepSeek API Key（sk-...），中文讲解清晰便宜',
+    hint: 'DeepSeek 官方需先少量充值；注意：若在 Safari 纯网页遇到浏览器 CORS 跨域拦截，建议直接改用上面的「硅基DeepSeek」预设。',
   },
   {
     id: 'qwen',
+    shortLabel: '阿里云百炼',
     label: '通义千问 DashScope（OpenAI 兼容）',
     provider: 'openai-compat',
     baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
     model: 'qwen-plus',
-    hint: '阿里云百炼兼容模式 API Key（国内直连稳定）',
+    hint: '阿里云百炼新人送免费额度；若纯网页浏览器遇到 CORS 跨域拦截，建议改用上面的「硅基流动」预设。',
   },
   {
     id: 'openai',
+    shortLabel: '自定义中转',
     label: 'OpenAI / 自定义兼容中转',
     provider: 'openai-compat',
     baseUrl: 'https://api.openai.com/v1',
     model: 'gpt-4o-mini',
-    hint: '可修改 Base URL 和 Model 为任意 OpenAI 兼容服务地址',
+    hint: '可自由修改 Base URL 和 Model 为任意支持浏览器 CORS 的 OpenAI 兼容地址。',
   },
 ];
 
@@ -108,7 +131,7 @@ export function loadTutorConfig(): TutorConfig {
         typeof parsed.model === 'string' && parsed.model.trim()
           ? parsed.model.trim()
           : provider === 'gemini'
-            ? 'gemini-2.5-flash'
+            ? 'gemini-flash-latest'
             : DEFAULT_TUTOR_CONFIG.model,
     };
   } catch {
@@ -538,7 +561,7 @@ export async function askRemoteTutor(
   const recentHistory = firstUserIdx >= 0 ? cleanHistory.slice(firstUserIdx) : [];
 
   if (config.provider === 'gemini') {
-    const model = config.model.trim() || 'gemini-2.5-flash';
+    const model = config.model.trim() || 'gemini-flash-latest';
     const base = (config.baseUrl.trim() || 'https://generativelanguage.googleapis.com/v1beta').replace(
       /\/+$/,
       ''
@@ -563,15 +586,20 @@ export async function askRemoteTutor(
       }
     }
 
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        system_instruction: { parts: [{ text: systemPrompt }] },
-        contents,
-        generationConfig: { temperature: 0.4 },
-      }),
-    });
+    let res: Response;
+    try {
+      res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          system_instruction: { parts: [{ text: systemPrompt }] },
+          contents,
+          generationConfig: { temperature: 0.4 },
+        }),
+      });
+    } catch {
+      throw new Error('无法连接 Gemini（请确认已开美/日/新等非香港节点代理，或改用国内直连的「硅基流动」预设）。');
+    }
 
     if (!res.ok) {
       const errBody = await res.text().catch(() => '');
@@ -586,10 +614,10 @@ export async function askRemoteTutor(
     return reply;
   }
 
-  // OpenAI-compatible protocol (DeepSeek / Qwen / Zhipu / OpenAI / custom)
-  const base = (config.baseUrl.trim() || 'https://api.deepseek.com/v1').replace(/\/+$/, '');
+  // OpenAI-compatible protocol (SiliconFlow / DeepSeek / Qwen / OpenAI / custom)
+  const base = (config.baseUrl.trim() || 'https://api.siliconflow.cn/v1').replace(/\/+$/, '');
   const url = base.endsWith('/chat/completions') ? base : `${base}/chat/completions`;
-  const model = config.model.trim() || 'deepseek-chat';
+  const model = config.model.trim() || 'Qwen/Qwen2.5-7B-Instruct';
 
   const messages = [
     { role: 'system', content: systemPrompt },
@@ -597,18 +625,25 @@ export async function askRemoteTutor(
     { role: 'user', content: question },
   ];
 
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${apiKey}`,
-    },
-    body: JSON.stringify({
-      model,
-      messages,
-      temperature: 0.4,
-    }),
-  });
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        model,
+        messages,
+        temperature: 0.4,
+      }),
+    });
+  } catch {
+    throw new Error(
+      '浏览器请求被网络或跨域（CORS）拦截。纯静态网页国内直连请优先点选「硅基流动(免费)」或「硅基DeepSeek」预设！'
+    );
+  }
 
   if (!res.ok) {
     const errBody = await res.text().catch(() => '');
