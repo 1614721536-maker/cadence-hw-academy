@@ -436,7 +436,7 @@ export const PROJECTS: ProjectSpec[] = [
         ],
         keyValues: ['终端电阻 = 120Ω (跳线可选)', '偏置电阻 = 4.7kΩ × 2', 'TVS = SM712'],
         beginnerTrap: 'RS485 DE/RE 若未下拉默认接收，单片机上电初始化瞬间会误占总线发乱码干扰同网其他设备。',
-        circuitBlockId: 'esd-tvs-protect',
+        circuitBlockId: 'rs485-isolated',
       },
     ],
     stackup: [
@@ -654,6 +654,7 @@ export const PROJECTS: ProjectSpec[] = [
         ],
         keyValues: ['时钟隔直电容 = 0.1µF (0402)', '差分阻抗 = 100Ω / 85Ω'],
         beginnerTrap: '排障记住 SI-V300 铁证：若测到 CF3_LED 阳极 3.30V 且阴极 0.00V 却不亮，必为 LED 焊反/开路；在路二极管档测到 0.64V 往往只是芯片 ESD 保护管旁路。',
+        circuitBlockId: 'led-drive-debug',
         recommendedCalc: 'led',
       },
     ],

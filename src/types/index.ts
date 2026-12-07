@@ -25,15 +25,30 @@ export type DiagramId =
 
 export type CircuitBlockId =
   | 'pmos-reverse'
+  | 'pmos-highside-softstart'
+  | 'power-oring'
   | 'ldo-basic'
   | 'buck-basic'
+  | 'boost-basic'
+  | 'esd-tvs-protect'
+  | 'bjt-switch'
   | 'nmos-lowside'
+  | 'uln2803-driver'
+  | 'level-shift-mos'
+  | 'opamp-amp-buffer'
+  | 'adc-conditioning'
+  | 'current-sense-highside'
+  | 'hysteresis-comparator'
+  | 'tl431-reference'
+  | 'mcu-reset-xtal'
+  | 'power-sequencing'
   | 'key-rc-debounce'
+  | 'led-drive-debug'
   | 'i2c-pullup'
   | 'usbc-cc'
-  | 'mcu-reset-xtal'
-  | 'opto-iso'
-  | 'esd-tvs-protect';
+  | 'rs485-isolated'
+  | 'can-transceiver'
+  | 'opto-iso';
 
 export interface LessonConcept {
   title: string;
@@ -71,13 +86,23 @@ export interface Stage {
   badge: string;
 }
 
+export interface CircuitFormula {
+  name: string;
+  expr: string;
+  example: string;
+}
+
 export interface CircuitBlock {
   id: CircuitBlockId;
-  category: '电源保护' | '开关驱动' | 'MCU核心' | '接口通信';
+  category: '电源与保护' | '开关与驱动' | '模拟与运放' | 'MCU核心' | '总线与接口';
+  difficulty: '基础必备' | '进阶实战' | '工业高频';
   title: string;
   subtitle: string;
   summary: string;
   whenToUse: string;
+  howItWorks: string[];
+  formulas: CircuitFormula[];
+  designSpecs: string[];
   keyParts: { part: string; value: string; role: string }[];
   ifWrong: string[];
   orcadTip: string;

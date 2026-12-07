@@ -1,10 +1,19 @@
 import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowLeft,
+  ArrowRight,
   Calculator,
+  CheckCircle2,
   Cpu,
+  Maximize2,
+  PanelLeftClose,
+  PanelLeftOpen,
   Search,
+  Sigma,
   Wrench,
+  X,
+  Zap,
 } from 'lucide-react';
 import type { CalcTab, CircuitBlock, CircuitBlockId } from '../types';
 import { CIRCUIT_BLOCKS } from '../data/circuitBlocks';
@@ -18,10 +27,11 @@ interface CircuitBlocksViewProps {
 
 const CATEGORIES: ('ALL' | CircuitBlock['category'])[] = [
   'ALL',
-  '电源保护',
-  '开关驱动',
+  '电源与保护',
+  '开关与驱动',
+  '模拟与运放',
   'MCU核心',
-  '接口通信',
+  '总线与接口',
 ];
 
 const CALC_LABELS: Record<CalcTab, string> = {
@@ -40,6 +50,8 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
 }) => {
   const [category, setCategory] = useState<'ALL' | CircuitBlock['category']>('ALL');
   const [query, setQuery] = useState('');
+  const [showList, setShowList] = useState(true);
+  const [zoomOpen, setZoomOpen] = useState(false);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -52,6 +64,9 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
         block.summary,
         block.whenToUse,
         block.orcadTip,
+        ...block.howItWorks,
+        ...block.designSpecs,
+        ...block.formulas.map((f) => `${f.name} ${f.expr} ${f.example}`),
         ...block.keyParts.map((p) => `${p.part} ${p.value} ${p.role}`),
       ]
         .join(' ')
@@ -65,111 +80,181 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
     filtered[0] ??
     CIRCUIT_BLOCKS[0];
 
+  const activeIndex = CIRCUIT_BLOCKS.findIndex((b) => b.id === activeBlock.id);
+  const prevBlock = activeIndex > 0 ? CIRCUIT_BLOCKS[activeIndex - 1] : null;
+  const nextBlock =
+    activeIndex >= 0 && activeIndex < CIRCUIT_BLOCKS.length - 1
+      ? CIRCUIT_BLOCKS[activeIndex + 1]
+      : null;
+
   return (
     <div className="stack-lg">
       <div className="page-header">
         <div>
-          <h1 className="page-title">高频标准电路积木图鉴（原理图字典）</h1>
+          <h1 className="page-title">工业级硬件核心电路大全（25 套标准原理图）</h1>
           <p className="page-subtitle">
-            真实硬件画图 90% 是成熟积木拼装：选一块积木看懂原理图、阻容选值与画错后果，直接照着拼进 OrCAD
+            全标准电子元器件矢量原理图 · 覆盖电源保护、MOS/BJT 驱动、运放/ADC/采样、MCU/FPGA 时序与工业总线，附公式算例与选型底线
           </p>
         </div>
-        <span className="badge badge-accent mono">{CIRCUIT_BLOCKS.length} 个核心积木</span>
+        <div className="flex-row flex-wrap">
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() => setShowList((prev) => !prev)}
+          >
+            {showList ? <PanelLeftClose size={14} /> : <PanelLeftOpen size={14} />}
+            <span>{showList ? '收起目录（全宽看图）' : '展开电路目录'}</span>
+          </button>
+          <span className="badge badge-accent mono">{CIRCUIT_BLOCKS.length} 套完整电路</span>
+        </div>
       </div>
 
       {/* Category & Search Bar */}
       <div className="card stack-sm" style={{ padding: '14px 16px' }}>
         <div className="flex-between flex-wrap">
-          <div className="flex-row" style={{ flex: 1, minWidth: '220px', maxWidth: '400px' }}>
+          <div className="flex-row" style={{ flex: 1, minWidth: '220px', maxWidth: '420px' }}>
             <Search size={16} className="text-muted" />
             <input
               type="text"
               className="input"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="搜电路积木（如 PMOS、LDO、Buck、I2C、USB-C、晶振、光耦）…"
+              placeholder="搜电路、芯片或公式（如 运放、INA180、缓启动、Boost、CAN、TL431、迟滞）…"
             />
+            {query && (
+              <button type="button" className="btn btn-sm" onClick={() => setQuery('')}>
+                清除
+              </button>
+            )}
           </div>
           <div className="flex-row flex-wrap" style={{ gap: '6px' }}>
-            {CATEGORIES.map((cat) => (
-              <button
-                key={cat}
-                type="button"
-                className={`btn btn-sm ${category === cat ? 'btn-primary' : ''}`}
-                onClick={() => setCategory(cat)}
-              >
-                {cat === 'ALL' ? `全部 (${CIRCUIT_BLOCKS.length})` : cat}
-              </button>
-            ))}
+            {CATEGORIES.map((cat) => {
+              const count =
+                cat === 'ALL'
+                  ? CIRCUIT_BLOCKS.length
+                  : CIRCUIT_BLOCKS.filter((b) => b.category === cat).length;
+              return (
+                <button
+                  key={cat}
+                  type="button"
+                  className={`btn btn-sm ${category === cat ? 'btn-primary' : ''}`}
+                  onClick={() => setCategory(cat)}
+                >
+                  {cat === 'ALL' ? `全部 (${count})` : `${cat} (${count})`}
+                </button>
+              );
+            })}
           </div>
         </div>
       </div>
 
-      <div className="split-layout">
+      <div className={showList ? 'split-layout' : 'stack-md'}>
         {/* Left Selector List */}
-        <aside className="card stack-sm" style={{ padding: '12px' }} aria-label="电路积木列表">
-          {filtered.length === 0 ? (
-            <div style={{ padding: '20px 10px', textAlign: 'center', color: 'var(--muted)' }}>
-              未找到匹配的电路积木，请尝试缩短搜索词。
-            </div>
-          ) : (
-            filtered.map((block) => {
-              const isSelected = block.id === activeBlock.id;
-              return (
-                <button
-                  key={block.id}
-                  type="button"
-                  onClick={() => onSelectBlock(block.id)}
-                  style={{
-                    width: '100%',
-                    textAlign: 'left',
-                    padding: '10px 12px',
-                    borderRadius: 'var(--radius-md)',
-                    border: isSelected ? '1px solid var(--accent)' : '1px solid var(--border)',
-                    background: isSelected ? 'var(--accent-soft)' : 'var(--elevated)',
-                    cursor: 'pointer',
-                  }}
-                  className="stack-sm"
-                >
-                  <div className="flex-between">
-                    <span className="badge badge-accent">{block.category}</span>
-                  </div>
-                  <div
+        {showList && (
+          <aside
+            className="card stack-sm"
+            style={{ padding: '12px', maxHeight: '78vh', overflowY: 'auto' }}
+            aria-label="核心电路目录"
+          >
+            {filtered.length === 0 ? (
+              <div style={{ padding: '20px 10px', textAlign: 'center', color: 'var(--muted)' }}>
+                未找到匹配的电路，请尝试缩短关键字。
+              </div>
+            ) : (
+              filtered.map((block) => {
+                const isSelected = block.id === activeBlock.id;
+                const num = CIRCUIT_BLOCKS.findIndex((b) => b.id === block.id) + 1;
+                return (
+                  <button
+                    key={block.id}
+                    type="button"
+                    onClick={() => onSelectBlock(block.id)}
                     style={{
-                      fontWeight: 700,
-                      fontSize: '13.5px',
-                      color: isSelected ? 'var(--accent)' : 'var(--text)',
+                      width: '100%',
+                      textAlign: 'left',
+                      padding: '10px 12px',
+                      borderRadius: 'var(--radius-md)',
+                      border: isSelected ? '1px solid var(--accent)' : '1px solid var(--border)',
+                      background: isSelected ? 'var(--accent-soft)' : 'var(--elevated)',
+                      cursor: 'pointer',
                     }}
+                    className="stack-sm"
                   >
-                    {block.title}
-                  </div>
-                  <div style={{ fontSize: '12px', color: 'var(--muted)' }}>{block.subtitle}</div>
-                </button>
-              );
-            })
-          )}
-        </aside>
+                    <div className="flex-between">
+                      <span className="badge badge-accent">
+                        #{String(num).padStart(2, '0')} · {block.category}
+                      </span>
+                      <span
+                        className={`badge ${
+                          block.difficulty === '工业高频'
+                            ? 'badge-amber'
+                            : block.difficulty === '进阶实战'
+                              ? 'badge-accent'
+                              : 'badge-green'
+                        }`}
+                      >
+                        {block.difficulty}
+                      </span>
+                    </div>
+                    <div
+                      style={{
+                        fontWeight: 700,
+                        fontSize: '13px',
+                        color: isSelected ? 'var(--accent)' : 'var(--text)',
+                      }}
+                    >
+                      {block.title}
+                    </div>
+                  </button>
+                );
+              })
+            )}
+          </aside>
+        )}
 
-        {/* Right Detailed Schematic Block */}
+        {/* Right Detailed Engineer-Grade Schematic & Guide */}
         <article className="stack-md">
           <div className="card stack-md">
             <div className="flex-between flex-wrap">
               <div className="flex-row flex-wrap">
-                <span className="badge badge-accent">{activeBlock.category}</span>
-                <span className="badge badge-green">标准原理图积木</span>
+                <span className="badge badge-accent mono">
+                  电路 #{String(activeIndex + 1).padStart(2, '0')} / {CIRCUIT_BLOCKS.length}
+                </span>
+                <span className="badge">{activeBlock.category}</span>
+                <span
+                  className={`badge ${
+                    activeBlock.difficulty === '工业高频'
+                      ? 'badge-amber'
+                      : activeBlock.difficulty === '进阶实战'
+                        ? 'badge-accent'
+                        : 'badge-green'
+                  }`}
+                >
+                  {activeBlock.difficulty}
+                </span>
               </div>
-              {activeBlock.recommendedCalc && (
+              <div className="flex-row flex-wrap" style={{ gap: '8px' }}>
                 <button
                   type="button"
-                  className="btn btn-primary btn-sm"
-                  onClick={() =>
-                    activeBlock.recommendedCalc && onOpenCalculator(activeBlock.recommendedCalc)
-                  }
+                  className="btn btn-sm"
+                  onClick={() => setZoomOpen(true)}
                 >
-                  <Calculator size={14} />
-                  <span>打开{CALC_LABELS[activeBlock.recommendedCalc]}</span>
+                  <Maximize2 size={14} />
+                  <span>全屏放大原理图</span>
                 </button>
-              )}
+                {activeBlock.recommendedCalc && (
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={() =>
+                      activeBlock.recommendedCalc && onOpenCalculator(activeBlock.recommendedCalc)
+                    }
+                  >
+                    <Calculator size={14} />
+                    <span>打开{CALC_LABELS[activeBlock.recommendedCalc]}</span>
+                  </button>
+                )}
+              </div>
             </div>
 
             <div className="stack-sm">
@@ -180,27 +265,68 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
             </div>
 
             <div className="callout callout-accent">
-              <strong style={{ color: 'var(--accent)' }}>什么时候用这块积木：</strong>
+              <strong style={{ color: 'var(--accent)' }}>典型应用场景：</strong>
               <span>{activeBlock.whenToUse}</span>
             </div>
 
-            {/* Crisp Vector Schematic */}
+            {/* Real IEEE/IEC Standard Electronic Schematic */}
             <CircuitBlockDiagram blockId={activeBlock.id} />
           </div>
 
-          {/* Key Parts Table */}
-          <div className="card stack-sm">
+          {/* Step-by-Step Circuit Working Principle */}
+          <div className="card stack-md">
+            <h3 className="card-title">
+              <Zap size={16} className="text-amber" />
+              <span>工作原理逐级推演（电流路径与电位变化）</span>
+            </h3>
+            <div className="step-list">
+              {activeBlock.howItWorks.map((step, idx) => (
+                <div key={`${activeBlock.id}-work-${idx}`} className="step-item">
+                  <span className="step-num">{idx + 1}</span>
+                  <div style={{ fontSize: '13.5px', lineHeight: 1.65 }}>{step}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Core Engineering Formulas + Worked Examples */}
+          <div className="card stack-md">
+            <h3 className="card-title">
+              <Sigma size={16} className="text-accent" />
+              <span>核心设计公式与真实数值计算范例</span>
+            </h3>
+            <div className="stack-md">
+              {activeBlock.formulas.map((f) => (
+                <div key={f.name} className="card-elevated stack-sm">
+                  <div style={{ fontWeight: 700, fontSize: '14px' }}>{f.name}</div>
+                  <div
+                    className="code-block"
+                    style={{ padding: '10px 14px', whiteSpace: 'pre-wrap', color: 'var(--accent)' }}
+                  >
+                    {f.expr}
+                  </div>
+                  <div style={{ fontSize: '13px', color: 'var(--text)', lineHeight: 1.65 }}>
+                    <strong className="text-green">实战算例：</strong>
+                    {f.example}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Key Parts Table + Design Spec Floors */}
+          <div className="card stack-md">
             <h3 className="card-title">
               <Cpu size={16} className="text-accent" />
-              <span>关键器件选型与推荐阻容值</span>
+              <span>核心器件选型表与耐压/功率底线</span>
             </h3>
             <div className="table-wrap">
               <table className="data-table">
                 <thead>
                   <tr>
                     <th>位号 / 元件</th>
-                    <th>常用选值 / 推荐型号</th>
-                    <th>在电路里的作用</th>
+                    <th>推荐型号 / 常用参数</th>
+                    <th>在电路中的核心职责</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -216,14 +342,28 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
                 </tbody>
               </table>
             </div>
+
+            <div className="callout callout-green stack-sm">
+              <div className="flex-row" style={{ gap: '6px', fontWeight: 700, color: 'var(--green)' }}>
+                <CheckCircle2 size={15} />
+                <span>工程选型与 Layout 底线规范</span>
+              </div>
+              <ul style={{ margin: 0, paddingLeft: '18px' }} className="stack-sm">
+                {activeBlock.designSpecs.map((spec) => (
+                  <li key={spec} style={{ fontSize: '13px' }}>
+                    {spec}
+                  </li>
+                ))}
+              </ul>
+            </div>
           </div>
 
-          {/* If Wrong + OrCAD Tip */}
+          {/* Failure Modes + OrCAD Tip */}
           <div className="grid-2">
             <div className="card stack-sm" style={{ borderColor: 'rgba(239, 68, 68, 0.4)' }}>
               <h3 className="card-title text-red">
                 <AlertTriangle size={16} />
-                <span>删掉或画错会怎样？（新手排雷）</span>
+                <span>删掉或画错会怎样？（实战排雷）</span>
               </h3>
               <ul style={{ margin: 0, paddingLeft: '18px' }} className="stack-sm">
                 {activeBlock.ifWrong.map((w) => (
@@ -237,13 +377,74 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
             <div className="card stack-sm" style={{ borderColor: 'rgba(16, 185, 129, 0.4)' }}>
               <h3 className="card-title text-green">
                 <Wrench size={16} />
-                <span>OrCAD 画原理图实操提示</span>
+                <span>OrCAD / Allegro 原理图落地要点</span>
               </h3>
               <p style={{ fontSize: '13.5px', lineHeight: 1.7 }}>{activeBlock.orcadTip}</p>
             </div>
           </div>
+
+          {/* Prev / Next Navigation */}
+          <div className="flex-between flex-wrap">
+            <button
+              type="button"
+              className="btn"
+              disabled={!prevBlock}
+              onClick={() => prevBlock && onSelectBlock(prevBlock.id)}
+            >
+              <ArrowLeft size={15} />
+              <span>{prevBlock ? `上一套：${prevBlock.title.slice(0, 14)}` : '已是第一套'}</span>
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={!nextBlock}
+              onClick={() => nextBlock && onSelectBlock(nextBlock.id)}
+            >
+              <span>{nextBlock ? `下一套：${nextBlock.title.slice(0, 14)}` : '已是最后一套'}</span>
+              <ArrowRight size={15} />
+            </button>
+          </div>
         </article>
       </div>
+
+      {/* Fullscreen Schematic Zoom Modal (Ideal for iPad Inspection) */}
+      {zoomOpen && (
+        <div
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="原理图全屏放大查看"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setZoomOpen(false);
+          }}
+        >
+          <div className="modal-dialog" style={{ maxWidth: '1080px', maxHeight: '90vh' }}>
+            <div className="modal-search-header" style={{ justifyContent: 'space-between' }}>
+              <div style={{ fontWeight: 700, fontSize: '15px' }}>{activeBlock.title}</div>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => setZoomOpen(false)}
+                aria-label="关闭放大视图"
+              >
+                <X size={15} />
+                <span>关闭</span>
+              </button>
+            </div>
+            <div style={{ padding: '16px', overflowY: 'auto' }}>
+              <CircuitBlockDiagram blockId={activeBlock.id} />
+              <div className="stack-sm" style={{ marginTop: '14px' }}>
+                {activeBlock.formulas.map((f) => (
+                  <div key={f.name} className="callout callout-accent" style={{ fontSize: '12.5px' }}>
+                    <strong>{f.name}：</strong>
+                    <span className="mono">{f.expr}</span> — {f.example}
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

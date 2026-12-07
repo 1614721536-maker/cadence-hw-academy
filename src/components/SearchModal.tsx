@@ -93,7 +93,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
         result: {
           id: `circuit:${block.id}`,
           kind: 'circuit',
-          badge: `积木 · ${block.category}`,
+          badge: `核心电路 · ${block.category}`,
           title: block.title,
           subtitle: block.subtitle,
           targetId: block.id,
@@ -104,6 +104,8 @@ export const SearchModal: React.FC<SearchModalProps> = ({
           block.summary,
           block.whenToUse,
           block.category,
+          ...block.howItWorks,
+          ...block.formulas.map((f) => `${f.name} ${f.expr} ${f.example}`),
           ...block.keyParts.map((p) => `${p.part} ${p.value} ${p.role}`),
         ]
           .join(' ')
@@ -365,7 +367,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
           }}
         >
           <span>
-            共检索 {LESSONS.length} 节课程 · {CIRCUIT_BLOCKS.length} 个电路积木 · {PROJECTS.length} 个实战项目 · {QUIZ_QUESTIONS.length} 道工程题
+            共检索 {LESSONS.length} 节课程 · {CIRCUIT_BLOCKS.length} 套核心电路 · {PROJECTS.length} 个实战项目 · {QUIZ_QUESTIONS.length} 道工程题
           </span>
           <span className="flex-row" style={{ gap: '6px' }}>
             <span className="kbd">↑↓</span>

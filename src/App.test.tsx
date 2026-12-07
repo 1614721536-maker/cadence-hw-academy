@@ -24,7 +24,7 @@ describe('UI views and diagrams smoke rendering', () => {
     const html = renderToStaticMarkup(<App />);
     expect(html).toContain('Cadence 硬件工程师全配套学习平台');
     expect(html).toContain('系统课程进度');
-    expect(html).toContain('电路积木图鉴');
+    expect(html).toContain('核心电路大全');
     expect(html).not.toContain('NaN');
   });
 
@@ -61,29 +61,48 @@ describe('UI views and diagrams smoke rendering', () => {
     expect(html).toContain('<svg');
   });
 
-  it('renders CircuitBlocksView and all 10 CircuitBlockDiagrams cleanly', () => {
+  it('renders CircuitBlocksView and all 25 CircuitBlockDiagrams cleanly', () => {
     const html = renderToStaticMarkup(
       <CircuitBlocksView
-        selectedBlockId="pmos-reverse"
+        selectedBlockId="opamp-amp-buffer"
         onSelectBlock={noop}
         onOpenCalculator={noop}
       />
     );
-    expect(html).toContain('PMOS 防反接保护电路');
+    expect(html).toContain('运放同相比例放大与电压跟随器');
+    expect(html).toContain('工作原理逐级推演');
+    expect(html).toContain('核心设计公式与真实数值计算范例');
+    expect(html).toContain('全屏放大原理图');
     expect(html).toContain('<svg');
 
     const blockIds: CircuitBlockId[] = [
       'pmos-reverse',
+      'pmos-highside-softstart',
+      'power-oring',
       'ldo-basic',
       'buck-basic',
+      'boost-basic',
+      'esd-tvs-protect',
+      'bjt-switch',
       'nmos-lowside',
+      'uln2803-driver',
+      'level-shift-mos',
+      'opamp-amp-buffer',
+      'adc-conditioning',
+      'current-sense-highside',
+      'hysteresis-comparator',
+      'tl431-reference',
+      'mcu-reset-xtal',
+      'power-sequencing',
       'key-rc-debounce',
+      'led-drive-debug',
       'i2c-pullup',
       'usbc-cc',
-      'mcu-reset-xtal',
+      'rs485-isolated',
+      'can-transceiver',
       'opto-iso',
-      'esd-tvs-protect',
     ];
+    expect(blockIds).toHaveLength(25);
     for (const id of blockIds) {
       const svgHtml = renderToStaticMarkup(<CircuitBlockDiagram blockId={id} />);
       expect(svgHtml).toContain('<svg');

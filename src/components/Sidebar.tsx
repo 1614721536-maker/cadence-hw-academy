@@ -72,9 +72,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
     },
     {
       id: 'circuits',
-      label: '电路积木图鉴',
+      label: '核心电路大全',
       icon: <CircuitBoard size={17} />,
-      badge: `${CIRCUIT_BLOCKS.length} 积木`,
+      badge: `${CIRCUIT_BLOCKS.length} 套`,
     },
     {
       id: 'projects',

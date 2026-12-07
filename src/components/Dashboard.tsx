@@ -143,7 +143,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
           </button>
           <button type="button" className="btn" onClick={() => onNavigate('circuits')}>
             <CircuitBoard size={15} />
-            <span>电路积木图鉴</span>
+            <span>25 套核心电路大全</span>
           </button>
           <button type="button" className="btn" onClick={() => onNavigate('calculators')}>
             <Calculator size={15} />
