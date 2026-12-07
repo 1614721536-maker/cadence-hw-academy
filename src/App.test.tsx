@@ -26,6 +26,7 @@ describe('UI views and diagrams smoke rendering', () => {
     expect(html).toContain('Cadence 硬件工程师全配套学习平台');
     expect(html).toContain('系统课程进度');
     expect(html).toContain('核心电路大全');
+    expect(html).toContain('哪里不懂问我');
     expect(html).not.toContain('NaN');
   });
 

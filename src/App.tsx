@@ -11,6 +11,7 @@ import { ProjectsLab } from './components/ProjectsLab';
 import { CheatsheetView } from './components/CheatsheetView';
 import { CalculatorsView } from './components/CalculatorsView';
 import { QuizView } from './components/QuizView';
+import { TutorDrawer } from './components/TutorDrawer';
 
 export const App: React.FC = () => {
   const [progress, setProgress] = useState<UserProgress>(() => loadProgress());
@@ -313,6 +314,15 @@ export const App: React.FC = () => {
         onOpenProject={handleOpenProject}
         onOpenCheatsheet={handleOpenCheatsheet}
         onOpenQuizQuestion={handleOpenQuizQuestion}
+      />
+
+      <TutorDrawer
+        studyContext={{
+          section: activeSection,
+          lessonId: selectedLessonId,
+          circuitBlockId: selectedCircuitBlockId,
+          projectId: selectedProjectId,
+        }}
       />
     </div>
   );
