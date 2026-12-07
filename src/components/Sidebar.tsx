@@ -89,7 +89,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     },
     {
       id: 'cheatsheet',
-      label: 'Cadence 速查辞典',
+      label: 'Cadence 速查',
       icon: <Terminal size={17} />,
       badge: 'ENV/DRC',
     },
@@ -153,9 +153,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
             onOpenSearch();
           }}
         >
-          <span className="flex-row" style={{ gap: '8px' }}>
-            <Search size={15} />
-            <span>全局搜索课程 / DRC…</span>
+          <span className="flex-row" style={{ gap: '6px', minWidth: 0 }}>
+            <Search size={14} style={{ flexShrink: 0 }} />
+            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>搜索课程 / 电路…</span>
           </span>
           <span className="kbd">Ctrl K</span>
         </button>

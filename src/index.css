@@ -36,7 +36,7 @@
   --radius-sm: 6px;
   --radius-md: 10px;
   --radius-lg: 14px;
-  --sidebar-w: 264px;
+  --sidebar-w: 242px;
   --transition: 150ms cubic-bezier(0.2, 0.8, 0.2, 1);
 
   color-scheme: dark;
@@ -222,13 +222,15 @@ textarea {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
   width: 100%;
-  padding: 9px 12px;
+  padding: 8px 10px;
   background: var(--elevated);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   color: var(--muted);
+  font-size: 12.5px;
+  white-space: nowrap;
   cursor: pointer;
   transition: border-color var(--transition), color var(--transition),
     background-color var(--transition);
@@ -309,6 +311,8 @@ textarea {
 .main-area {
   flex: 1;
   min-width: 0;
+  max-width: 100%;
+  overflow-x: clip;
   display: flex;
   flex-direction: column;
 }
@@ -329,11 +333,12 @@ textarea {
 .main-content {
   width: 100%;
   max-width: 1320px;
+  min-width: 0;
   margin: 0 auto;
-  padding: 24px 28px calc(96px + env(safe-area-inset-bottom, 0px));
+  padding: 22px 24px calc(96px + env(safe-area-inset-bottom, 0px));
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 18px;
 }
 
 .page-header {
@@ -366,6 +371,7 @@ textarea {
   border-radius: var(--radius-lg);
   padding: 18px 20px;
   box-shadow: var(--shadow-sm);
+  min-width: 0;
 }
 
 .card-elevated {
@@ -373,6 +379,7 @@ textarea {
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   padding: 14px 16px;
+  min-width: 0;
 }
 
 .card-interactive {
@@ -423,14 +430,20 @@ textarea {
 
 .split-layout {
   display: grid;
-  grid-template-columns: 300px minmax(0, 1fr);
-  gap: 20px;
+  grid-template-columns: 272px minmax(0, 1fr);
+  gap: 18px;
   align-items: start;
+  min-width: 0;
 }
 
 .toc-panel {
-  max-height: 78vh;
+  max-height: calc(100vh - 140px);
   overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.toc-panel > * {
+  flex-shrink: 0;
 }
 
 /* KPI Metric Card */
@@ -784,6 +797,7 @@ textarea {
   font-family: var(--font-mono);
   font-size: 12.5px;
   line-height: 1.65;
+  max-width: 100%;
   overflow-x: auto;
   white-space: pre;
 }
@@ -1027,11 +1041,14 @@ textarea {
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   padding: 14px;
+  min-width: 0;
+  max-width: 100%;
   overflow-x: auto;
 }
 
 .diagram-box svg {
   display: block;
+  width: 100%;
   max-width: 100%;
   height: auto;
   margin: 0 auto;
@@ -1058,18 +1075,21 @@ textarea {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  min-width: 0;
 }
 
 .stack-md {
   display: flex;
   flex-direction: column;
   gap: 14px;
+  min-width: 0;
 }
 
 .stack-lg {
   display: flex;
   flex-direction: column;
   gap: 20px;
+  min-width: 0;
 }
 
 .text-muted {
@@ -1100,7 +1120,7 @@ textarea {
    Responsive Mobile & Tablet Layout
    ========================================================================== */
 
-@media (max-width: 1080px) {
+@media (max-width: 1120px) {
   .grid-4 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -1114,7 +1134,7 @@ textarea {
   }
 
   .toc-panel {
-    max-height: 36vh;
+    max-height: 42vh;
   }
 }
 

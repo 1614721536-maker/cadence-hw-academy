@@ -70,7 +70,7 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
   const [expandedStages, setExpandedStages] = useState<Record<string, boolean>>(() => {
     const initial: Record<string, boolean> = {};
     for (const s of STAGES) {
-      initial[s.id] = true;
+      initial[s.id] = s.id === lesson.stageId;
     }
     return initial;
   });
@@ -83,6 +83,15 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
 
   const toggleStage = (stageId: string) => {
     setExpandedStages((prev) => ({ ...prev, [stageId]: !prev[stageId] }));
+  };
+
+  const allStagesExpanded = STAGES.every((s) => expandedStages[s.id]);
+  const handleToggleAllStages = () => {
+    const next: Record<string, boolean> = {};
+    for (const s of STAGES) {
+      next[s.id] = allStagesExpanded ? s.id === lesson.stageId : true;
+    }
+    setExpandedStages(next);
   };
 
   const prevLesson = currentIndex > 0 ? LESSONS[currentIndex - 1] : null;
@@ -119,17 +128,27 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
         {/* Left Stage & Lesson Directory */}
         {showToc && (
         <aside className="card stack-sm toc-panel" style={{ padding: '14px' }} aria-label="课程目录">
-          <div className="flex-between" style={{ padding: '2px 4px 8px' }}>
-            <span style={{ fontWeight: 700, fontSize: '13.5px' }}>课程目录</span>
-            <span className="text-muted mono" style={{ fontSize: '11.5px' }}>
-              {Math.round((completedSet.size / LESSONS.length) * 100)}%
+          <div className="flex-between" style={{ padding: '2px 4px 8px', flexShrink: 0 }}>
+            <span style={{ fontWeight: 700, fontSize: '13.5px' }}>
+              课程目录{' '}
+              <span className="text-muted mono" style={{ fontSize: '11.5px', fontWeight: 500 }}>
+                {Math.round((completedSet.size / LESSONS.length) * 100)}%
+              </span>
             </span>
+            <button
+              type="button"
+              className="btn btn-sm btn-ghost"
+              style={{ padding: '2px 6px', fontSize: '11.5px' }}
+              onClick={handleToggleAllStages}
+            >
+              {allStagesExpanded ? '仅看当前' : '全部展开'}
+            </button>
           </div>
 
           {STAGES.map((stage) => {
             const stageLessons = LESSONS.filter((l) => l.stageId === stage.id);
             const stageDone = stageLessons.filter((l) => completedSet.has(l.id)).length;
-            const open = expandedStages[stage.id] ?? true;
+            const open = expandedStages[stage.id] ?? false;
 
             return (
               <div
@@ -139,6 +158,7 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
                   borderRadius: 'var(--radius-md)',
                   overflow: 'hidden',
                   background: 'var(--elevated)',
+                  flexShrink: 0,
                 }}
               >
                 <button
