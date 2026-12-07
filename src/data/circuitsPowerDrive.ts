@@ -416,7 +416,7 @@ export const POWER_AND_DRIVE_CIRCUITS: CircuitBlock[] = [
     ],
     designSpecs: [
       '单路最大 500mA 绝不等于 8 路可以同时跑 500mA（8×500mA=4A 会直接炸裂！），查阅手册 Duty Cycle 降额曲线，8 路全开通常每路控制在 ≤ 120~150mA。',
-      '若追求更低饱和压降和 3.3V 兼容，优先选用引脚完全兼容的 MOSFET 升级替代品 **TPL7407LA / TBD62083A**！',
+      '若追求更低饱和压降和 3.3V 兼容，优先选用引脚完全兼容的 MOSFET 升级替代品 TPL7407LA / TBD62083A！',
     ],
     keyParts: [
       { part: 'U1 (驱动阵列)', value: 'ULN2803A (8路 BJT) 或 TBD62083AFG (8路低损耗 DMOS)', role: '集成 8 路 50V/500mA 低边灌电流驱动与续流二极管' },

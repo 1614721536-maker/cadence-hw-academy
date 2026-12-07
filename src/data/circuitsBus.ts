@@ -24,11 +24,11 @@ export const BUS_AND_INTERFACE_CIRCUITS: CircuitBlock[] = [
       {
         name: '上拉电阻最大值 Rp(max)（防止上升沿太缓超时）',
         expr: 'Rp(max) = Tr_max / (0.8473 × Cb)（100kHz Tr≤1000ns；400kHz Tr≤300ns）',
-        example: '400kHz 快速模式、假设板内 4 颗芯片+走线总电容 Cb = 100pF：Rp(max) = 300ns / (0.8473 × 100pF) ≈ 3.54kΩ → 选 **2.2kΩ** 最稳（100kHz 则常用 4.7kΩ）！',
+        example: '400kHz 快速模式、假设板内 4 颗芯片+走线总电容 Cb = 100pF：Rp(max) = 300ns / (0.8473 × 100pF) ≈ 3.54kΩ → 选 2.2kΩ 最稳（100kHz 则常用 4.7kΩ）！',
       },
     ],
     designSpecs: [
-      '整条 I2C 总线只放**一对**上拉电阻（通常放在主控附近），切勿每个子板/传感器模块都重复焊上拉导致并联总阻值跌破 1kΩ！',
+      '整条 I2C 总线只放一对上拉电阻（通常放在主控附近），切勿每个子板/传感器模块都重复焊上拉导致并联总阻值跌破 1kΩ！',
       'I2C 死锁排查预防：如果从机在发数据时主控突然复位，可能把 SDA 永远锁死在低电平；软件启动初始化前应先控制 SCL 输出 9 个时钟脉冲释放总线！',
     ],
     keyParts: [
@@ -63,8 +63,8 @@ export const BUS_AND_INTERFACE_CIRCUITS: CircuitBlock[] = [
       },
     ],
     designSpecs: [
-      'VBUS 入口总电容不可超过 USB 规范上限 **10µF**（实务一般放 4.7µF~10µF 陶瓷电容），否则热插拔瞬间浪涌电流过大触发电脑 USB 口过流断开！',
-      'ESD 保护芯片的通道结电容必须 **< 3pF**（USBLC6-2SC6 约 2.5pF），且必须使用 Flow-Through 直通引脚封装紧贴 USB-C 接口摆放。',
+      'VBUS 入口总电容不可超过 USB 规范上限 10µF（实务一般放 4.7µF~10µF 陶瓷电容），否则热插拔瞬间浪涌电流过大触发电脑 USB 口过流断开！',
+      'ESD 保护芯片的通道结电容必须 < 3pF（USBLC6-2SC6 约 2.5pF），且必须使用 Flow-Through 直通引脚封装紧贴 USB-C 接口摆放。',
       'USB-C 金属外壳 4 个固定槽孔（Shell）直接连 GND 或经 1MΩ // 4.7nF 接 GND，严禁浮空变天线！',
     ],
     keyParts: [
@@ -92,7 +92,7 @@ export const BUS_AND_INTERFACE_CIRCUITS: CircuitBlock[] = [
     howItWorks: [
       '① 差分传输：发“1”时 A-B > +200mV，发“0”时 A-B < -200mV；外界共模干扰同时耦合在 A、B 上，接收器做减法将其彻底抵消。',
       '② 失效保护偏置（R_PU=4.7kΩ 接 A、R_PD=4.7kΩ 接 B）：当总线所有节点都处于接收高阻态（空闲）或断线时，靠上下拉把 (VA - VB) 牢牢撑在 +200mV 以上，强制接收端输出稳定高电平“1”，彻底消灭 UART 收到一堆 0x00/0xFF 乱码的怪病！',
-      '③ 120Ω 终端电阻 RT：匹配双绞线 120Ω 特征阻抗消除长线反射回波，但**只在总线物理最左端和最右端两台设备上接通**（用跳线帽/拨码开关控制）。',
+      '③ 120Ω 终端电阻 RT：匹配双绞线 120Ω 特征阻抗消除长线反射回波，但只在总线物理最左端和最右端两台设备上接通（用跳线帽/拨码开关控制）。',
       '④ 方向脚 DE/RE 下拉 10kΩ：确保单片机上电复位或死机期间默认处于“只收不发”，绝不霸占总线拖死全网！',
     ],
     formulas: [
@@ -103,7 +103,7 @@ export const BUS_AND_INTERFACE_CIRCUITS: CircuitBlock[] = [
       },
     ],
     designSpecs: [
-      '工业 RS485 专用 TVS 必须选非对称击穿电压的 **SM712**（+12V / -7V），精准贴合 RS485 协议允许的 -7V ~ +12V 宽共模电压范围！',
+      '工业 RS485 专用 TVS 必须选非对称击穿电压的 SM712（+12V / -7V），精准贴合 RS485 协议允许的 -7V ~ +12V 宽共模电压范围！',
       '隔离器下方四层 PCB 全部挖空净空 ≥ 2.5mm，绝不可把 GND_MCU 与 GND_485 混接！',
     ],
     keyParts: [
@@ -140,7 +140,7 @@ export const BUS_AND_INTERFACE_CIRCUITS: CircuitBlock[] = [
       },
     ],
     designSpecs: [
-      'CAN-FD（2~5Mbps）对总线上并联的 ESD 结电容非常敏感，必须选用专用低电容 CAN ESD（如 **PESD1CAN**，Cj < 17pF，支持 -24V/+24V 防电源搭铁短路）。',
+      'CAN-FD（2~5Mbps）对总线上并联的 ESD 结电容非常敏感，必须选用专用低电容 CAN ESD（如 PESD1CAN，Cj < 17pF，支持 -24V/+24V 防电源搭铁短路）。',
       '收发器供电注意区分：经典 TJA1051T/3 支持 5V 主供电 + 3.3V VIO 逻辑直连 3.3V MCU；若纯 3.3V 系统可选 SN65HVD230 / TJA1051T/E 家族。',
     ],
     keyParts: [
@@ -174,7 +174,7 @@ export const BUS_AND_INTERFACE_CIRCUITS: CircuitBlock[] = [
       {
         name: '24V 输入限流电阻阻值与发热功率核算',
         expr: 'R_IN = (Vin - 1.2V) / If；P_R = If² × R_IN = (Vin - 1.2V) × If',
-        example: '24V 输入、目标 If = 9.5mA：R_IN = 22.8V / 9.5mA = 2.4kΩ；功耗 P = 22.8V × 9.5mA = **0.217W** → 必须选 **1206（0.25W~0.5W）或两颗 1.2kΩ 0805 串联分担功耗**，绝不能用 0402/0603！',
+        example: '24V 输入、目标 If = 9.5mA：R_IN = 22.8V / 9.5mA = 2.4kΩ；功耗 P = 22.8V × 9.5mA = 0.217W → 必须选 1206（0.25W~0.5W）或两颗 1.2kΩ 0805 串联分担功耗，绝不能用 0402/0603！',
       },
       {
         name: 'CTR 电流传输比老化余量校核（防用两年后不导通！）',

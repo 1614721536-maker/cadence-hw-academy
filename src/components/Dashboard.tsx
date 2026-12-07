@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import type { NavSection, UserProgress } from '../types';
 import { LESSONS, STAGES } from '../data/curriculum';
+import { CIRCUIT_BLOCKS } from '../data/circuitBlocks';
 import { PROJECTS } from '../data/projects';
 import { QUIZ_QUESTIONS } from '../data/quiz';
 import { exportProgressJson, parseProgressBackup } from '../utils/storage';
@@ -143,7 +144,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
           </button>
           <button type="button" className="btn" onClick={() => onNavigate('circuits')}>
             <CircuitBoard size={15} />
-            <span>25 套核心电路大全</span>
+            <span>{CIRCUIT_BLOCKS.length} 套核心电路大全</span>
           </button>
           <button type="button" className="btn" onClick={() => onNavigate('calculators')}>
             <Calculator size={15} />

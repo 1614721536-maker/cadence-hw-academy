@@ -34,6 +34,13 @@ const CATEGORIES: ('ALL' | CircuitBlock['category'])[] = [
   '总线与接口',
 ];
 
+const DIFFICULTIES: ('ALL' | CircuitBlock['difficulty'])[] = [
+  'ALL',
+  '基础必备',
+  '进阶实战',
+  '工业高频',
+];
+
 const CALC_LABELS: Record<CalcTab, string> = {
   trace: '线宽与压降计算器',
   impedance: '阻抗估算计算器',
@@ -49,6 +56,7 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
   onOpenCalculator,
 }) => {
   const [category, setCategory] = useState<'ALL' | CircuitBlock['category']>('ALL');
+  const [difficulty, setDifficulty] = useState<'ALL' | CircuitBlock['difficulty']>('ALL');
   const [query, setQuery] = useState('');
   const [showList, setShowList] = useState(true);
   const [zoomOpen, setZoomOpen] = useState(false);
@@ -57,6 +65,7 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
     const q = query.trim().toLowerCase();
     return CIRCUIT_BLOCKS.filter((block) => {
       if (category !== 'ALL' && block.category !== category) return false;
+      if (difficulty !== 'ALL' && block.difficulty !== difficulty) return false;
       if (!q) return true;
       const text = [
         block.title,
@@ -91,9 +100,11 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
     <div className="stack-lg">
       <div className="page-header">
         <div>
-          <h1 className="page-title">工业级硬件核心电路大全（25 套标准原理图）</h1>
+          <h1 className="page-title">
+            合格硬件工程师核心电路大全（{CIRCUIT_BLOCKS.length} 套标准原理图）
+          </h1>
           <p className="page-subtitle">
-            全标准电子元器件矢量原理图 · 覆盖电源保护、MOS/BJT 驱动、运放/ADC/采样、MCU/FPGA 时序与工业总线，附公式算例与选型底线
+            覆盖 LDO / Buck / Boost / Buck-Boost / 反激 / 电荷泵 / 运放 / 恒流源 / H 桥 / 高速端接 / 以太网 / EMC 全谱系必修电路
           </p>
         </div>
         <div className="flex-row flex-wrap">
@@ -145,6 +156,27 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
               );
             })}
           </div>
+        </div>
+        <div className="flex-row flex-wrap" style={{ gap: '6px', paddingTop: '6px', borderTop: '1px solid var(--border)' }}>
+          <span className="text-muted" style={{ fontSize: '12px', marginRight: '4px' }}>
+            按成长阶梯学习：
+          </span>
+          {DIFFICULTIES.map((diff) => {
+            const count =
+              diff === 'ALL'
+                ? CIRCUIT_BLOCKS.length
+                : CIRCUIT_BLOCKS.filter((b) => b.difficulty === diff).length;
+            return (
+              <button
+                key={diff}
+                type="button"
+                className={`btn btn-sm ${difficulty === diff ? 'btn-success' : ''}`}
+                onClick={() => setDifficulty(diff)}
+              >
+                {diff === 'ALL' ? `全部阶梯 (${count})` : `${diff} (${count})`}
+              </button>
+            );
+          })}
         </div>
       </div>
 

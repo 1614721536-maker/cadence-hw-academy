@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { CircuitBlockId, DiagramId } from './types';
+import { CIRCUIT_BLOCKS } from './data/circuitBlocks';
 import { createDefaultProgress } from './utils/storage';
 import { App } from './App';
 import { Dashboard } from './components/Dashboard';
@@ -61,49 +62,24 @@ describe('UI views and diagrams smoke rendering', () => {
     expect(html).toContain('<svg');
   });
 
-  it('renders CircuitBlocksView and all 25 CircuitBlockDiagrams cleanly', () => {
+  it('renders CircuitBlocksView and all 40 CircuitBlockDiagrams cleanly', () => {
     const html = renderToStaticMarkup(
       <CircuitBlocksView
-        selectedBlockId="opamp-amp-buffer"
+        selectedBlockId="buck-boost-4sw"
         onSelectBlock={noop}
         onOpenCalculator={noop}
       />
     );
-    expect(html).toContain('运放同相比例放大与电压跟随器');
+    expect(html).toContain('四开关自动升降压');
+    expect(html).toContain('按成长阶梯学习');
     expect(html).toContain('工作原理逐级推演');
     expect(html).toContain('核心设计公式与真实数值计算范例');
     expect(html).toContain('全屏放大原理图');
     expect(html).toContain('<svg');
 
-    const blockIds: CircuitBlockId[] = [
-      'pmos-reverse',
-      'pmos-highside-softstart',
-      'power-oring',
-      'ldo-basic',
-      'buck-basic',
-      'boost-basic',
-      'esd-tvs-protect',
-      'bjt-switch',
-      'nmos-lowside',
-      'uln2803-driver',
-      'level-shift-mos',
-      'opamp-amp-buffer',
-      'adc-conditioning',
-      'current-sense-highside',
-      'hysteresis-comparator',
-      'tl431-reference',
-      'mcu-reset-xtal',
-      'power-sequencing',
-      'key-rc-debounce',
-      'led-drive-debug',
-      'i2c-pullup',
-      'usbc-cc',
-      'rs485-isolated',
-      'can-transceiver',
-      'opto-iso',
-    ];
-    expect(blockIds).toHaveLength(25);
-    for (const id of blockIds) {
+    expect(CIRCUIT_BLOCKS).toHaveLength(40);
+    for (const block of CIRCUIT_BLOCKS) {
+      const id: CircuitBlockId = block.id;
       const svgHtml = renderToStaticMarkup(<CircuitBlockDiagram blockId={id} />);
       expect(svgHtml).toContain('<svg');
       expect(svgHtml).not.toContain('NaN');

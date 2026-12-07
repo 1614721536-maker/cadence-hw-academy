@@ -31,13 +31,16 @@ describe('curriculum data integrity', () => {
 });
 
 describe('circuit blocks data integrity', () => {
-  it('has 25 unique deep core circuits across 5 categories with formulas and worked examples', () => {
-    expect(CIRCUIT_BLOCKS).toHaveLength(25);
+  it('has 40 unique deep core circuits across 5 categories with formulas and worked examples', () => {
+    expect(CIRCUIT_BLOCKS).toHaveLength(40);
     const ids = new Set(CIRCUIT_BLOCKS.map((b) => b.id));
-    expect(ids.size).toBe(25);
+    expect(ids.size).toBe(40);
 
     const categories = new Set(CIRCUIT_BLOCKS.map((b) => b.category));
     expect(categories.size).toBe(5);
+
+    const difficulties = new Set(CIRCUIT_BLOCKS.map((b) => b.difficulty));
+    expect(difficulties.size).toBe(3);
 
     for (const block of CIRCUIT_BLOCKS) {
       expect(block.howItWorks.length).toBeGreaterThanOrEqual(3);
