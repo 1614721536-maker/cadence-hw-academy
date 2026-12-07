@@ -60,6 +60,7 @@ export function createDefaultProgress(): UserProgress {
     version: 1,
     theme: 'dark',
     completedLessons: [],
+    masteredCircuits: [],
     lessonNotes: {},
     projectChecks: {},
     quizHistory: {
@@ -98,6 +99,15 @@ export function parseProgressBackup(rawText: string): BackupParseResult {
   const completedLessons = parseUniqueStringArray(parsed.completedLessons);
   if (completedLessons === null) {
     return { ok: false, error: '备份数据无效：completedLessons（已完成课程）必须为字符串数组' };
+  }
+
+  let masteredCircuits: string[] | undefined;
+  if (parsed.masteredCircuits !== undefined) {
+    const parsedCircuits = parseUniqueStringArray(parsed.masteredCircuits);
+    if (parsedCircuits === null) {
+      return { ok: false, error: '备份数据无效：masteredCircuits（已掌握核心电路）必须为字符串数组' };
+    }
+    masteredCircuits = parsedCircuits;
   }
 
   if (!isPlainObject(parsed.lessonNotes)) {
@@ -172,6 +182,7 @@ export function parseProgressBackup(rawText: string): BackupParseResult {
       version: 1,
       theme: parsed.theme,
       completedLessons,
+      ...(masteredCircuits !== undefined ? { masteredCircuits } : {}),
       lessonNotes,
       projectChecks,
       quizHistory: {

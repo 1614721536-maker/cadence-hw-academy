@@ -67,15 +67,18 @@ describe('UI views and diagrams smoke rendering', () => {
     const html = renderToStaticMarkup(
       <CircuitBlocksView
         selectedBlockId="buck-boost-4sw"
+        masteredCircuits={['pmos-reverse']}
         onSelectBlock={noop}
+        onToggleMastered={noop}
         onOpenCalculator={noop}
       />
     );
     expect(html).toContain('四开关自动升降压');
     expect(html).toContain('按成长阶梯学习');
+    expect(html).toContain('已学懂 1 / 40 套');
     expect(html).toContain('零基础先看懂：这电路到底干啥用？电流怎么走？');
     expect(html).toContain('本电路“听不懂的专业黑话”白话翻译');
-    expect(html).toContain('核心设计公式与真实数值计算范例');
+    expect(html).toContain('进阶展开：工程师严谨原理推演');
     expect(html).toContain('全屏放大原理图');
     expect(html).toContain('<svg');
 

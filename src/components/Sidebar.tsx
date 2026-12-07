@@ -41,6 +41,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
 }) => {
   const totalLessons = LESSONS.length;
   const completedLessonsCount = progress.completedLessons.length;
+  const masteredCircuitsCount = CIRCUIT_BLOCKS.filter((b) =>
+    (progress.masteredCircuits ?? []).includes(b.id)
+  ).length;
   const totalProjectChecks = PROJECTS.reduce((sum, p) => sum + p.checklist.length, 0);
   const completedChecksCount = PROJECTS.reduce((sum, p) => {
     const validIds = new Set(p.checklist.map((item) => item.id));
@@ -49,7 +52,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
   }, 0);
 
   const overallPercent = Math.round(
-    ((completedLessonsCount + completedChecksCount) / (totalLessons + totalProjectChecks)) * 100
+    ((completedLessonsCount + masteredCircuitsCount + completedChecksCount) /
+      (totalLessons + CIRCUIT_BLOCKS.length + totalProjectChecks)) *
+      100
   );
 
   const navItems: {
@@ -74,7 +79,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       id: 'circuits',
       label: '核心电路大全',
       icon: <CircuitBoard size={17} />,
-      badge: `${CIRCUIT_BLOCKS.length} 套`,
+      badge: `${masteredCircuitsCount}/${CIRCUIT_BLOCKS.length}`,
     },
     {
       id: 'projects',

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -6,10 +6,13 @@ import {
   BookOpen,
   Calculator,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   Cpu,
   GraduationCap,
   Lightbulb,
   Maximize2,
+  MessageCircleQuestion,
   PanelLeftClose,
   PanelLeftOpen,
   Search,
@@ -24,8 +27,11 @@ import { CircuitBlockDiagram } from './diagrams/CircuitBlockDiagrams';
 
 interface CircuitBlocksViewProps {
   selectedBlockId: CircuitBlockId | null;
+  masteredCircuits: string[];
   onSelectBlock: (id: CircuitBlockId | null) => void;
+  onToggleMastered: (id: CircuitBlockId) => void;
   onOpenCalculator: (tab: CalcTab) => void;
+  onAskTutor?: (prompt: string) => void;
 }
 
 const CATEGORIES: ('ALL' | CircuitBlock['category'])[] = [
@@ -55,21 +61,34 @@ const CALC_LABELS: Record<CalcTab, string> = {
 
 export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
   selectedBlockId,
+  masteredCircuits,
   onSelectBlock,
+  onToggleMastered,
   onOpenCalculator,
+  onAskTutor,
 }) => {
   const [category, setCategory] = useState<'ALL' | CircuitBlock['category']>('ALL');
   const [difficulty, setDifficulty] = useState<'ALL' | CircuitBlock['difficulty']>('ALL');
+  const [onlyUnmastered, setOnlyUnmastered] = useState(false);
   const [beginnerMode, setBeginnerMode] = useState(true);
+  const [showAdvanced, setShowAdvanced] = useState(false);
   const [query, setQuery] = useState('');
   const [showList, setShowList] = useState(true);
   const [zoomOpen, setZoomOpen] = useState(false);
+  const articleRef = useRef<HTMLElement>(null);
+
+  const masteredSet = useMemo(() => new Set(masteredCircuits), [masteredCircuits]);
+  const masteredCount = useMemo(
+    () => CIRCUIT_BLOCKS.filter((b) => masteredSet.has(b.id)).length,
+    [masteredSet]
+  );
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return CIRCUIT_BLOCKS.filter((block) => {
       if (category !== 'ALL' && block.category !== category) return false;
       if (difficulty !== 'ALL' && block.difficulty !== difficulty) return false;
+      if (onlyUnmastered && masteredSet.has(block.id)) return false;
       if (!q) return true;
       const text = [
         block.title,
@@ -94,19 +113,31 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
         .toLowerCase();
       return text.includes(q);
     });
-  }, [category, query]);
+  }, [category, difficulty, onlyUnmastered, masteredSet, query]);
 
   const activeBlock =
-    (selectedBlockId ? CIRCUIT_BLOCKS.find((b) => b.id === selectedBlockId) : null) ??
+    (selectedBlockId ? filtered.find((b) => b.id === selectedBlockId) : null) ??
     filtered[0] ??
+    (selectedBlockId ? CIRCUIT_BLOCKS.find((b) => b.id === selectedBlockId) : null) ??
     CIRCUIT_BLOCKS[0];
 
-  const activeIndex = CIRCUIT_BLOCKS.findIndex((b) => b.id === activeBlock.id);
-  const prevBlock = activeIndex > 0 ? CIRCUIT_BLOCKS[activeIndex - 1] : null;
-  const nextBlock =
-    activeIndex >= 0 && activeIndex < CIRCUIT_BLOCKS.length - 1
-      ? CIRCUIT_BLOCKS[activeIndex + 1]
-      : null;
+  const navList = filtered.length > 0 ? filtered : CIRCUIT_BLOCKS;
+  const navIndex = navList.findIndex((b) => b.id === activeBlock.id);
+  const globalIndex = CIRCUIT_BLOCKS.findIndex((b) => b.id === activeBlock.id);
+  const prevBlock = navIndex > 0 ? navList[navIndex - 1] : null;
+  const nextBlock = navIndex >= 0 && navIndex < navList.length - 1 ? navList[navIndex + 1] : null;
+  const isMastered = masteredSet.has(activeBlock.id);
+
+  const selectBlockAndScroll = (id: CircuitBlockId) => {
+    onSelectBlock(id);
+    if (typeof window !== 'undefined') {
+      if (window.innerWidth <= 1080 && articleRef.current) {
+        articleRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      } else {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    }
+  };
 
   return (
     <div className="stack-lg">
@@ -136,7 +167,9 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
             {showList ? <PanelLeftClose size={14} /> : <PanelLeftOpen size={14} />}
             <span>{showList ? '收起目录（全宽看图）' : '展开电路目录'}</span>
           </button>
-          <span className="badge badge-accent mono">{CIRCUIT_BLOCKS.length} 套完整电路</span>
+          <span className="badge badge-green mono">
+            已学懂 {masteredCount} / {CIRCUIT_BLOCKS.length} 套
+          </span>
         </div>
       </div>
 
@@ -197,6 +230,14 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
               </button>
             );
           })}
+          <button
+            type="button"
+            className={`btn btn-sm ${onlyUnmastered ? 'btn-primary' : ''}`}
+            onClick={() => setOnlyUnmastered((prev) => !prev)}
+          >
+            <CheckCircle2 size={13} />
+            <span>{onlyUnmastered ? '只看未学懂：已开启' : `只看未学懂 (${CIRCUIT_BLOCKS.length - masteredCount})`}</span>
+          </button>
         </div>
       </div>
 
@@ -204,23 +245,24 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
         {/* Left Selector List */}
         {showList && (
           <aside
-            className="card stack-sm"
-            style={{ padding: '12px', maxHeight: '78vh', overflowY: 'auto' }}
+            className="card stack-sm toc-panel"
+            style={{ padding: '12px' }}
             aria-label="核心电路目录"
           >
             {filtered.length === 0 ? (
               <div style={{ padding: '20px 10px', textAlign: 'center', color: 'var(--muted)' }}>
-                未找到匹配的电路，请尝试缩短关键字。
+                未找到匹配的电路，请尝试放宽筛选或缩短关键字。
               </div>
             ) : (
               filtered.map((block) => {
                 const isSelected = block.id === activeBlock.id;
+                const blockMastered = masteredSet.has(block.id);
                 const num = CIRCUIT_BLOCKS.findIndex((b) => b.id === block.id) + 1;
                 return (
                   <button
                     key={block.id}
                     type="button"
-                    onClick={() => onSelectBlock(block.id)}
+                    onClick={() => selectBlockAndScroll(block.id)}
                     style={{
                       width: '100%',
                       textAlign: 'left',
@@ -236,16 +278,19 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
                       <span className="badge badge-accent">
                         #{String(num).padStart(2, '0')} · {block.category}
                       </span>
-                      <span
-                        className={`badge ${
-                          block.difficulty === '工业高频'
-                            ? 'badge-amber'
-                            : block.difficulty === '进阶实战'
-                              ? 'badge-accent'
-                              : 'badge-green'
-                        }`}
-                      >
-                        {block.difficulty}
+                      <span className="flex-row" style={{ gap: '4px' }}>
+                        {blockMastered && <CheckCircle2 size={14} className="text-green" />}
+                        <span
+                          className={`badge ${
+                            block.difficulty === '工业高频'
+                              ? 'badge-amber'
+                              : block.difficulty === '进阶实战'
+                                ? 'badge-accent'
+                                : 'badge-green'
+                          }`}
+                        >
+                          {block.difficulty}
+                        </span>
                       </span>
                     </div>
                     <div
@@ -265,12 +310,12 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
         )}
 
         {/* Right Detailed Engineer-Grade Schematic & Guide */}
-        <article className="stack-md">
+        <article ref={articleRef} className="stack-md">
           <div className="card stack-md">
             <div className="flex-between flex-wrap">
               <div className="flex-row flex-wrap">
                 <span className="badge badge-accent mono">
-                  电路 #{String(activeIndex + 1).padStart(2, '0')} / {CIRCUIT_BLOCKS.length}
+                  电路 #{String(globalIndex + 1).padStart(2, '0')} / {CIRCUIT_BLOCKS.length}
                 </span>
                 <span className="badge">{activeBlock.category}</span>
                 <span
@@ -286,6 +331,14 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
                 </span>
               </div>
               <div className="flex-row flex-wrap" style={{ gap: '8px' }}>
+                <button
+                  type="button"
+                  className={`btn btn-sm ${isMastered ? 'btn-success' : ''}`}
+                  onClick={() => onToggleMastered(activeBlock.id)}
+                >
+                  <CheckCircle2 size={14} />
+                  <span>{isMastered ? '已学懂（点击取消）' : '标记已学懂'}</span>
+                </button>
                 <button
                   type="button"
                   className="btn btn-sm"
@@ -336,7 +389,19 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
                   <Lightbulb size={17} />
                   <span>零基础先看懂：这电路到底干啥用？电流怎么走？</span>
                 </h3>
-                <span className="badge badge-green">白话慢镜头 + 黑话翻译</span>
+                <div className="flex-row flex-wrap" style={{ gap: '6px' }}>
+                  {onAskTutor && (
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => onAskTutor('用大白话 3 步讲懂这套电路，尽量别用术语')}
+                    >
+                      <MessageCircleQuestion size={13} />
+                      <span>还是模糊？让助教讲 3 句白话</span>
+                    </button>
+                  )}
+                  <span className="badge badge-green">白话慢镜头 + 黑话翻译</span>
+                </div>
               </div>
 
               <div className="grid-2">
@@ -406,46 +471,83 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
             </div>
           )}
 
-          {/* Step-by-Step Circuit Working Principle */}
-          <div className="card stack-md">
-            <h3 className="card-title">
-              <Zap size={16} className="text-amber" />
-              <span>工程师视角：严谨原理推演与状态分析</span>
-            </h3>
-            <div className="step-list">
-              {activeBlock.howItWorks.map((step, idx) => (
-                <div key={`${activeBlock.id}-work-${idx}`} className="step-item">
-                  <span className="step-num">{idx + 1}</span>
-                  <div style={{ fontSize: '13.5px', lineHeight: 1.65 }}>{step}</div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Core Engineering Formulas + Worked Examples */}
-          <div className="card stack-md">
-            <h3 className="card-title">
-              <Sigma size={16} className="text-accent" />
-              <span>核心设计公式与真实数值计算范例</span>
-            </h3>
-            <div className="stack-md">
-              {activeBlock.formulas.map((f) => (
-                <div key={f.name} className="card-elevated stack-sm">
-                  <div style={{ fontWeight: 700, fontSize: '14px' }}>{f.name}</div>
-                  <div
-                    className="code-block"
-                    style={{ padding: '10px 14px', whiteSpace: 'pre-wrap', color: 'var(--accent)' }}
+          {/* Collapsible Advanced Engineer Derivation & Formulas (collapsed by default in beginner mode) */}
+          {beginnerMode && !showAdvanced ? (
+            <button
+              type="button"
+              className="card card-interactive flex-between flex-wrap"
+              style={{ width: '100%', textAlign: 'left', padding: '14px 18px' }}
+              onClick={() => setShowAdvanced(true)}
+            >
+              <span className="flex-row" style={{ gap: '8px', fontWeight: 700, fontSize: '14px' }}>
+                <ChevronRight size={16} className="text-accent" />
+                <Sigma size={16} className="text-accent" />
+                <span>
+                  进阶展开：工程师严谨原理推演 & {activeBlock.formulas.length} 条设计公式算例
+                </span>
+              </span>
+              <span className="badge badge-accent">零基础可先跳过，想算参数再点开</span>
+            </button>
+          ) : (
+            <>
+              {beginnerMode && (
+                <div className="flex-between" style={{ padding: '0 2px' }}>
+                  <span className="text-muted" style={{ fontSize: '12px' }}>
+                    已展开工程师严谨推导与公式算例
+                  </span>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => setShowAdvanced(false)}
                   >
-                    {f.expr}
-                  </div>
-                  <div style={{ fontSize: '13px', color: 'var(--text)', lineHeight: 1.65 }}>
-                    <strong className="text-green">实战算例：</strong>
-                    {f.example}
-                  </div>
+                    <ChevronDown size={14} />
+                    <span>收起进阶公式（保持清爽）</span>
+                  </button>
                 </div>
-              ))}
-            </div>
-          </div>
+              )}
+
+              {/* Step-by-Step Circuit Working Principle */}
+              <div className="card stack-md">
+                <h3 className="card-title">
+                  <Zap size={16} className="text-amber" />
+                  <span>工程师视角：严谨原理推演与状态分析</span>
+                </h3>
+                <div className="step-list">
+                  {activeBlock.howItWorks.map((step, idx) => (
+                    <div key={`${activeBlock.id}-work-${idx}`} className="step-item">
+                      <span className="step-num">{idx + 1}</span>
+                      <div style={{ fontSize: '13.5px', lineHeight: 1.65 }}>{step}</div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Core Engineering Formulas + Worked Examples */}
+              <div className="card stack-md">
+                <h3 className="card-title">
+                  <Sigma size={16} className="text-accent" />
+                  <span>核心设计公式与真实数值计算范例</span>
+                </h3>
+                <div className="stack-md">
+                  {activeBlock.formulas.map((f) => (
+                    <div key={f.name} className="card-elevated stack-sm">
+                      <div style={{ fontWeight: 700, fontSize: '14px' }}>{f.name}</div>
+                      <div
+                        className="code-block"
+                        style={{ padding: '10px 14px', whiteSpace: 'pre-wrap', color: 'var(--accent)' }}
+                      >
+                        {f.expr}
+                      </div>
+                      <div style={{ fontSize: '13px', color: 'var(--text)', lineHeight: 1.65 }}>
+                        <strong className="text-green">实战算例：</strong>
+                        {f.example}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </>
+          )}
 
           {/* Key Parts Table + Design Spec Floors */}
           <div className="card stack-md">
@@ -516,24 +618,32 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
             </div>
           </div>
 
-          {/* Prev / Next Navigation */}
-          <div className="flex-between flex-wrap">
+          {/* Prev / Next Navigation + Mastery Check */}
+          <div className="flex-between flex-wrap" style={{ gap: '8px' }}>
             <button
               type="button"
               className="btn"
               disabled={!prevBlock}
-              onClick={() => prevBlock && onSelectBlock(prevBlock.id)}
+              onClick={() => prevBlock && selectBlockAndScroll(prevBlock.id)}
             >
               <ArrowLeft size={15} />
-              <span>{prevBlock ? `上一套：${prevBlock.title.slice(0, 14)}` : '已是第一套'}</span>
+              <span>{prevBlock ? `上一套：${prevBlock.title.slice(0, 12)}` : '已是第一套'}</span>
+            </button>
+            <button
+              type="button"
+              className={`btn ${isMastered ? 'btn-success' : 'btn-primary'}`}
+              onClick={() => onToggleMastered(activeBlock.id)}
+            >
+              <CheckCircle2 size={15} />
+              <span>{isMastered ? '本套电路已学懂' : '看懂了，打卡标记'}</span>
             </button>
             <button
               type="button"
               className="btn btn-primary"
               disabled={!nextBlock}
-              onClick={() => nextBlock && onSelectBlock(nextBlock.id)}
+              onClick={() => nextBlock && selectBlockAndScroll(nextBlock.id)}
             >
-              <span>{nextBlock ? `下一套：${nextBlock.title.slice(0, 14)}` : '已是最后一套'}</span>
+              <span>{nextBlock ? `下一套：${nextBlock.title.slice(0, 12)}` : '已是最后一套'}</span>
               <ArrowRight size={15} />
             </button>
           </div>

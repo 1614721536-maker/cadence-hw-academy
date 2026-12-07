@@ -124,4 +124,25 @@ describe('hardware tutor engine', () => {
     expect(simpler).toContain('生活类比');
     expect(simpler).toContain('2 步');
   });
+
+  it('resolves and explains live Quiz question context offline', () => {
+    const quizCtx = resolveStudyContext({
+      section: 'quiz',
+      lessonId: 's0-1',
+      circuitBlockId: null,
+      projectId: 'proj-l0',
+      quizQuestionId: 'q0-1',
+    });
+    expect(quizCtx.badge).toContain('自测题');
+
+    const quizAnswer = answerOfflineQuestion('用 3 句大白话讲透这道题', {
+      section: 'quiz',
+      lessonId: 's0-1',
+      circuitBlockId: null,
+      projectId: 'proj-l0',
+      quizQuestionId: 'q0-1',
+    });
+    expect(quizAnswer).toContain('一句话说白答案');
+    expect(quizAnswer).toContain('核心原理解析');
+  });
 });

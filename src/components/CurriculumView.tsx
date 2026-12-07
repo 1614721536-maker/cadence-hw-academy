@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -47,10 +47,21 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
   onOpenCalculator,
 }) => {
   const [showToc, setShowToc] = useState(true);
+  const articleRef = useRef<HTMLElement>(null);
   const currentIndex = Math.max(
     0,
     LESSONS.findIndex((l) => l.id === selectedLessonId)
   );
+  const selectLessonAndScroll = (lessonId: string) => {
+    onSelectLesson(lessonId);
+    if (typeof window !== 'undefined') {
+      if (window.innerWidth <= 1080 && articleRef.current) {
+        articleRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      } else {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    }
+  };
   const lesson = LESSONS[currentIndex] ?? LESSONS[0];
   const currentStage = STAGES.find((s) => s.id === lesson.stageId) ?? STAGES[0];
   const completedSet = new Set(progress.completedLessons);
@@ -107,7 +118,7 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
       >
         {/* Left Stage & Lesson Directory */}
         {showToc && (
-        <aside className="card stack-sm" style={{ padding: '14px' }} aria-label="课程目录">
+        <aside className="card stack-sm toc-panel" style={{ padding: '14px' }} aria-label="课程目录">
           <div className="flex-between" style={{ padding: '2px 4px 8px' }}>
             <span style={{ fontWeight: 700, fontSize: '13.5px' }}>课程目录</span>
             <span className="text-muted mono" style={{ fontSize: '11.5px' }}>
@@ -187,7 +198,7 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
                         <button
                           key={item.id}
                           type="button"
-                          onClick={() => onSelectLesson(item.id)}
+                          onClick={() => selectLessonAndScroll(item.id)}
                           style={{
                             width: '100%',
                             display: 'flex',
@@ -231,7 +242,7 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
         )}
 
         {/* Right Main Lesson Reader */}
-        <article className="stack-md">
+        <article ref={articleRef} className="stack-md">
           {/* Lesson Header */}
           <div className="card stack-md">
             <div className="flex-between flex-wrap">
@@ -404,7 +415,7 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
               type="button"
               className="btn"
               disabled={!prevLesson}
-              onClick={() => prevLesson && onSelectLesson(prevLesson.id)}
+              onClick={() => prevLesson && selectLessonAndScroll(prevLesson.id)}
             >
               <ArrowLeft size={15} />
               <span>{prevLesson ? `上一节：${prevLesson.code}` : '已是第一节'}</span>
@@ -423,7 +434,7 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
               type="button"
               className="btn"
               disabled={!nextLesson}
-              onClick={() => nextLesson && onSelectLesson(nextLesson.id)}
+              onClick={() => nextLesson && selectLessonAndScroll(nextLesson.id)}
             >
               <span>{nextLesson ? `下一节：${nextLesson.code}` : '已是最后一节'}</span>
               <ArrowRight size={15} />

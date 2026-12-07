@@ -28,9 +28,15 @@ import {
 
 interface TutorDrawerProps {
   studyContext: StudyContext;
+  pendingPrompt?: { id: number; text: string } | null;
+  onConsumePendingPrompt?: () => void;
 }
 
-export const TutorDrawer: React.FC<TutorDrawerProps> = ({ studyContext }) => {
+export const TutorDrawer: React.FC<TutorDrawerProps> = ({
+  studyContext,
+  pendingPrompt,
+  onConsumePendingPrompt,
+}) => {
   const [open, setOpen] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [config, setConfig] = useState<TutorConfig>(() => loadTutorConfig());
@@ -50,6 +56,7 @@ export const TutorDrawer: React.FC<TutorDrawerProps> = ({ studyContext }) => {
   ]);
 
   const scrollRef = useRef<HTMLDivElement>(null);
+  const lastConsumedPromptId = useRef<number>(0);
   const resolvedCtx = useMemo(() => resolveStudyContext(studyContext), [studyContext]);
 
   useEffect(() => {
@@ -57,6 +64,15 @@ export const TutorDrawer: React.FC<TutorDrawerProps> = ({ studyContext }) => {
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }
   }, [messages, open, loading]);
+
+  useEffect(() => {
+    if (!pendingPrompt || pendingPrompt.id === lastConsumedPromptId.current) return;
+    lastConsumedPromptId.current = pendingPrompt.id;
+    setOpen(true);
+    setShowSettings(false);
+    void handleSend(pendingPrompt.text);
+    onConsumePendingPrompt?.();
+  }, [pendingPrompt]);
 
   const isLiveAiEnabled = config.provider !== 'offline' && config.apiKey.trim().length > 0;
 

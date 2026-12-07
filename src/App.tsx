@@ -25,6 +25,10 @@ export const App: React.FC = () => {
   const [cheatsheetTab, setCheatsheetTab] = useState<CheatCategory>('orcad');
   const [cheatsheetQuery, setCheatsheetQuery] = useState<string>('');
   const [focusQuestionId, setFocusQuestionId] = useState<string | null>(null);
+  const [activeQuizQuestionId, setActiveQuizQuestionId] = useState<string | null>(null);
+  const [pendingTutorPrompt, setPendingTutorPrompt] = useState<{ id: number; text: string } | null>(
+    null
+  );
   const [searchOpen, setSearchOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -77,6 +81,30 @@ export const App: React.FC = () => {
     },
     [updateProgress]
   );
+
+  const handleToggleCircuitMastered = useCallback(
+    (circuitId: CircuitBlockId) => {
+      updateProgress((prev) => {
+        const current = prev.masteredCircuits ?? [];
+        const exists = current.includes(circuitId);
+        return {
+          ...prev,
+          masteredCircuits: exists
+            ? current.filter((id) => id !== circuitId)
+            : [...current, circuitId],
+        };
+      });
+    },
+    [updateProgress]
+  );
+
+  const handleAskTutor = useCallback((prompt: string) => {
+    setPendingTutorPrompt({ id: Date.now(), text: prompt });
+  }, []);
+
+  const handleConsumePendingTutorPrompt = useCallback(() => {
+    setPendingTutorPrompt(null);
+  }, []);
 
   const handleUpdateLessonNote = useCallback(
     (lessonId: string, note: string) => {
@@ -264,8 +292,11 @@ export const App: React.FC = () => {
           {activeSection === 'circuits' && (
             <CircuitBlocksView
               selectedBlockId={selectedCircuitBlockId}
+              masteredCircuits={progress.masteredCircuits ?? []}
               onSelectBlock={setSelectedCircuitBlockId}
+              onToggleMastered={handleToggleCircuitMastered}
               onOpenCalculator={handleOpenCalculator}
+              onAskTutor={handleAskTutor}
             />
           )}
 
@@ -301,6 +332,8 @@ export const App: React.FC = () => {
               onRecordAnswer={handleRecordQuizAnswer}
               onRemoveWrong={handleRemoveWrongQuestion}
               onOpenLesson={handleOpenLesson}
+              onCurrentQuestionChange={setActiveQuizQuestionId}
+              onAskTutor={handleAskTutor}
             />
           )}
         </main>
@@ -322,7 +355,10 @@ export const App: React.FC = () => {
           lessonId: selectedLessonId,
           circuitBlockId: selectedCircuitBlockId,
           projectId: selectedProjectId,
+          quizQuestionId: activeQuizQuestionId,
         }}
+        pendingPrompt={pendingTutorPrompt}
+        onConsumePendingPrompt={handleConsumePendingTutorPrompt}
       />
     </div>
   );

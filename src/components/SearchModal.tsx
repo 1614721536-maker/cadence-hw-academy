@@ -104,6 +104,15 @@ export const SearchModal: React.FC<SearchModalProps> = ({
           block.summary,
           block.whenToUse,
           block.category,
+          block.difficulty,
+          ...(block.beginnerGuide
+            ? [
+                block.beginnerGuide.plainRole,
+                block.beginnerGuide.analogy,
+                ...block.beginnerGuide.stepByStep,
+                ...block.beginnerGuide.glossary.map((g) => `${g.term} ${g.plain}`),
+              ]
+            : []),
           ...block.howItWorks,
           ...block.formulas.map((f) => `${f.name} ${f.expr} ${f.example}`),
           ...block.keyParts.map((p) => `${p.part} ${p.value} ${p.role}`),

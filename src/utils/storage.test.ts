@@ -395,4 +395,18 @@ describe('parseProgressBackup', () => {
       }
     }
   });
+
+  it('deduplicates optional masteredCircuits and rejects non-string entries', () => {
+    const base = makeSampleProgress();
+    const okRes = parseProgressBackup(
+      JSON.stringify({ ...base, masteredCircuits: ['ldo-basic', 'buck-basic', 'ldo-basic'] })
+    );
+    expect(okRes.ok).toBe(true);
+    if (okRes.ok) {
+      expect(okRes.data.masteredCircuits).toEqual(['ldo-basic', 'buck-basic']);
+    }
+
+    const badRes = parseProgressBackup(JSON.stringify({ ...base, masteredCircuits: [42] }));
+    expect(badRes.ok).toBe(false);
+  });
 });

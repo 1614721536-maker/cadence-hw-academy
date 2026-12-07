@@ -5,6 +5,7 @@ import {
   BookOpen,
   CheckCircle2,
   GraduationCap,
+  MessageCircleQuestion,
   RefreshCw,
   Shuffle,
   Trash2,
@@ -21,6 +22,8 @@ interface QuizViewProps {
   onRecordAnswer: (questionId: string, isCorrect: boolean) => void;
   onRemoveWrong: (questionId: string) => void;
   onOpenLesson: (lessonId: string) => void;
+  onCurrentQuestionChange?: (questionId: string | null) => void;
+  onAskTutor?: (prompt: string) => void;
 }
 
 type QuizMode = 'stage' | 'exam' | 'mistakes';
@@ -46,6 +49,8 @@ export const QuizView: React.FC<QuizViewProps> = ({
   onRecordAnswer,
   onRemoveWrong,
   onOpenLesson,
+  onCurrentQuestionChange,
+  onAskTutor,
 }) => {
   const [mode, setMode] = useState<QuizMode>('stage');
   const [stageFilter, setStageFilter] = useState<string>('ALL');
@@ -80,6 +85,10 @@ export const QuizView: React.FC<QuizViewProps> = ({
   const safeIdx =
     activeQuestions.length === 0 ? 0 : Math.min(currentIdx, activeQuestions.length - 1);
   const currentQuestion = activeQuestions[safeIdx];
+
+  useEffect(() => {
+    onCurrentQuestionChange?.(currentQuestion?.id ?? null);
+  }, [currentQuestion?.id, onCurrentQuestionChange]);
   const selectedOption = currentQuestion ? sessionAnswers[currentQuestion.id] : undefined;
   const isAnswered = selectedOption !== undefined;
   const isCorrect =
@@ -325,6 +334,16 @@ export const QuizView: React.FC<QuizViewProps> = ({
                       : `回答有误 — 正确答案是 ${OPTION_LABELS[currentQuestion.answerIndex]}（已自动加入错题本）`}
                   </span>
                   <div className="flex-row flex-wrap" style={{ gap: '8px' }}>
+                    {onAskTutor && (
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-primary"
+                        onClick={() => onAskTutor('用 3 句大白话讲透这道题，别用晦涩术语')}
+                      >
+                        <MessageCircleQuestion size={14} />
+                        <span>让助教 3 句白话讲透这题</span>
+                      </button>
+                    )}
                     {linkedLesson && (
                       <button
                         type="button"

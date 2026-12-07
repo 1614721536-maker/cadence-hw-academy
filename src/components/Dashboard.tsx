@@ -47,6 +47,9 @@ export const Dashboard: React.FC<DashboardProps> = ({
   const completedLessonsCount = LESSONS.filter((l) => completedSet.has(l.id)).length;
   const totalLessons = LESSONS.length;
 
+  const masteredCircuitSet = new Set(progress.masteredCircuits ?? []);
+  const masteredCircuitsCount = CIRCUIT_BLOCKS.filter((b) => masteredCircuitSet.has(b.id)).length;
+
   const totalProjectChecks = PROJECTS.reduce((sum, p) => sum + p.checklist.length, 0);
   const completedProjectChecks = PROJECTS.reduce((sum, p) => {
     const valid = new Set(p.checklist.map((c) => c.id));
@@ -130,7 +133,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
         <div>
           <h1 className="page-title">Cadence 硬件工程师全配套学习平台</h1>
           <p className="page-subtitle">
-            从零上手 OrCAD Capture + Allegro PCB + PSpice + 3 级硬件实战，深度融入 SI-V300 工业板卡真实 Debug 案例
+            从零上手 OrCAD Capture + Allegro PCB + 40 套核心电路 + 4 级硬件实战，深度融入 SI-V300 工业板卡 Debug 案例
           </p>
         </div>
         <div className="flex-row flex-wrap">
@@ -169,7 +172,9 @@ export const Dashboard: React.FC<DashboardProps> = ({
               style={{ width: `${Math.round((completedLessonsCount / totalLessons) * 100)}%` }}
             />
           </div>
-          <div className="kpi-sub">{STAGES.length} 大核心阶段 · 含电路原理基石与 Cadence 实操</div>
+          <div className="kpi-sub">
+            {STAGES.length} 大阶段 · 核心电路已掌握 {masteredCircuitsCount}/{CIRCUIT_BLOCKS.length} 套
+          </div>
         </div>
 
         <div className="kpi-card">

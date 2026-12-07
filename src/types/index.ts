@@ -203,6 +203,7 @@ export interface UserProgress {
   version: 1;
   theme: 'dark' | 'light';
   completedLessons: string[];
+  masteredCircuits?: string[];
   lessonNotes: Record<string, string>;
   projectChecks: Record<string, string[]>;
   quizHistory: {

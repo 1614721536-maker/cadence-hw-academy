@@ -27,6 +27,7 @@ export interface StudyContext {
   lessonId: string;
   circuitBlockId: CircuitBlockId | null;
   projectId: string;
+  quizQuestionId?: string | null;
 }
 
 export interface ResolvedStudyContext {
@@ -217,6 +218,31 @@ export function resolveStudyContext(ctx: StudyContext): ResolvedStudyContext {
         '最容易画错的地方有哪些？',
         '布板最关键的规则是啥？',
         '回板怎么上电才不烧板？',
+      ],
+    };
+  }
+
+  if (ctx.section === 'quiz') {
+    const q =
+      (ctx.quizQuestionId ? QUIZ_QUESTIONS.find((item) => item.id === ctx.quizQuestionId) : null) ??
+      QUIZ_QUESTIONS[0];
+    const optLabels = ['A', 'B', 'C', 'D'];
+    const summaryLines = [
+      `【当前自测题】${q.tag}`,
+      `【题干】${q.question}`,
+      `【选项】${q.options.map((o, i) => `${optLabels[i]}. ${o}`).join('；')}`,
+      `【正确答案】${optLabels[q.answerIndex]}. ${q.options[q.answerIndex]}`,
+      `【官方解析】${q.explanation}`,
+    ];
+    return {
+      title: q.question,
+      badge: `自测题 · ${q.tag}`,
+      summaryText: summaryLines.join('\n'),
+      quickPrompts: [
+        '用 3 句大白话讲透这道题',
+        '为什么正确答案是这个？',
+        '实际画板怎么避开这个坑？',
+        '我还是没懂，换个生活比喻',
       ],
     };
   }
@@ -448,6 +474,20 @@ export function answerOfflineQuestion(question: string, ctx: StudyContext): stri
       return `【Level ${project.level} ${project.title}】原理图分块照画顺序：\n\n${project.schematicBlocks
         .map((b, i) => `${i + 1}. ${b.title}\n   作用：${b.role}\n   防踩坑：${b.beginnerTrap}`)
         .join('\n\n')}`;
+    }
+  }
+
+  // 3.5 Check context-specific quick intents when viewing a Quiz question
+  if (ctx.section === 'quiz' && ctx.quizQuestionId) {
+    const quizItem = QUIZ_QUESTIONS.find((item) => item.id === ctx.quizQuestionId);
+    if (quizItem && /这题|这道题|为什么|大白话|讲透|解析|比喻|不懂|避坑|画板/.test(q)) {
+      const optLabels = ['A', 'B', 'C', 'D'];
+      const correctText = `${optLabels[quizItem.answerIndex]}. ${quizItem.options[quizItem.answerIndex]}`;
+      return [
+        `📌 一句话说白答案：\n选 ${correctText}`,
+        `🔍 核心原理解析：\n${quizItem.explanation}`,
+        `💡 记住这一条：遇到「${quizItem.tag}」类问题，回头核对这个底层逻辑就不容易踩坑！`,
+      ].join('\n\n');
     }
   }
 
