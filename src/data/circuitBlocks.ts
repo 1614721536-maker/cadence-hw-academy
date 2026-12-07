@@ -1,4 +1,4 @@
-import type { CircuitBlock } from '../types';
+import type { CircuitBeginnerGuide, CircuitBlock, CircuitBlockId } from '../types';
 import { POWER_AND_DRIVE_CIRCUITS } from './circuitsPowerDrive';
 import { ANALOG_AND_MCU_CIRCUITS } from './circuitsAnalogMcu';
 import { BUS_AND_INTERFACE_CIRCUITS } from './circuitsBus';
@@ -7,6 +7,13 @@ import {
   MANDATORY_ANALOG_DRIVE_CIRCUITS,
   MANDATORY_HIGHSPEED_EMC_CIRCUITS,
 } from './circuitsMandatory';
+import { BEGINNER_GUIDES_PART1 } from './circuitBeginnerGuides1';
+import { BEGINNER_GUIDES_PART2 } from './circuitBeginnerGuides2';
+
+const ALL_BEGINNER_GUIDES: Record<CircuitBlockId, CircuitBeginnerGuide> = {
+  ...BEGINNER_GUIDES_PART1,
+  ...BEGINNER_GUIDES_PART2,
+} as Record<CircuitBlockId, CircuitBeginnerGuide>;
 
 // Organized cleanly across 5 engineering categories (40 complete mandatory hardware circuits)
 const ALL_RAW: CircuitBlock[] = [
@@ -16,7 +23,10 @@ const ALL_RAW: CircuitBlock[] = [
   ...MANDATORY_ANALOG_DRIVE_CIRCUITS,
   ...BUS_AND_INTERFACE_CIRCUITS,
   ...MANDATORY_HIGHSPEED_EMC_CIRCUITS,
-];
+].map((block) => ({
+  ...block,
+  beginnerGuide: ALL_BEGINNER_GUIDES[block.id],
+}));
 
 const CATEGORY_ORDER: CircuitBlock['category'][] = [
   '电源与保护',

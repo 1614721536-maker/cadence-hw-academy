@@ -43,6 +43,11 @@ describe('circuit blocks data integrity', () => {
     expect(difficulties.size).toBe(3);
 
     for (const block of CIRCUIT_BLOCKS) {
+      expect(block.beginnerGuide).toBeDefined();
+      expect(block.beginnerGuide?.plainRole.trim().length).toBeGreaterThan(15);
+      expect(block.beginnerGuide?.analogy.trim().length).toBeGreaterThan(10);
+      expect(block.beginnerGuide?.stepByStep.length).toBeGreaterThanOrEqual(3);
+      expect(block.beginnerGuide?.glossary.length).toBeGreaterThanOrEqual(2);
       expect(block.howItWorks.length).toBeGreaterThanOrEqual(3);
       expect(block.formulas.length).toBeGreaterThanOrEqual(1);
       expect(block.designSpecs.length).toBeGreaterThanOrEqual(2);

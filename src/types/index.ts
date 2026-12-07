@@ -107,6 +107,13 @@ export interface CircuitFormula {
   example: string;
 }
 
+export interface CircuitBeginnerGuide {
+  plainRole: string;
+  analogy: string;
+  stepByStep: string[];
+  glossary: { term: string; plain: string }[];
+}
+
 export interface CircuitBlock {
   id: CircuitBlockId;
   category: '电源与保护' | '开关与驱动' | '模拟与运放' | 'MCU核心' | '总线与接口';
@@ -115,6 +122,7 @@ export interface CircuitBlock {
   subtitle: string;
   summary: string;
   whenToUse: string;
+  beginnerGuide?: CircuitBeginnerGuide;
   howItWorks: string[];
   formulas: CircuitFormula[];
   designSpecs: string[];

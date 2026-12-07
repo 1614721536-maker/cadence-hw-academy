@@ -3,9 +3,12 @@ import {
   AlertTriangle,
   ArrowLeft,
   ArrowRight,
+  BookOpen,
   Calculator,
   CheckCircle2,
   Cpu,
+  GraduationCap,
+  Lightbulb,
   Maximize2,
   PanelLeftClose,
   PanelLeftOpen,
@@ -57,6 +60,7 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
 }) => {
   const [category, setCategory] = useState<'ALL' | CircuitBlock['category']>('ALL');
   const [difficulty, setDifficulty] = useState<'ALL' | CircuitBlock['difficulty']>('ALL');
+  const [beginnerMode, setBeginnerMode] = useState(true);
   const [query, setQuery] = useState('');
   const [showList, setShowList] = useState(true);
   const [zoomOpen, setZoomOpen] = useState(false);
@@ -74,6 +78,14 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
         block.whenToUse,
         block.orcadTip,
         ...block.howItWorks,
+        ...(block.beginnerGuide
+          ? [
+              block.beginnerGuide.plainRole,
+              block.beginnerGuide.analogy,
+              ...block.beginnerGuide.stepByStep,
+              ...block.beginnerGuide.glossary.map((g) => `${g.term} ${g.plain}`),
+            ]
+          : []),
         ...block.designSpecs,
         ...block.formulas.map((f) => `${f.name} ${f.expr} ${f.example}`),
         ...block.keyParts.map((p) => `${p.part} ${p.value} ${p.role}`),
@@ -108,6 +120,14 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
           </p>
         </div>
         <div className="flex-row flex-wrap">
+          <button
+            type="button"
+            className={`btn btn-sm ${beginnerMode ? 'btn-success' : ''}`}
+            onClick={() => setBeginnerMode((prev) => !prev)}
+          >
+            <GraduationCap size={14} />
+            <span>{beginnerMode ? '零基础白话模式：已开启' : '开启零基础白话讲解'}</span>
+          </button>
           <button
             type="button"
             className="btn btn-sm"
@@ -305,11 +325,92 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
             <CircuitBlockDiagram blockId={activeBlock.id} />
           </div>
 
+          {/* Beginner-Friendly Plain-Language Guide (Role + Analogy + Slow-Motion Walkthrough + Glossary) */}
+          {beginnerMode && activeBlock.beginnerGuide && (
+            <div
+              className="card stack-md"
+              style={{ borderColor: 'rgba(16, 185, 129, 0.45)' }}
+            >
+              <div className="flex-between flex-wrap">
+                <h3 className="card-title text-green">
+                  <Lightbulb size={17} />
+                  <span>零基础先看懂：这电路到底干啥用？电流怎么走？</span>
+                </h3>
+                <span className="badge badge-green">白话慢镜头 + 黑话翻译</span>
+              </div>
+
+              <div className="grid-2">
+                <div className="callout callout-green stack-sm" style={{ gap: '4px' }}>
+                  <div style={{ fontWeight: 700, color: 'var(--green)', fontSize: '13px' }}>
+                    🎯 核心作用（没有它会怎样？）
+                  </div>
+                  <p style={{ fontSize: '13.5px', lineHeight: 1.7 }}>
+                    {activeBlock.beginnerGuide.plainRole}
+                  </p>
+                </div>
+
+                <div className="callout callout-amber stack-sm" style={{ gap: '4px' }}>
+                  <div style={{ fontWeight: 700, color: 'var(--amber)', fontSize: '13px' }}>
+                    💡 生活化类比（3 秒建立直觉）
+                  </div>
+                  <p style={{ fontSize: '13.5px', lineHeight: 1.7 }}>
+                    {activeBlock.beginnerGuide.analogy}
+                  </p>
+                </div>
+              </div>
+
+              <div className="stack-sm">
+                <div style={{ fontWeight: 700, fontSize: '13.5px', color: 'var(--text)' }}>
+                  🔍 对照上方原理图，一步步慢镜头走一遍：
+                </div>
+                <div className="step-list">
+                  {activeBlock.beginnerGuide.stepByStep.map((step, idx) => (
+                    <div key={`${activeBlock.id}-beg-${idx}`} className="step-item">
+                      <span
+                        className="step-num"
+                        style={{
+                          background: 'var(--green-soft)',
+                          borderColor: 'var(--green)',
+                          color: 'var(--green)',
+                        }}
+                      >
+                        {idx + 1}
+                      </span>
+                      <div style={{ fontSize: '13.5px', lineHeight: 1.75 }}>{step}</div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="stack-sm">
+                <div
+                  className="flex-row"
+                  style={{ gap: '6px', fontWeight: 700, fontSize: '13px', color: 'var(--accent)' }}
+                >
+                  <BookOpen size={14} />
+                  <span>本电路“听不懂的专业黑话”白话翻译：</span>
+                </div>
+                <div className="grid-3">
+                  {activeBlock.beginnerGuide.glossary.map((g) => (
+                    <div key={g.term} className="card-elevated stack-sm" style={{ gap: '4px' }}>
+                      <span className="mono text-accent" style={{ fontWeight: 700, fontSize: '12.5px' }}>
+                        {g.term}
+                      </span>
+                      <span style={{ fontSize: '12.5px', color: 'var(--text)', lineHeight: 1.6 }}>
+                        {g.plain}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* Step-by-Step Circuit Working Principle */}
           <div className="card stack-md">
             <h3 className="card-title">
               <Zap size={16} className="text-amber" />
-              <span>工作原理逐级推演（电流路径与电位变化）</span>
+              <span>工程师视角：严谨原理推演与状态分析</span>
             </h3>
             <div className="step-list">
               {activeBlock.howItWorks.map((step, idx) => (
