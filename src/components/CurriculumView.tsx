@@ -4,16 +4,19 @@ import {
   ArrowLeft,
   ArrowRight,
   BookOpen,
+  Calculator,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
   Circle,
   Clock,
   NotebookPen,
+  PanelLeftClose,
+  PanelLeftOpen,
   Target,
   Wrench,
 } from 'lucide-react';
-import type { UserProgress } from '../types';
+import type { CalcTab, UserProgress } from '../types';
 import { LESSONS, STAGES } from '../data/curriculum';
 import { EngineeringDiagram } from './diagrams/EngineeringDiagrams';
 
@@ -23,7 +26,17 @@ interface CurriculumViewProps {
   onSelectLesson: (lessonId: string) => void;
   onToggleComplete: (lessonId: string) => void;
   onUpdateNote: (lessonId: string, note: string) => void;
+  onOpenCalculator: (tab: CalcTab) => void;
 }
+
+const CALC_LABELS: Record<CalcTab, string> = {
+  trace: '线宽与压降计算器',
+  impedance: '阻抗估算计算器',
+  via: '过孔载流计算器',
+  dcdc: 'DC-DC 分压计算器',
+  rc: 'RC 滤波计算器',
+  led: 'LED 限流计算器',
+};
 
 export const CurriculumView: React.FC<CurriculumViewProps> = ({
   selectedLessonId,
@@ -31,7 +44,9 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
   onSelectLesson,
   onToggleComplete,
   onUpdateNote,
+  onOpenCalculator,
 }) => {
+  const [showToc, setShowToc] = useState(true);
   const currentIndex = Math.max(
     0,
     LESSONS.findIndex((l) => l.id === selectedLessonId)
@@ -69,16 +84,29 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
         <div>
           <h1 className="page-title">系统化 Cadence 硬件课程体系</h1>
           <p className="page-subtitle">
-            6 大工程阶段 · 24 节高密度精讲课程（涵盖 17.4 / 22.1 / 23.1 菜单路径、真实避坑与 SI-V300 案例）
+            {STAGES.length} 大工程阶段 · {LESSONS.length} 节高密度精讲课程（从电路原理基石到 Cadence 实操与 SI-V300 实战）
           </p>
         </div>
-        <span className="badge badge-green mono">
-          已掌握 {completedSet.size} / {LESSONS.length} 节
-        </span>
+        <div className="flex-row flex-wrap">
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() => setShowToc((prev) => !prev)}
+          >
+            {showToc ? <PanelLeftClose size={14} /> : <PanelLeftOpen size={14} />}
+            <span>{showToc ? '收起目录（全宽阅读）' : '展开课程目录'}</span>
+          </button>
+          <span className="badge badge-green mono">
+            已掌握 {completedSet.size} / {LESSONS.length} 节
+          </span>
+        </div>
       </div>
 
-      <div className="split-layout">
+      <div
+        className={showToc ? 'split-layout' : 'stack-md'}
+      >
         {/* Left Stage & Lesson Directory */}
+        {showToc && (
         <aside className="card stack-sm" style={{ padding: '14px' }} aria-label="课程目录">
           <div className="flex-between" style={{ padding: '2px 4px 8px' }}>
             <span style={{ fontWeight: 700, fontSize: '13.5px' }}>课程目录</span>
@@ -200,6 +228,7 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
             );
           })}
         </aside>
+        )}
 
         {/* Right Main Lesson Reader */}
         <article className="stack-md">
@@ -227,14 +256,28 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
                 </span>
               </div>
 
-              <button
-                type="button"
-                className={`btn btn-sm ${isCompleted ? 'btn-success' : 'btn-primary'}`}
-                onClick={() => onToggleComplete(lesson.id)}
-              >
-                <CheckCircle2 size={15} />
-                <span>{isCompleted ? '已掌握（点击取消）' : '标记本节已掌握'}</span>
-              </button>
+              <div className="flex-row flex-wrap" style={{ gap: '8px' }}>
+                {lesson.recommendedCalc && (
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() =>
+                      lesson.recommendedCalc && onOpenCalculator(lesson.recommendedCalc)
+                    }
+                  >
+                    <Calculator size={14} />
+                    <span>打开{CALC_LABELS[lesson.recommendedCalc]}</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className={`btn btn-sm ${isCompleted ? 'btn-success' : 'btn-primary'}`}
+                  onClick={() => onToggleComplete(lesson.id)}
+                >
+                  <CheckCircle2 size={15} />
+                  <span>{isCompleted ? '已掌握（点击取消）' : '标记本节已掌握'}</span>
+                </button>
+              </div>
             </div>
 
             <div className="stack-sm">

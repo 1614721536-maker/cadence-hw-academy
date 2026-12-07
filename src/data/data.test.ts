@@ -1,20 +1,21 @@
 import { describe, it, expect } from 'vitest';
 import { STAGES, LESSONS } from './curriculum';
+import { CIRCUIT_BLOCKS } from './circuitBlocks';
 import { PROJECTS } from './projects';
 import { ORCAD_CHEATS, ALLEGRO_CHEATS, ENV_TEMPLATE, DRC_ERRORS } from './cheatsheet';
 import { QUIZ_QUESTIONS } from './quiz';
 
 describe('curriculum data integrity', () => {
-  it('has 6 stages and 24 unique lessons (4 per stage)', () => {
-    expect(STAGES).toHaveLength(6);
-    expect(LESSONS).toHaveLength(24);
+  it('has 7 stages (Stage 0..6) and 30 unique lessons (6 in Stage 0, 4 in Stages 1..6)', () => {
+    expect(STAGES).toHaveLength(7);
+    expect(LESSONS).toHaveLength(30);
 
     const lessonIds = new Set(LESSONS.map((l) => l.id));
-    expect(lessonIds.size).toBe(24);
+    expect(lessonIds.size).toBe(30);
 
     for (const stage of STAGES) {
       const stageLessons = LESSONS.filter((l) => l.stageId === stage.id);
-      expect(stageLessons).toHaveLength(4);
+      expect(stageLessons).toHaveLength(stage.number === 0 ? 6 : 4);
     }
   });
 
@@ -29,23 +30,48 @@ describe('curriculum data integrity', () => {
   });
 });
 
+describe('circuit blocks data integrity', () => {
+  it('has 10 unique standard circuit building blocks with complete metadata', () => {
+    expect(CIRCUIT_BLOCKS).toHaveLength(10);
+    const ids = new Set(CIRCUIT_BLOCKS.map((b) => b.id));
+    expect(ids.size).toBe(10);
+
+    for (const block of CIRCUIT_BLOCKS) {
+      expect(block.keyParts.length).toBeGreaterThan(0);
+      expect(block.ifWrong.length).toBeGreaterThan(0);
+      expect(block.orcadTip.trim().length).toBeGreaterThan(0);
+    }
+  });
+});
+
 describe('projects data integrity', () => {
-  it('has 3 tiered projects covering levels 1, 2, 3', () => {
-    expect(PROJECTS).toHaveLength(3);
-    expect(PROJECTS.map((p) => p.level)).toEqual([1, 2, 3]);
+  it('has 4 tiered projects covering levels 0, 1, 2, 3', () => {
+    expect(PROJECTS).toHaveLength(4);
+    expect(PROJECTS.map((p) => p.level)).toEqual([0, 1, 2, 3]);
   });
 
-  it('has globally unique checklist IDs, covers all 4 phases, and has complete sections per project', () => {
+  it('has globally unique checklist IDs, covers all 4 phases, and includes schematic blocks per project', () => {
     const allCheckIds = new Set<string>();
+    const validCircuitBlockIds = new Set(CIRCUIT_BLOCKS.map((b) => b.id));
     const requiredPhases = ['原理图', 'Layout', 'DFM/生产', '上电Debug'] as const;
 
     for (const project of PROJECTS) {
       expect(project.specs.length).toBeGreaterThan(0);
       expect(project.keyChips.length).toBeGreaterThan(0);
+      expect(project.schematicBlocks.length).toBeGreaterThanOrEqual(4);
       expect(project.stackup.length).toBeGreaterThan(0);
       expect(project.cmRules.length).toBeGreaterThan(0);
       expect(project.layoutSteps.length).toBeGreaterThan(0);
       expect(project.checklist.length).toBeGreaterThan(0);
+
+      for (const sb of project.schematicBlocks) {
+        expect(sb.connections.length).toBeGreaterThan(0);
+        expect(sb.keyValues.length).toBeGreaterThan(0);
+        expect(sb.beginnerTrap.trim().length).toBeGreaterThan(0);
+        if (sb.circuitBlockId) {
+          expect(validCircuitBlockIds.has(sb.circuitBlockId)).toBe(true);
+        }
+      }
 
       const phases = new Set(project.checklist.map((item) => item.phase));
       for (const phase of requiredPhases) {
@@ -94,26 +120,33 @@ describe('cheatsheet data integrity', () => {
 });
 
 describe('quiz data integrity', () => {
-  it('has 30 unique questions with 5 per stage and consistent stage/lesson references', () => {
-    expect(QUIZ_QUESTIONS).toHaveLength(30);
+  it('has 36 unique questions with balanced answer indices and valid stage/lesson references', () => {
+    expect(QUIZ_QUESTIONS).toHaveLength(36);
 
     const quizIds = new Set(QUIZ_QUESTIONS.map((q) => q.id));
-    expect(quizIds.size).toBe(30);
+    expect(quizIds.size).toBe(36);
 
     const lessonById = new Map(LESSONS.map((l) => [l.id, l]));
 
     for (const stage of STAGES) {
       const stageQuestions = QUIZ_QUESTIONS.filter((q) => q.stageId === stage.id);
-      expect(stageQuestions).toHaveLength(5);
+      expect(stageQuestions).toHaveLength(stage.number === 0 ? 6 : 5);
     }
 
+    const answerCounts = [0, 0, 0, 0];
     for (const q of QUIZ_QUESTIONS) {
       const lesson = lessonById.get(q.lessonId);
       expect(lesson).toBeDefined();
       expect(q.stageId).toBe(lesson?.stageId);
       expect(q.options).toHaveLength(4);
       expect([0, 1, 2, 3]).toContain(q.answerIndex);
+      answerCounts[q.answerIndex] += 1;
       expect(q.explanation.trim().length).toBeGreaterThan(0);
+    }
+
+    // Ensure every option slot A/B/C/D is genuinely represented
+    for (const c of answerCounts) {
+      expect(c).toBeGreaterThanOrEqual(4);
     }
   });
 });

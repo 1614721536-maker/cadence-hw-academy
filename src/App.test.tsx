@@ -1,10 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import type { DiagramId } from './types';
+import type { CircuitBlockId, DiagramId } from './types';
 import { createDefaultProgress } from './utils/storage';
 import { App } from './App';
 import { Dashboard } from './components/Dashboard';
 import { CurriculumView } from './components/CurriculumView';
+import { CircuitBlocksView } from './components/CircuitBlocksView';
 import { ProjectsLab } from './components/ProjectsLab';
 import { CheatsheetView } from './components/CheatsheetView';
 import { CalculatorsView } from './components/CalculatorsView';
@@ -14,6 +15,7 @@ import {
   EngineeringDiagram,
   ImpedanceSectionDiagram,
 } from './components/diagrams/EngineeringDiagrams';
+import { CircuitBlockDiagram } from './components/diagrams/CircuitBlockDiagrams';
 
 const noop = () => {};
 
@@ -22,11 +24,11 @@ describe('UI views and diagrams smoke rendering', () => {
     const html = renderToStaticMarkup(<App />);
     expect(html).toContain('Cadence 硬件工程师全配套学习平台');
     expect(html).toContain('系统课程进度');
-    expect(html).toContain('6 阶段 Cadence 硬件成长路线图');
+    expect(html).toContain('电路积木图鉴');
     expect(html).not.toContain('NaN');
   });
 
-  it('renders Dashboard with backup controls', () => {
+  it('renders Dashboard with backup controls and 7-stage roadmap', () => {
     const html = renderToStaticMarkup(
       <Dashboard
         progress={createDefaultProgress()}
@@ -39,42 +41,86 @@ describe('UI views and diagrams smoke rendering', () => {
     );
     expect(html).toContain('导出进度 JSON');
     expect(html).toContain('导入进度 JSON');
-    expect(html).toContain('重置学习进度');
+    expect(html).toContain('7 阶段 Cadence 硬件成长路线图');
   });
 
-  it('renders CurriculumView with lesson content, SVG diagram, and notes', () => {
+  it('renders CurriculumView for Stage 0 lesson with calculator link and TOC toggle', () => {
     const html = renderToStaticMarkup(
       <CurriculumView
-        selectedLessonId="s1-1"
+        selectedLessonId="s0-1"
         progress={createDefaultProgress()}
         onSelectLesson={noop}
         onToggleComplete={noop}
         onUpdateNote={noop}
+        onOpenCalculator={noop}
       />
     );
-    expect(html).toContain('1.1');
-    expect(html).toContain('Cadence 17.4/22.1/23.1 工具链文件体系与工程目录规范');
-    expect(html).toContain('Cadence OrCAD / Allegro 标准实操步骤');
+    expect(html).toContain('0.1');
+    expect(html).toContain('收起目录（全宽阅读）');
+    expect(html).toContain('打开RC 滤波计算器');
     expect(html).toContain('<svg');
-    expect(html).toContain('本节个人学习笔记与项目心得');
   });
 
-  it('renders ProjectsLab for Level 3 Artix-7 / SI-V300 project', () => {
+  it('renders CircuitBlocksView and all 10 CircuitBlockDiagrams cleanly', () => {
     const html = renderToStaticMarkup(
+      <CircuitBlocksView
+        selectedBlockId="pmos-reverse"
+        onSelectBlock={noop}
+        onOpenCalculator={noop}
+      />
+    );
+    expect(html).toContain('PMOS 防反接保护电路');
+    expect(html).toContain('<svg');
+
+    const blockIds: CircuitBlockId[] = [
+      'pmos-reverse',
+      'ldo-basic',
+      'buck-basic',
+      'nmos-lowside',
+      'key-rc-debounce',
+      'i2c-pullup',
+      'usbc-cc',
+      'mcu-reset-xtal',
+      'opto-iso',
+      'esd-tvs-protect',
+    ];
+    for (const id of blockIds) {
+      const svgHtml = renderToStaticMarkup(<CircuitBlockDiagram blockId={id} />);
+      expect(svgHtml).toContain('<svg');
+      expect(svgHtml).not.toContain('NaN');
+    }
+  });
+
+  it('renders ProjectsLab for Level 0 warm-up board and Level 3 Artix-7 project', () => {
+    const l0Html = renderToStaticMarkup(
+      <ProjectsLab
+        selectedProjectId="proj-l0"
+        progress={createDefaultProgress()}
+        onSelectProject={noop}
+        onToggleCheck={noop}
+        onOpenCircuitBlock={noop}
+        onOpenCalculator={noop}
+      />
+    );
+    expect(l0Html).toContain('Level 0');
+    expect(l0Html).toContain('原理图逐块拆解（照着画）');
+    expect(l0Html).toContain('AMS1117-3.3');
+
+    const l3Html = renderToStaticMarkup(
       <ProjectsLab
         selectedProjectId="proj-l3"
         progress={createDefaultProgress()}
         onSelectProject={noop}
         onToggleCheck={noop}
+        onOpenCircuitBlock={noop}
+        onOpenCalculator={noop}
       />
     );
-    expect(html).toContain('Artix-7');
-    expect(html).toContain('CDCDB800');
-    expect(html).toContain('实战验收打卡清单');
-    expect(html).toContain('<svg');
+    expect(l3Html).toContain('Artix-7');
+    expect(l3Html).toContain('CDCDB800');
   });
 
-  it('renders CheatsheetView across OrCAD, Allegro, env, and DRC tabs', () => {
+  it('renders CheatsheetView across OrCAD, env, and DRC tabs', () => {
     const orcadHtml = renderToStaticMarkup(
       <CheatsheetView
         activeTab="orcad"
@@ -94,7 +140,6 @@ describe('UI views and diagrams smoke rendering', () => {
       />
     );
     expect(envHtml).toContain('一键复制 env 模板');
-    expect(envHtml).toContain('funckey');
 
     const drcHtml = renderToStaticMarkup(
       <CheatsheetView
@@ -108,9 +153,9 @@ describe('UI views and diagrams smoke rendering', () => {
   });
 
   it('renders CalculatorsView without NaN values', () => {
-    const html = renderToStaticMarkup(<CalculatorsView />);
+    const html = renderToStaticMarkup(<CalculatorsView activeTab="dcdc" onTabChange={noop} />);
     expect(html).toContain('6 合 1 离线硬件工程计算工作台');
-    expect(html).toContain('mil');
+    expect(html).toContain('45.3 kΩ');
     expect(html).not.toContain('NaN');
   });
 
@@ -125,7 +170,7 @@ describe('UI views and diagrams smoke rendering', () => {
         onOpenLesson={noop}
       />
     );
-    expect(quizHtml).toContain('第 1 / 30 题');
+    expect(quizHtml).toContain('第 1 / 36 题');
     expect(quizHtml).toContain('随机 10 题模考');
 
     const modalHtml = renderToStaticMarkup(
@@ -133,20 +178,26 @@ describe('UI views and diagrams smoke rendering', () => {
         open={true}
         onClose={noop}
         onOpenLesson={noop}
+        onOpenCircuitBlock={noop}
         onOpenProject={noop}
         onOpenCheatsheet={noop}
         onOpenQuizQuestion={noop}
       />
     );
-    expect(modalHtml).toContain('共检索 24 节课程');
+    expect(modalHtml).toContain('共检索 30 节课程');
   });
 
-  it('renders all 7 EngineeringDiagrams and both ImpedanceSectionDiagrams cleanly', () => {
+  it('renders all 12 EngineeringDiagrams and both ImpedanceSectionDiagrams cleanly', () => {
     const ids: DiagramId[] = [
+      'rc-decouple',
+      'mosfet-switch',
+      'ldo-vs-buck',
+      'mcu-min-sys',
       'cadence-flow',
       'stackup-4-6',
       'buck-loop',
       'tb-pg-chain',
+      'proj-l0',
       'proj-l1',
       'proj-l2',
       'proj-l3',

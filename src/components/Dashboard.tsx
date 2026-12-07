@@ -4,6 +4,7 @@ import {
   BookOpen,
   Calculator,
   CheckCircle2,
+  CircuitBoard,
   Download,
   GraduationCap,
   Layers,
@@ -140,6 +141,10 @@ export const Dashboard: React.FC<DashboardProps> = ({
             <BookOpen size={15} />
             <span>继续学习 {nextLesson.code}</span>
           </button>
+          <button type="button" className="btn" onClick={() => onNavigate('circuits')}>
+            <CircuitBoard size={15} />
+            <span>电路积木图鉴</span>
+          </button>
           <button type="button" className="btn" onClick={() => onNavigate('calculators')}>
             <Calculator size={15} />
             <span>硬件计算器</span>
@@ -163,12 +168,12 @@ export const Dashboard: React.FC<DashboardProps> = ({
               style={{ width: `${Math.round((completedLessonsCount / totalLessons) * 100)}%` }}
             />
           </div>
-          <div className="kpi-sub">6 大核心阶段 · 含 Cadence 实操步骤与避坑</div>
+          <div className="kpi-sub">{STAGES.length} 大核心阶段 · 含电路原理基石与 Cadence 实操</div>
         </div>
 
         <div className="kpi-card">
           <div className="kpi-label">
-            <span>3 级实战验收项</span>
+            <span>4 级实战验收项</span>
             <Layers size={15} className="text-green" />
           </div>
           <div className="kpi-value text-green">
@@ -182,7 +187,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
               }}
             />
           </div>
-          <div className="kpi-sub">2 层 USB-C → 4 层 STM32 → 6 层 FPGA 主控</div>
+          <div className="kpi-sub">Level 0 热身小板 → 2 层 USB-C → 4 层 STM32 → 6 层 FPGA</div>
         </div>
 
         <div className="kpi-card">
@@ -268,13 +273,13 @@ export const Dashboard: React.FC<DashboardProps> = ({
         </div>
       </div>
 
-      {/* 6-Stage Learning Roadmap */}
+      {/* 7-Stage Learning Roadmap */}
       <div className="card stack-md">
         <div className="flex-between flex-wrap">
           <div>
-            <h2 className="card-title">6 阶段 Cadence 硬件成长路线图</h2>
+            <h2 className="card-title">{STAGES.length} 阶段 Cadence 硬件成长路线图（含阶段 0 电路原理基石）</h2>
             <p className="text-muted" style={{ fontSize: '12.5px', marginTop: '4px' }}>
-              点击任意阶段直接进入该阶段首节未完成课程，循序渐进打通原理图、封装、叠层、高速 Layout、DFM 与上电 Debug
+              建议先通读阶段 0 电路基础与电路积木图鉴，再从 Level 0 热身小板起步，逐步攻克高速板卡与上电 Debug
             </p>
           </div>
           <button type="button" className="btn btn-sm" onClick={() => onNavigate('cheatsheet')}>

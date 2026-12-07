@@ -6,6 +6,26 @@ interface EngineeringDiagramProps {
 }
 
 const DIAGRAM_META: Record<DiagramId, { title: string; caption: string }> = {
+  'rc-decouple': {
+    title: '电源去耦（大小电容并联）与信号上下拉 / RC 滤波原理图解',
+    caption: '10µF 低频储能 + 0.1µF 高频旁路紧贴 IC 引脚；上拉/下拉锁定默认电平防止悬空误触发',
+  },
+  'mosfet-switch': {
+    title: 'NMOS 低边开关与 PMOS 高边开关实战对比',
+    caption: '低边开关（NMOS）接地端控制最简单；高边开关（PMOS）控制电源通断，注意 G 极上拉/下拉与续流二极管',
+  },
+  'ldo-vs-buck': {
+    title: 'LDO 线性稳压 vs Buck 开关降压原理与选型对比',
+    caption: 'LDO 结构极简、纹波极低但发热大 P=(Vin-Vout)×I；Buck 效率 85%~95% 但需要电感与紧致热回路',
+  },
+  'mcu-min-sys': {
+    title: 'MCU 单片机最小系统“四件套”原理框图',
+    caption: '只要“供电去耦 + 上电复位 + 时钟晶振 + SWD/BOOT 下载口”四块画对，芯片上电就能稳定跑起来',
+  },
+  'proj-l0': {
+    title: 'Level 0 热身板架构：5V→3.3V LDO 稳压 + MOSFET 开关指示小板',
+    caption: '仅 12 颗常规大封装器件（0805 / SOT-23 / SOT-223 / 排针），半天走通 OrCAD→Allegro→Gerber 完整闭环',
+  },
   'cadence-flow': {
     title: 'Cadence OrCAD + Allegro 端到端硬件工程流与文件体系',
     caption: '从建库、原理图出网表到 Allegro Layout、CM 约束、光绘出图与上电 Debug / ECO 闭环',
@@ -35,6 +55,248 @@ const DIAGRAM_META: Record<DiagramId, { title: string; caption: string }> = {
     caption: 'LTM4657/LTM4656 模块电源 + TB_PG 联锁、CDCDB800 PCIe 时钟扇出与 FGG484 BGA 高速通道',
   },
 };
+
+function RcDecoupleSvg() {
+  return (
+    <svg viewBox="0 0 860 225" role="img" aria-label="去耦电容与上下拉电阻原理图解">
+      {/* Left: Decoupling */}
+      <rect x={16} y={16} width={410} height={192} rx={10} fill="var(--panel)" stroke="var(--border-strong)" strokeWidth={1.4} />
+      <text x={34} y={38} fill="var(--accent)" fontSize={12.5} fontWeight={700}>
+        1. 电源去耦（先大后小，0.1µF 紧贴芯片脚）
+      </text>
+      <line x1={38} y1={74} x2={394} y2={74} stroke="var(--amber)" strokeWidth={2.2} />
+      <text x={38} y={66} fill="var(--amber)" fontSize={10.5} fontFamily="var(--font-mono)" fontWeight={700}>3.3V 主电源</text>
+      <line x1={38} y1={174} x2={394} y2={174} stroke="var(--green)" strokeWidth={2.2} />
+      <text x={38} y={192} fill="var(--green)" fontSize={10.5} fontFamily="var(--font-mono)" fontWeight={700}>GND 完整地平面</text>
+
+      {/* 10uF Cap */}
+      <line x1={120} y1={74} x2={120} y2={114} stroke="var(--text)" strokeWidth={1.8} />
+      <line x1={104} y1={114} x2={136} y2={114} stroke="var(--accent)" strokeWidth={2.6} />
+      <line x1={104} y1={128} x2={136} y2={128} stroke="var(--accent)" strokeWidth={2.6} />
+      <line x1={120} y1={128} x2={120} y2={174} stroke="var(--text)" strokeWidth={1.8} />
+      <text x={120} y={102} textAnchor="middle" fill="var(--text)" fontSize={11} fontFamily="var(--font-mono)" fontWeight={700}>10µF</text>
+      <text x={120} y={154} textAnchor="middle" fill="var(--muted)" fontSize={9.5}>低频水池</text>
+
+      {/* 0.1uF Cap */}
+      <line x1={236} y1={74} x2={236} y2={114} stroke="var(--text)" strokeWidth={1.8} />
+      <line x1={222} y1={114} x2={250} y2={114} stroke="var(--green)" strokeWidth={2.6} />
+      <line x1={222} y1={128} x2={250} y2={128} stroke="var(--green)" strokeWidth={2.6} />
+      <line x1={236} y1={128} x2={236} y2={174} stroke="var(--text)" strokeWidth={1.8} />
+      <text x={236} y={102} textAnchor="middle" fill="var(--green)" fontSize={11} fontFamily="var(--font-mono)" fontWeight={700}>0.1µF</text>
+      <text x={236} y={154} textAnchor="middle" fill="var(--muted)" fontSize={9.5}>高频旁路(最近)</text>
+
+      {/* IC Box */}
+      <rect x={306} y={62} width={96} height={124} rx={8} fill="var(--elevated)" stroke="var(--accent)" strokeWidth={1.8} />
+      <text x={354} y={96} textAnchor="middle" fill="var(--text)" fontSize={12} fontWeight={700}>MCU / IC</text>
+      <text x={354} y={118} textAnchor="middle" fill="var(--amber)" fontSize={10} fontFamily="var(--font-mono)">VDD Pin</text>
+      <text x={354} y={158} textAnchor="middle" fill="var(--green)" fontSize={10} fontFamily="var(--font-mono)">GND Pin</text>
+
+      {/* Right: Pull-up / Pull-down */}
+      <rect x={442} y={16} width={402} height={192} rx={10} fill="var(--panel)" stroke="var(--border-strong)" strokeWidth={1.4} />
+      <text x={460} y={38} fill="var(--green)" fontSize={12.5} fontWeight={700}>
+        2. 上拉电阻（默认高电平）与按键防悬空
+      </text>
+      <text x={530} y={66} textAnchor="middle" fill="var(--amber)" fontSize={11} fontFamily="var(--font-mono)" fontWeight={700}>3.3V</text>
+      <line x1={530} y1={72} x2={530} y2={88} stroke="var(--amber)" strokeWidth={2} />
+      <rect x={516} y={88} width={28} height={42} rx={4} fill="var(--elevated)" stroke="var(--accent)" strokeWidth={1.6} />
+      <text x={552} y={113} fill="var(--accent)" fontSize={10.5} fontFamily="var(--font-mono)" fontWeight={700}>R=10kΩ</text>
+      <line x1={530} y1={130} x2={530} y2={152} stroke="var(--text)" strokeWidth={2} />
+      <circle cx={530} cy={142} r={3.5} fill="var(--accent)" />
+      <line x1={530} y1={142} x2={690} y2={142} stroke="var(--accent)" strokeWidth={2} />
+      <rect x={690} y={122} width={128} height={42} rx={6} fill="var(--elevated)" stroke="var(--accent)" strokeWidth={1.5} />
+      <text x={754} y={147} textAnchor="middle" fill="var(--text)" fontSize={11} fontWeight={700}>MCU GPIO 输入</text>
+      {/* Key to GND */}
+      <line x1={530} y1={152} x2={514} y2={174} stroke="var(--amber)" strokeWidth={2} />
+      <line x1={530} y1={174} x2={530} y2={188} stroke="var(--green)" strokeWidth={2} />
+      <text x={552} y={178} fill="var(--muted)" fontSize={10}>按下=0V / 松开=3.3V</text>
+      <text x={650} y={96} fill="var(--muted)" fontSize={10.5}>无上拉时引脚悬空</text>
+      <text x={650} y={112} fill="var(--red)" fontSize={10.5}>→ 易受手触/电磁干扰乱跳</text>
+    </svg>
+  );
+}
+
+function MosfetSwitchSvg() {
+  return (
+    <svg viewBox="0 0 860 225" role="img" aria-label="NMOS 低边开关与 PMOS 高边开关对比">
+      {/* Left: NMOS Low-Side */}
+      <rect x={16} y={16} width={406} height={192} rx={10} fill="var(--panel)" stroke="var(--accent)" strokeWidth={1.5} />
+      <text x={34} y={38} fill="var(--accent)" fontSize={12.5} fontWeight={700}>
+        NMOS 低边开关（MCU 3.3V 控 12V 负载最常用）
+      </text>
+      <text x={286} y={62} textAnchor="middle" fill="var(--amber)" fontSize={11} fontFamily="var(--font-mono)" fontWeight={700}>+12V / +5V</text>
+      <rect x={238} y={68} width={96} height={34} rx={6} fill="var(--amber-soft)" stroke="var(--amber)" strokeWidth={1.4} />
+      <text x={286} y={89} textAnchor="middle" fill="var(--text)" fontSize={11} fontWeight={700}>负载 (LED/继电器)</text>
+      <line x1={286} y1={102} x2={286} y2={122} stroke="var(--text)" strokeWidth={2} />
+      <rect x={232} y={122} width={108} height={46} rx={6} fill="var(--elevated)" stroke="var(--accent)" strokeWidth={1.6} />
+      <text x={286} y={142} textAnchor="middle" fill="var(--accent)" fontSize={11} fontWeight={700}>NMOS (AO3400)</text>
+      <text x={286} y={159} textAnchor="middle" fill="var(--muted)" fontSize={9.5} fontFamily="var(--font-mono)">D 上 / S 接地</text>
+      <line x1={286} y1={168} x2={286} y2={192} stroke="var(--green)" strokeWidth={2} />
+      <text x={312} y={190} fill="var(--green)" fontSize={10.5} fontFamily="var(--font-mono)">GND</text>
+      {/* Gate drive */}
+      <rect x={34} y={126} width={92} height={36} rx={6} fill="var(--elevated)" stroke="var(--border-strong)" />
+      <text x={80} y={148} textAnchor="middle" fill="var(--text)" fontSize={10.5} fontWeight={700}>MCU IO (3.3V)</text>
+      <line x1={126} y1={144} x2={232} y2={144} stroke="var(--accent)" strokeWidth={1.8} />
+      <text x={178} y={136} textAnchor="middle" fill="var(--muted)" fontSize={9.5} fontFamily="var(--font-mono)">R_g=100Ω</text>
+      <line x1={178} y1={144} x2={178} y2={188} stroke="var(--muted)" strokeWidth={1.4} strokeDasharray="3 2" />
+      <text x={178} y={198} textAnchor="middle" fill="var(--muted)" fontSize={9.5}>下拉 10k 防误开</text>
+
+      {/* Right: PMOS High-Side */}
+      <rect x={438} y={16} width={406} height={192} rx={10} fill="var(--panel)" stroke="var(--green)" strokeWidth={1.5} />
+      <text x={456} y={38} fill="var(--green)" fontSize={12.5} fontWeight={700}>
+        PMOS 高边开关（控制整路电源通断，低电平导通）
+      </text>
+      <rect x={458} y={76} width={86} height={38} rx={6} fill="var(--amber-soft)" stroke="var(--amber)" />
+      <text x={501} y={99} textAnchor="middle" fill="var(--amber)" fontSize={11} fontFamily="var(--font-mono)" fontWeight={700}>VIN (5V)</text>
+      <line x1={544} y1={95} x2={590} y2={95} stroke="var(--amber)" strokeWidth={2} />
+      <rect x={590} y={70} width={114} height={50} rx={6} fill="var(--elevated)" stroke="var(--green)" strokeWidth={1.6} />
+      <text x={647} y={92} textAnchor="middle" fill="var(--green)" fontSize={11} fontWeight={700}>PMOS (AO3401)</text>
+      <text x={647} y={109} textAnchor="middle" fill="var(--muted)" fontSize={9.5} fontFamily="var(--font-mono)">S 接输入 / D 输出</text>
+      <line x1={704} y1={95} x2={746} y2={95} stroke="var(--accent)" strokeWidth={2} />
+      <rect x={746} y={76} width={82} height={38} rx={6} fill="var(--accent-soft)" stroke="var(--accent)" />
+      <text x={787} y={99} textAnchor="middle" fill="var(--text)" fontSize={11} fontWeight={700}>受控 VOUT</text>
+      <line x1={647} y1={120} x2={647} y2={166} stroke="var(--green)" strokeWidth={1.8} />
+      <rect x={548} y={154} width={220} height={38} rx={6} fill="var(--elevated)" stroke="var(--border-strong)" />
+      <text x={658} y={172} textAnchor="middle" fill="var(--text)" fontSize={10.5} fontWeight={600}>
+        G 极上拉 10k 到 S（默认关断）
+      </text>
+      <text x={658} y={186} textAnchor="middle" fill="var(--muted)" fontSize={9.5}>
+        拉低 G 极使 Vgs &lt; -2V 时导通供电
+      </text>
+    </svg>
+  );
+}
+
+function LdoVsBuckSvg() {
+  return (
+    <svg viewBox="0 0 860 220" role="img" aria-label="LDO 线性稳压与 Buck 开关降压对比">
+      {/* Left: LDO */}
+      <rect x={16} y={16} width={402} height={188} rx={10} fill="var(--panel)" stroke="var(--green)" strokeWidth={1.5} />
+      <text x={34} y={38} fill="var(--green)" fontSize={12.5} fontWeight={700}>
+        LDO 线性稳压（如 AMS1117 / RT9013）— 极简低噪声
+      </text>
+      <text x={52} y={98} fill="var(--amber)" fontSize={11} fontFamily="var(--font-mono)" fontWeight={700}>5V</text>
+      <line x1={74} y1={94} x2={156} y2={94} stroke="var(--amber)" strokeWidth={2.2} />
+      <text x={115} y={128} textAnchor="middle" fill="var(--muted)" fontSize={9.5}>CIN 10µF</text>
+      <rect x={156} y={66} width={118} height={58} rx={8} fill="var(--elevated)" stroke="var(--green)" strokeWidth={1.6} />
+      <text x={215} y={92} textAnchor="middle" fill="var(--text)" fontSize={12} fontWeight={700}>LDO 芯片</text>
+      <text x={215} y={110} textAnchor="middle" fill="var(--muted)" fontSize={10}>相当于可变电阻</text>
+      <line x1={274} y1={94} x2={352} y2={94} stroke="var(--accent)" strokeWidth={2.2} />
+      <text x={313} y={128} textAnchor="middle" fill="var(--muted)" fontSize={9.5}>COUT 10µF</text>
+      <text x={360} y={98} fill="var(--accent)" fontSize={11} fontFamily="var(--font-mono)" fontWeight={700}>3.3V</text>
+      <rect x={34} y={146} width={366} height={44} rx={6} fill="var(--amber-soft)" stroke="var(--amber)" strokeWidth={1} />
+      <text x={217} y={165} textAnchor="middle" fill="var(--amber)" fontSize={10.5} fontWeight={700}>
+        发热公式：P = (Vin - Vout) × I（12V→3.3V @ 0.5A 发热 4.35W 会烫手！）
+      </text>
+      <text x={217} y={182} textAnchor="middle" fill="var(--muted)" fontSize={10}>
+        适用：压差小、电流 &lt; 500mA、或模拟/射频/ADC 洁净供电
+      </text>
+
+      {/* Right: Buck */}
+      <rect x={438} y={16} width={406} height={188} rx={10} fill="var(--panel)" stroke="var(--accent)" strokeWidth={1.5} />
+      <text x={456} y={38} fill="var(--accent)" fontSize={12.5} fontWeight={700}>
+        Buck 同步降压（如 TPS54202 / LTM4657）— 高效大电流
+      </text>
+      <text x={464} y={98} fill="var(--amber)" fontSize={11} fontFamily="var(--font-mono)" fontWeight={700}>12V</text>
+      <line x1={492} y1={94} x2={530} y2={94} stroke="var(--amber)" strokeWidth={2.2} />
+      <rect x={530} y={66} width={96} height={58} rx={8} fill="var(--elevated)" stroke="var(--accent)" strokeWidth={1.6} />
+      <text x={578} y={92} textAnchor="middle" fill="var(--text)" fontSize={11.5} fontWeight={700}>Buck IC</text>
+      <text x={578} y={110} textAnchor="middle" fill="var(--muted)" fontSize={9.5}>PWM 开关+BST</text>
+      <line x1={626} y1={94} x2={654} y2={94} stroke="var(--red)" strokeWidth={2.2} />
+      <rect x={654} y={76} width={66} height={36} rx={6} fill="var(--elevated)" stroke="var(--amber)" strokeWidth={1.5} />
+      <text x={687} y={98} textAnchor="middle" fill="var(--amber)" fontSize={10.5} fontWeight={700}>电感 L</text>
+      <line x1={720} y1={94} x2={786} y2={94} stroke="var(--accent)" strokeWidth={2.2} />
+      <text x={792} y={98} fill="var(--accent)" fontSize={11} fontFamily="var(--font-mono)" fontWeight={700}>3.3V</text>
+      <path d="M 754 94 L 754 134 L 578 134 L 578 124" fill="none" stroke="var(--green)" strokeWidth={1.6} strokeDasharray="4 3" />
+      <text x={666} y={130} textAnchor="middle" fill="var(--green)" fontSize={9.5}>FB 分压 Rtop / Rbot</text>
+      <rect x={456} y={146} width={370} height={44} rx={6} fill="var(--accent-soft)" stroke="var(--accent)" strokeWidth={1} />
+      <text x={641} y={165} textAnchor="middle" fill="var(--accent)" fontSize={10.5} fontWeight={700}>
+        效率高达 85%~95%，大压差 / 大电流（1A~10A+）首选！
+      </text>
+      <text x={641} y={182} textAnchor="middle" fill="var(--muted)" fontSize={10}>
+        抄 Datasheet 重点：CIN 紧靠芯片、电感饱和电流 ≥ 1.5×Imax、FB 远离 SW
+      </text>
+    </svg>
+  );
+}
+
+function McuMinSysSvg() {
+  return (
+    <svg viewBox="0 0 860 230" role="img" aria-label="MCU 单片机最小系统四件套框图">
+      {/* Center MCU */}
+      <rect x={320} y={54} width={220} height={124} rx={12} fill="var(--panel)" stroke="var(--accent)" strokeWidth={2} />
+      <text x={430} y={88} textAnchor="middle" fill="var(--accent)" fontSize={14} fontWeight={700}>MCU 主控芯片</text>
+      <text x={430} y={110} textAnchor="middle" fill="var(--muted)" fontSize={10.5} fontFamily="var(--font-mono)">STM32 / GD32 / ESP32</text>
+      <text x={430} y={136} textAnchor="middle" fill="var(--text)" fontSize={10.5}>只要四周 4 块电路正确</text>
+      <text x={430} y={156} textAnchor="middle" fill="var(--green)" fontSize={10.5} fontWeight={600}>上电即可烧录点灯！</text>
+
+      {/* 1. Power & Decoupling */}
+      <rect x={24} y={20} width={230} height={82} rx={8} fill="var(--panel)" stroke="var(--amber)" strokeWidth={1.6} />
+      <text x={139} y={44} textAnchor="middle" fill="var(--amber)" fontSize={12} fontWeight={700}>① 供电与去耦（生命线）</text>
+      <text x={139} y={64} textAnchor="middle" fill="var(--muted)" fontSize={10}>每对 VDD/VSS 紧贴 0.1µF 电容</text>
+      <text x={139} y={82} textAnchor="middle" fill="var(--muted)" fontSize={10}>VDDA 经磁珠 + 1µF/0.1µF 独立滤波</text>
+      <line x1={254} y1={62} x2={320} y2={88} stroke="var(--amber)" strokeWidth={1.8} />
+
+      {/* 2. Reset */}
+      <rect x={24} y={128} width={230} height={82} rx={8} fill="var(--panel)" stroke="var(--green)" strokeWidth={1.6} />
+      <text x={139} y={152} textAnchor="middle" fill="var(--green)" fontSize={12} fontWeight={700}>② 上电复位（NRST）</text>
+      <text x={139} y={172} textAnchor="middle" fill="var(--muted)" fontSize={10}>10kΩ 上拉 + 0.1µF 对地电容 + 复位按键</text>
+      <text x={139} y={190} textAnchor="middle" fill="var(--muted)" fontSize={10}>保证电源稳定后再释放低电平启动</text>
+      <line x1={254} y1={168} x2={320} y2={144} stroke="var(--green)" strokeWidth={1.8} />
+
+      {/* 3. Crystal */}
+      <rect x={606} y={20} width={230} height={82} rx={8} fill="var(--panel)" stroke="var(--accent)" strokeWidth={1.6} />
+      <text x={721} y={44} textAnchor="middle" fill="var(--accent)" fontSize={12} fontWeight={700}>③ 时钟晶振（心脏）</text>
+      <text x={721} y={64} textAnchor="middle" fill="var(--muted)" fontSize={10}>8MHz/25MHz 无源晶振 + 2 颗 12~22pF</text>
+      <text x={721} y={82} textAnchor="middle" fill="var(--muted)" fontSize={10}>紧贴 OSC_IN/OUT 引脚，底层完整地</text>
+      <line x1={540} y1={88} x2={606} y2={62} stroke="var(--accent)" strokeWidth={1.8} />
+
+      {/* 4. SWD / BOOT */}
+      <rect x={606} y={128} width={230} height={82} rx={8} fill="var(--panel)" stroke="var(--red)" strokeWidth={1.6} />
+      <text x={721} y={152} textAnchor="middle" fill="var(--red)" fontSize={12} fontWeight={700}>④ 下载调试与 BOOT 启动</text>
+      <text x={721} y={172} textAnchor="middle" fill="var(--muted)" fontSize={10}>SWDIO / SWCLK / GND / 3.3V 排针</text>
+      <text x={721} y={190} textAnchor="middle" fill="var(--muted)" fontSize={10}>BOOT0 经 10kΩ 下拉到 GND 正常启动</text>
+      <line x1={540} y1={144} x2={606} y2={168} stroke="var(--red)" strokeWidth={1.8} />
+    </svg>
+  );
+}
+
+function ProjectL0Svg() {
+  return (
+    <svg viewBox="0 0 860 205" role="img" aria-label="Level 0 稳压与 MOSFET 开关热身小板框图">
+      <rect x={20} y={44} width={150} height={110} rx={8} fill="var(--panel)" stroke="var(--amber)" strokeWidth={1.6} />
+      <text x={95} y={72} textAnchor="middle" fill="var(--amber)" fontSize={12} fontWeight={700}>① 5V 电源入口</text>
+      <text x={95} y={96} textAnchor="middle" fill="var(--text)" fontSize={10.5} fontFamily="var(--font-mono)">2.54mm 排针 / USB</text>
+      <text x={95} y={116} textAnchor="middle" fill="var(--muted)" fontSize={10}>SS14 肖特基防反接</text>
+      <text x={95} y={136} textAnchor="middle" fill="var(--muted)" fontSize={10}>500mA 自恢复保险丝</text>
+
+      <rect x={218} y={44} width={174} height={110} rx={8} fill="var(--panel)" stroke="var(--green)" strokeWidth={1.6} />
+      <text x={305} y={72} textAnchor="middle" fill="var(--green)" fontSize={12} fontWeight={700}>② AMS1117-3.3 稳压</text>
+      <text x={305} y={96} textAnchor="middle" fill="var(--text)" fontSize={10.5} fontFamily="var(--font-mono)">SOT-223 大封装</text>
+      <text x={305} y={116} textAnchor="middle" fill="var(--muted)" fontSize={10}>输入 10µF+0.1µF</text>
+      <text x={305} y={136} textAnchor="middle" fill="var(--muted)" fontSize={10}>输出 22µF+0.1µF</text>
+
+      <rect x={440} y={44} width={182} height={110} rx={8} fill="var(--panel)" stroke="var(--accent)" strokeWidth={1.6} />
+      <text x={531} y={72} textAnchor="middle" fill="var(--accent)" fontSize={12} fontWeight={700}>③ 按键 + NMOS 开关</text>
+      <text x={531} y={96} textAnchor="middle" fill="var(--text)" fontSize={10.5} fontFamily="var(--font-mono)">AO3400 (SOT-23)</text>
+      <text x={531} y={116} textAnchor="middle" fill="var(--muted)" fontSize={10}>按键上拉 + RC 消抖</text>
+      <text x={531} y={136} textAnchor="middle" fill="var(--muted)" fontSize={10}>栅极 100Ω 限流 + 10k 下拉</text>
+
+      <rect x={670} y={44} width={170} height={110} rx={8} fill="var(--panel)" stroke="var(--red)" strokeWidth={1.5} />
+      <text x={755} y={72} textAnchor="middle" fill="var(--red)" fontSize={12} fontWeight={700}>④ LED 指示与测点</text>
+      <text x={755} y={96} textAnchor="middle" fill="var(--text)" fontSize={10.5} fontFamily="var(--font-mono)">0805 LED + 1kΩ</text>
+      <text x={755} y={116} textAnchor="middle" fill="var(--muted)" fontSize={10}>电源灯 + 开关受控灯</text>
+      <text x={755} y={136} textAnchor="middle" fill="var(--muted)" fontSize={10}>5V/3.3V/GND 排针输出</text>
+
+      <line x1={170} y1={99} x2={218} y2={99} stroke="var(--amber)" strokeWidth={2} />
+      <line x1={392} y1={99} x2={440} y2={99} stroke="var(--green)" strokeWidth={2} />
+      <line x1={622} y1={99} x2={670} y2={99} stroke="var(--accent)" strokeWidth={2} />
+
+      <text x={430} y={186} textAnchor="middle" fill="var(--muted)" fontSize={11}>
+        全部使用 0805 / SOT-23 / SOT-223 / 2.54mm 直插封装，零密脚、零差分，电烙铁轻松手焊！
+      </text>
+    </svg>
+  );
+}
 
 function CadenceFlowSvg() {
   const steps = [
@@ -578,6 +840,16 @@ export const EngineeringDiagram: React.FC<EngineeringDiagramProps> = ({ diagramI
 
   const renderSvg = () => {
     switch (diagramId) {
+      case 'rc-decouple':
+        return <RcDecoupleSvg />;
+      case 'mosfet-switch':
+        return <MosfetSwitchSvg />;
+      case 'ldo-vs-buck':
+        return <LdoVsBuckSvg />;
+      case 'mcu-min-sys':
+        return <McuMinSysSvg />;
+      case 'proj-l0':
+        return <ProjectL0Svg />;
       case 'cadence-flow':
         return <CadenceFlowSvg />;
       case 'stackup-4-6':

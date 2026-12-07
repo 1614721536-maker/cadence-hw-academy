@@ -2,21 +2,23 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   BookOpen,
+  CircuitBoard,
   GraduationCap,
   Layers,
   Search,
   Terminal,
   X,
 } from 'lucide-react';
-import type { CheatCategory } from '../types';
+import type { CheatCategory, CircuitBlockId } from '../types';
 import { LESSONS, STAGES } from '../data/curriculum';
+import { CIRCUIT_BLOCKS } from '../data/circuitBlocks';
 import { PROJECTS } from '../data/projects';
 import { ALLEGRO_CHEATS, DRC_ERRORS, ORCAD_CHEATS } from '../data/cheatsheet';
 import { QUIZ_QUESTIONS } from '../data/quiz';
 
 interface SearchResult {
   id: string;
-  kind: 'lesson' | 'project' | 'orcad' | 'allegro' | 'drc' | 'quiz';
+  kind: 'lesson' | 'circuit' | 'project' | 'orcad' | 'allegro' | 'drc' | 'quiz';
   badge: string;
   title: string;
   subtitle: string;
@@ -28,6 +30,7 @@ interface SearchModalProps {
   open: boolean;
   onClose: () => void;
   onOpenLesson: (lessonId: string) => void;
+  onOpenCircuitBlock: (blockId: CircuitBlockId) => void;
   onOpenProject: (projectId: string) => void;
   onOpenCheatsheet: (tab: CheatCategory, query?: string) => void;
   onOpenQuizQuestion: (questionId: string) => void;
@@ -39,6 +42,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
   open,
   onClose,
   onOpenLesson,
+  onOpenCircuitBlock,
   onOpenProject,
   onOpenCheatsheet,
   onOpenQuizQuestion,
@@ -78,6 +82,29 @@ export const SearchModal: React.FC<SearchModalProps> = ({
           ...lesson.concepts.map((c) => `${c.title} ${c.body}`),
           ...lesson.cadenceSteps.map((s) => `${s.menuPath} ${s.detail}`),
           ...lesson.pitfalls,
+        ]
+          .join(' ')
+          .toLowerCase(),
+      });
+    }
+
+    for (const block of CIRCUIT_BLOCKS) {
+      items.push({
+        result: {
+          id: `circuit:${block.id}`,
+          kind: 'circuit',
+          badge: `积木 · ${block.category}`,
+          title: block.title,
+          subtitle: block.subtitle,
+          targetId: block.id,
+        },
+        haystack: [
+          block.title,
+          block.subtitle,
+          block.summary,
+          block.whenToUse,
+          block.category,
+          ...block.keyParts.map((p) => `${p.part} ${p.value} ${p.role}`),
         ]
           .join(' ')
           .toLowerCase(),
@@ -174,9 +201,9 @@ export const SearchModal: React.FC<SearchModalProps> = ({
     if (!q) {
       // Show curated quick-start suggestions
       return [
-        ...allItems.filter((item) => item.result.kind === 'lesson').slice(0, 4),
+        ...allItems.filter((item) => item.result.kind === 'lesson').slice(0, 3),
+        ...allItems.filter((item) => item.result.kind === 'circuit').slice(0, 3),
         ...allItems.filter((item) => item.result.kind === 'project'),
-        ...allItems.filter((item) => item.result.kind === 'drc').slice(0, 3),
       ].map((item) => item.result);
     }
 
@@ -195,6 +222,9 @@ export const SearchModal: React.FC<SearchModalProps> = ({
     switch (item.kind) {
       case 'lesson':
         onOpenLesson(item.targetId);
+        break;
+      case 'circuit':
+        onOpenCircuitBlock(item.targetId as CircuitBlockId);
         break;
       case 'project':
         onOpenProject(item.targetId);
@@ -221,6 +251,8 @@ export const SearchModal: React.FC<SearchModalProps> = ({
     switch (kind) {
       case 'lesson':
         return <BookOpen size={15} className="text-accent" />;
+      case 'circuit':
+        return <CircuitBoard size={15} className="text-green" />;
       case 'project':
         return <Layers size={15} className="text-green" />;
       case 'drc':
@@ -332,7 +364,9 @@ export const SearchModal: React.FC<SearchModalProps> = ({
             color: 'var(--muted)',
           }}
         >
-          <span>共检索 24 节课程 · 3 个实战项目 · 68 条速查/DRC · 30 道工程题</span>
+          <span>
+            共检索 {LESSONS.length} 节课程 · {CIRCUIT_BLOCKS.length} 个电路积木 · {PROJECTS.length} 个实战项目 · {QUIZ_QUESTIONS.length} 道工程题
+          </span>
           <span className="flex-row" style={{ gap: '6px' }}>
             <span className="kbd">↑↓</span>
             <span className="kbd">Enter</span>

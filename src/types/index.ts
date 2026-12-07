@@ -1,19 +1,39 @@
 export type NavSection =
   | 'dashboard'
   | 'curriculum'
+  | 'circuits'
   | 'projects'
   | 'cheatsheet'
   | 'calculators'
   | 'quiz';
 
+export type CalcTab = 'trace' | 'impedance' | 'via' | 'dcdc' | 'rc' | 'led';
+
 export type DiagramId =
+  | 'rc-decouple'
+  | 'mosfet-switch'
+  | 'ldo-vs-buck'
+  | 'mcu-min-sys'
   | 'cadence-flow'
   | 'stackup-4-6'
   | 'buck-loop'
   | 'tb-pg-chain'
+  | 'proj-l0'
   | 'proj-l1'
   | 'proj-l2'
   | 'proj-l3';
+
+export type CircuitBlockId =
+  | 'pmos-reverse'
+  | 'ldo-basic'
+  | 'buck-basic'
+  | 'nmos-lowside'
+  | 'key-rc-debounce'
+  | 'i2c-pullup'
+  | 'usbc-cc'
+  | 'mcu-reset-xtal'
+  | 'opto-iso'
+  | 'esd-tvs-protect';
 
 export interface LessonConcept {
   title: string;
@@ -36,6 +56,7 @@ export interface Lesson {
   summary: string;
   objectives: string[];
   diagramId?: DiagramId;
+  recommendedCalc?: CalcTab;
   concepts: LessonConcept[];
   cadenceSteps: CadenceStep[];
   pitfalls: string[];
@@ -50,15 +71,39 @@ export interface Stage {
   badge: string;
 }
 
+export interface CircuitBlock {
+  id: CircuitBlockId;
+  category: '电源保护' | '开关驱动' | 'MCU核心' | '接口通信';
+  title: string;
+  subtitle: string;
+  summary: string;
+  whenToUse: string;
+  keyParts: { part: string; value: string; role: string }[];
+  ifWrong: string[];
+  orcadTip: string;
+  recommendedCalc?: CalcTab;
+}
+
 export interface ProjectCheckItem {
   id: string;
   phase: '原理图' | 'Layout' | 'DFM/生产' | '上电Debug';
   text: string;
 }
 
+export interface ProjectSchematicBlock {
+  id: string;
+  title: string;
+  role: string;
+  connections: string[];
+  keyValues: string[];
+  beginnerTrap: string;
+  circuitBlockId?: CircuitBlockId;
+  recommendedCalc?: CalcTab;
+}
+
 export interface ProjectSpec {
   id: string;
-  level: 1 | 2 | 3;
+  level: 0 | 1 | 2 | 3;
   badge: string;
   title: string;
   subtitle: string;
@@ -67,6 +112,7 @@ export interface ProjectSpec {
   diagramId: DiagramId;
   specs: { label: string; value: string }[];
   keyChips: { part: string; role: string; reason: string }[];
+  schematicBlocks: ProjectSchematicBlock[];
   stackup: { layer: string; name: string; usage: string; thickness: string }[];
   cmRules: { rule: string; value: string; note: string }[];
   layoutSteps: string[];

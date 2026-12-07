@@ -8,6 +8,7 @@ import {
   Sliders,
   Zap,
 } from 'lucide-react';
+import type { CalcTab } from '../types';
 import {
   calcDcdcDivider,
   calcImpedance,
@@ -18,7 +19,10 @@ import {
 } from '../utils/calculators';
 import { ImpedanceSectionDiagram } from './diagrams/EngineeringDiagrams';
 
-type CalcTab = 'trace' | 'impedance' | 'via' | 'dcdc' | 'rc' | 'led';
+interface CalculatorsViewProps {
+  activeTab: CalcTab;
+  onTabChange: (tab: CalcTab) => void;
+}
 
 function parseNum(raw: string): number {
   if (raw.trim() === '') return Number.NaN;
@@ -37,8 +41,10 @@ function formatOhm(ohm: number): string {
   return `${ohm.toFixed(1)} Ω`;
 }
 
-export const CalculatorsView: React.FC = () => {
-  const [tab, setTab] = useState<CalcTab>('trace');
+export const CalculatorsView: React.FC<CalculatorsViewProps> = ({
+  activeTab: tab,
+  onTabChange: setTab,
+}) => {
 
   // 1. Trace Width state
   const [twCurrent, setTwCurrent] = useState('2.0');

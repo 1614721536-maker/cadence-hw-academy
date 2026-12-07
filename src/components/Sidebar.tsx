@@ -3,6 +3,7 @@ import {
   BookOpen,
   Calculator,
   CheckCircle2,
+  CircuitBoard,
   Cpu,
   GraduationCap,
   Layers,
@@ -15,6 +16,7 @@ import {
 } from 'lucide-react';
 import type { NavSection, UserProgress } from '../types';
 import { LESSONS } from '../data/curriculum';
+import { CIRCUIT_BLOCKS } from '../data/circuitBlocks';
 import { PROJECTS } from '../data/projects';
 import { QUIZ_QUESTIONS } from '../data/quiz';
 
@@ -69,8 +71,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
       badge: `${completedLessonsCount}/${totalLessons}`,
     },
     {
+      id: 'circuits',
+      label: '电路积木图鉴',
+      icon: <CircuitBoard size={17} />,
+      badge: `${CIRCUIT_BLOCKS.length} 积木`,
+    },
+    {
       id: 'projects',
-      label: '3 级实战工坊',
+      label: '4 级实战工坊',
       icon: <Layers size={17} />,
       badge: `${completedChecksCount}/${totalProjectChecks}`,
     },

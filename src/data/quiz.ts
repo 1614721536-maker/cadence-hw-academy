@@ -2,6 +2,106 @@ import type { QuizQuestion } from '../types';
 
 export const QUIZ_QUESTIONS: QuizQuestion[] = [
   // =========================================================================
+  // STAGE 0: 硬件电路原理基石与 Datasheet 抄图 (6 题)
+  // =========================================================================
+  {
+    id: 'q0-1',
+    stageId: 'stage-0',
+    lessonId: 's0-1',
+    tag: '电源去耦',
+    question: '在数字芯片（MCU/FPGA）电源引脚旁通常并联“10µF 大电容 + 0.1µF 小电容”，以下关于其作用与摆放的说法哪一项最准确？',
+    options: [
+      '两颗电容并联只是为了把总容量凑到 10.1µF，随便放哪都行',
+      '10µF 负责高频滤波，0.1µF 负责低频储能',
+      '只要板子总电源入口放了 470µF 电解电容，芯片旁可以省掉 0.1µF 电容',
+      '10µF 负责低频储能稳压，0.1µF 负责纳秒级高频瞬间补水且必须离芯片 VDD/GND 引脚最近',
+    ],
+    answerIndex: 3,
+    explanation:
+      '芯片高频翻转时会瞬时拉电流，长走线存在寄生电感无法及时补水。0.1µF 小陶瓷电容 ESL 极低、高频响应快，必须紧贴芯片电源/地引脚；10µF 大电容负责低频段稳压储水。',
+  },
+  {
+    id: 'q0-2',
+    stageId: 'stage-0',
+    lessonId: 's0-2',
+    tag: 'MOS 开关驱动',
+    question: '使用 3.3V 单片机 IO 通过低边 NMOS（如 AO3400）驱动一颗 12V 继电器线圈时，以下哪组外围保护措施是不可或缺的？',
+    options: [
+      '只在栅极串一颗 100Ω 电阻即可，继电器两端不需要任何器件',
+      '栅极串 100Ω 限流 + 10kΩ 下拉到 GND 防上电误动，且继电器线圈两端反向并联续流二极管',
+      '把 NMOS 的 S 极接 12V、D 极接继电器线圈',
+      '把继电器线圈串联一颗 10kΩ 电阻限流即可防止反向高压击穿',
+    ],
+    answerIndex: 1,
+    explanation:
+      '低边 NMOS 驱动感性负载必须做到三保险：100Ω 栅极阻尼限流、10kΩ 下拉防止 MCU 复位期间悬空误吸合、线圈两端反向并联续流二极管泄放关断瞬间的高压反电动势。',
+  },
+  {
+    id: 'q0-3',
+    stageId: 'stage-0',
+    lessonId: 's0-3',
+    tag: 'LDO vs Buck',
+    question: '你需要把工业 24V 电源降压为 3.3V 给一块消耗 500mA 电流的控制板供电，为什么绝不能直接用一颗 AMS1117-3.3 LDO 降压？',
+    options: [
+      'LDO 不能输出 3.3V 电压',
+      'LDO 输出纹波比开关电源大很多',
+      'AMS1117 最高输入耐压远低于 24V，且就算耐压够，线性损耗 (24-3.3)×0.5A = 10.35W 会瞬间烧毁芯片',
+      'LDO 必须外接昂贵的屏蔽功率电感才能工作',
+    ],
+    answerIndex: 2,
+    explanation:
+      'AMS1117 最大输入耐压仅约 15V，且线性稳压发热功率 P = (Vin - Vout) × Iout，大压差大电流场景必须先用同步 Buck 开关降压（如 24V→5V→3.3V），效率可达 85%~95%。',
+  },
+  {
+    id: 'q0-4',
+    stageId: 'stage-0',
+    lessonId: 's0-4',
+    tag: 'MCU 最小系统',
+    question: '某 STM32F4 核心板焊接完毕后，接上 ST-Link 下载器完全无法识别芯片，以下哪项原理图失误最可能直接导致该现象？',
+    options: [
+      '一颗普通空闲 GPIO 没有接上拉电阻',
+      '心跳指示 LED 的限流电阻选了 1kΩ 而不是 470Ω',
+      '板载 UART1 调试排针没有焊接',
+      '将内部内核稳压电容脚 VCAP 误连到 3.3V，或漏接了模拟电源 VDDA / 误把 BOOT0 悬空',
+    ],
+    answerIndex: 3,
+    explanation:
+      'VCAP 脚只能接 2.2µF 电容到 GND，误接 3.3V 会直接烧毁 1.2V 内核；VDDA 同时为芯片内部复位与时钟监控供电，漏接会导致芯片一直起不来；BOOT0 需 10kΩ 下拉以确保正常启动。',
+  },
+  {
+    id: 'q0-5',
+    stageId: 'stage-0',
+    lessonId: 's0-5',
+    tag: '常用通信接口',
+    question: '在板级原理图中设计 I2C（连接温湿度传感器）与 USB-C（5V 取电）接口时，以下哪项做法完全正确？',
+    options: [
+      'I2C 总线无需外部上拉电阻；USB-C 的 CC1 和 CC2 短接后共用一颗 5.1kΩ 电阻最省空间',
+      'I2C 的 SCL 和 SDA 必须交叉连接（SCL 连 SDA）；USB-C 无需接 CC 电阻',
+      'I2C 的 SCL/SDA 同名直连并在整条总线配一对 4.7kΩ/2.2kΩ 上拉；USB-C 的 CC1 与 CC2 各自独立接 5.1kΩ 下拉至 GND',
+      'I2C 挂载 5 个传感器时应在每个传感器旁各焊一对 1kΩ 上拉电阻',
+    ],
+    answerIndex: 2,
+    explanation:
+      'I2C 为开漏总线，同名直连且整条总线只需一对合适阻值的上拉电阻；USB-C 必须让 CC1 与 CC2 各自独立接 5.1kΩ 下拉电阻，否则插入带 E-Marker 的 C-to-C 线时不会输出 5V。',
+  },
+  {
+    id: 'q0-6',
+    stageId: 'stage-0',
+    lessonId: 's0-6',
+    tag: 'Datasheet 抄图',
+    question: '阅读陌生芯片的英文 Datasheet 准备画原理图时，关于额定参数与芯片底部散热盘（EPAD / Tab）的正确做法是？',
+    options: [
+      '按照 Absolute Maximum Ratings（绝对最大额定值）作为日常工作电压设计最能发挥性能',
+      '所有芯片的底部散热焊盘（EPAD / Tab）一律默认接 GND，不用看手册说明',
+      '只需要看第 1 页宣传简介即可，Pin Description 引脚说明表可以跳过不看',
+      '按 Recommended Operating Conditions 并留出 20% 余量选型，并逐脚核对 Pin Table 及 EPAD/Tab 电气归属（如 AMS1117 的 Tab 是 VOUT）',
+    ],
+    answerIndex: 3,
+    explanation:
+      'Absolute Maximum Ratings 是器件损坏红线，设计必须基于 Recommended Operating Conditions 并留余量；EPAD/Tab 大多数接 GND，但 AMS1117 等器件的 Tab 连着 VOUT，必须以 Pin Table 为准！',
+  },
+
+  // =========================================================================
   // STAGE 1: Cadence 环境与 OrCAD Capture 规范建库 (5 题)
   // =========================================================================
   {
@@ -12,11 +112,11 @@ export const QUIZ_QUESTIONS: QuizQuestion[] = [
     question: '在 Cadence SPB 工程交接与归档时，以下关于各核心文件关系的说法哪一项是正确的？',
     options: [
       '只发 .opj 文件就能完整打开原理图，.dsn 只是自动生成的缓存文件',
-      '.dra 是 Allegro 封装可编辑源码，.psm 是编译后的二进制封装文件，删掉 .dra 将无法直接修改原封装',
       '只要有 .brd 文件就完全不需要保存 .pad 和 .psm，重新导网表不会报错',
       'OrCAD 工程路径中包含中文和空格仅影响美观，不会影响网表导出或光绘输出',
+      '.dra 是 Allegro 封装可编辑源码，.psm 是编译后的二进制封装文件，删掉 .dra 将无法直接修改原封装',
     ],
-    answerIndex: 1,
+    answerIndex: 3,
     explanation:
       '.dsn 才是原理图核心数据库，.opj 仅是工程配置文件；在 Allegro 后端，.dra 是源码、.psm 是编译产物，丢弃 .dra 后将丧失常规修改封装的能力；且 Cadence 路径严禁出现中文与空格，否则网表和脚本极易报错。',
   },
@@ -61,10 +161,10 @@ export const QUIZ_QUESTIONS: QuizQuestion[] = [
     options: [
       'Unconditional reference update（无条件重排所有器件位号）',
       'Reset part references to "?" 后再重新按从左到右全排',
-      'Incremental reference update（增量编号，仅给新加的 “?” 器件分配新位号）',
       '删除旧网表后直接在 Allegro 中手工修改全部丝印位号',
+      'Incremental reference update（增量编号，仅给新加的 “?” 器件分配新位号）',
     ],
-    answerIndex: 2,
+    answerIndex: 3,
     explanation:
       '改板阶段绝不能打乱既有位号，否则会导致原有 PCB 器件全部大面积错位重摆，且历史 BOM、测试指导书和维修记录全部失效。增量编号只给新器件分配未占用的位号，保留老位号不变。',
   },

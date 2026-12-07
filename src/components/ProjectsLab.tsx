@@ -1,12 +1,15 @@
 import React, { useState } from 'react';
 import {
+  AlertTriangle,
+  Calculator,
   CheckSquare,
+  CircuitBoard,
   Cpu,
   Layers,
   ListChecks,
   Sliders,
 } from 'lucide-react';
-import type { ProjectCheckItem, UserProgress } from '../types';
+import type { CalcTab, CircuitBlockId, ProjectCheckItem, UserProgress } from '../types';
 import { PROJECTS } from '../data/projects';
 import { EngineeringDiagram } from './diagrams/EngineeringDiagrams';
 
@@ -15,9 +18,11 @@ interface ProjectsLabProps {
   progress: UserProgress;
   onSelectProject: (projectId: string) => void;
   onToggleCheck: (projectId: string, checkId: string) => void;
+  onOpenCircuitBlock: (blockId: CircuitBlockId) => void;
+  onOpenCalculator: (tab: CalcTab) => void;
 }
 
-type ProjectTab = 'arch' | 'stackup' | 'layout' | 'checklist';
+type ProjectTab = 'arch' | 'schematic' | 'stackup' | 'layout' | 'checklist';
 
 const PHASES: ProjectCheckItem['phase'][] = ['原理图', 'Layout', 'DFM/生产', '上电Debug'];
 
@@ -26,6 +31,8 @@ export const ProjectsLab: React.FC<ProjectsLabProps> = ({
   progress,
   onSelectProject,
   onToggleCheck,
+  onOpenCircuitBlock,
+  onOpenCalculator,
 }) => {
   const [activeTab, setActiveTab] = useState<ProjectTab>('arch');
   const [phaseFilter, setPhaseFilter] = useState<ProjectCheckItem['phase'] | 'ALL'>('ALL');
@@ -44,15 +51,15 @@ export const ProjectsLab: React.FC<ProjectsLabProps> = ({
     <div className="stack-lg">
       <div className="page-header">
         <div>
-          <h1 className="page-title">3 级硬件工程实战工坊</h1>
+          <h1 className="page-title">4 级硬件工程实战工坊（含 Level 0 热身板）</h1>
           <p className="page-subtitle">
-            从 2 层 USB-C 入门闭环到 4 层工控板、再到 6 层 Artix-7 FPGA（融入 SI-V300 真实架构与验收标准）
+            从 12 颗大封装器件的 Level 0 热身小板起步，逐步进阶至 2 层 USB-C、4 层 STM32 工控板与 6 层 Artix-7 FPGA（附逐块原理图照画指南）
           </p>
         </div>
       </div>
 
-      {/* 3-Tier Project Selector Cards */}
-      <div className="grid-3">
+      {/* 4-Tier Project Selector Cards */}
+      <div className="grid-4">
         {PROJECTS.map((p) => {
           const validIds = new Set(p.checklist.map((c) => c.id));
           const doneCount = (progress.projectChecks[p.id] ?? []).filter((id) =>
@@ -86,22 +93,24 @@ export const ProjectsLab: React.FC<ProjectsLabProps> = ({
               <div className="flex-between">
                 <span
                   className={`badge ${
-                    p.level === 1
+                    p.level === 0
                       ? 'badge-green'
-                      : p.level === 2
-                        ? 'badge-accent'
-                        : 'badge-amber'
+                      : p.level === 1
+                        ? 'badge-green'
+                        : p.level === 2
+                          ? 'badge-accent'
+                          : 'badge-amber'
                   }`}
                 >
-                  Level {p.level} · {p.badge}
+                  {p.badge}
                 </span>
                 <span className="badge mono">
                   {doneCount}/{p.checklist.length}
                 </span>
               </div>
-              <div style={{ fontWeight: 700, fontSize: '15px' }}>{p.title}</div>
+              <div style={{ fontWeight: 700, fontSize: '14px' }}>{p.title}</div>
               <div style={{ fontSize: '12px', color: 'var(--muted)' }}>{p.layers}</div>
-              <div className="progress-track" style={{ marginTop: '4px' }}>
+              <div className="progress-track" style={{ marginTop: 'auto' }}>
                 <div className="progress-fill" style={{ width: `${pct}%` }} />
               </div>
             </div>
@@ -136,6 +145,16 @@ export const ProjectsLab: React.FC<ProjectsLabProps> = ({
           >
             <Cpu size={15} />
             <span>系统架构与选型</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'schematic'}
+            className={`tab-btn ${activeTab === 'schematic' ? 'active' : ''}`}
+            onClick={() => setActiveTab('schematic')}
+          >
+            <CircuitBoard size={15} />
+            <span>原理图逐块拆解（照着画）</span>
           </button>
           <button
             type="button"
@@ -214,7 +233,83 @@ export const ProjectsLab: React.FC<ProjectsLabProps> = ({
           </div>
         )}
 
-        {/* Tab 2: Stackup & CM Rules */}
+        {/* Tab 2: Schematic Block-by-Block Walkthrough */}
+        {activeTab === 'schematic' && (
+          <div className="stack-md">
+            <div className="callout callout-accent">
+              新手画原理图秘诀：不要一口气画整张图！按下面拆好的 {project.schematicBlocks.length} 个独立功能小块，每画完一块对照「连线步骤」与「关键阻容值」核对无误，再进下一块。
+            </div>
+            <div className="stack-md">
+              {project.schematicBlocks.map((blk) => (
+                <div key={blk.id} className="card-elevated stack-sm">
+                  <div className="flex-between flex-wrap">
+                    <h3 style={{ fontSize: '15px', fontWeight: 700, color: 'var(--accent)' }}>
+                      {blk.title}
+                    </h3>
+                    <div className="flex-row flex-wrap" style={{ gap: '6px' }}>
+                      {blk.circuitBlockId && (
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          onClick={() =>
+                            blk.circuitBlockId && onOpenCircuitBlock(blk.circuitBlockId)
+                          }
+                        >
+                          <CircuitBoard size={13} />
+                          <span>看对应电路积木图解</span>
+                        </button>
+                      )}
+                      {blk.recommendedCalc && (
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-primary"
+                          onClick={() =>
+                            blk.recommendedCalc && onOpenCalculator(blk.recommendedCalc)
+                          }
+                        >
+                          <Calculator size={13} />
+                          <span>去计算器算阻容值</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  <p className="text-muted" style={{ fontSize: '13px' }}>
+                    作用：{blk.role}
+                  </p>
+
+                  <div className="stack-sm" style={{ gap: '6px' }}>
+                    <div style={{ fontSize: '12.5px', fontWeight: 700 }}>具体引脚怎么连（照着画）：</div>
+                    <ul style={{ margin: 0, paddingLeft: '18px' }} className="stack-sm">
+                      {blk.connections.map((conn) => (
+                        <li key={conn} style={{ fontSize: '13px' }}>
+                          {conn}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+
+                  <div className="flex-row flex-wrap" style={{ gap: '6px', paddingTop: '4px' }}>
+                    {blk.keyValues.map((kv) => (
+                      <span key={kv} className="badge badge-green mono">
+                        {kv}
+                      </span>
+                    ))}
+                  </div>
+
+                  <div className="callout callout-amber flex-row" style={{ alignItems: 'flex-start' }}>
+                    <AlertTriangle size={15} style={{ flexShrink: 0, marginTop: '2px' }} />
+                    <span>
+                      <strong>新手最易连错：</strong>
+                      {blk.beginnerTrap}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Tab 3: Stackup & CM Rules */}
         {activeTab === 'stackup' && (
           <div className="stack-md">
             <div className="stack-sm">

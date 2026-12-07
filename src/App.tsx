@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Cpu, Menu, Search } from 'lucide-react';
-import type { CheatCategory, NavSection, UserProgress } from './types';
+import type { CalcTab, CheatCategory, CircuitBlockId, NavSection, UserProgress } from './types';
 import { createDefaultProgress, loadProgress, saveProgress } from './utils/storage';
 import { Sidebar } from './components/Sidebar';
 import { SearchModal } from './components/SearchModal';
 import { Dashboard } from './components/Dashboard';
 import { CurriculumView } from './components/CurriculumView';
+import { CircuitBlocksView } from './components/CircuitBlocksView';
 import { ProjectsLab } from './components/ProjectsLab';
 import { CheatsheetView } from './components/CheatsheetView';
 import { CalculatorsView } from './components/CalculatorsView';
@@ -14,8 +15,12 @@ import { QuizView } from './components/QuizView';
 export const App: React.FC = () => {
   const [progress, setProgress] = useState<UserProgress>(() => loadProgress());
   const [activeSection, setActiveSection] = useState<NavSection>('dashboard');
-  const [selectedLessonId, setSelectedLessonId] = useState<string>('s1-1');
-  const [selectedProjectId, setSelectedProjectId] = useState<string>('proj-l1');
+  const [selectedLessonId, setSelectedLessonId] = useState<string>('s0-1');
+  const [selectedCircuitBlockId, setSelectedCircuitBlockId] = useState<CircuitBlockId | null>(
+    'pmos-reverse'
+  );
+  const [selectedProjectId, setSelectedProjectId] = useState<string>('proj-l0');
+  const [activeCalcTab, setActiveCalcTab] = useState<CalcTab>('trace');
   const [cheatsheetTab, setCheatsheetTab] = useState<CheatCategory>('orcad');
   const [cheatsheetQuery, setCheatsheetQuery] = useState<string>('');
   const [focusQuestionId, setFocusQuestionId] = useState<string | null>(null);
@@ -160,6 +165,18 @@ export const App: React.FC = () => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
 
+  const handleOpenCircuitBlock = useCallback((blockId: CircuitBlockId) => {
+    setSelectedCircuitBlockId(blockId);
+    setActiveSection('circuits');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
+  const handleOpenCalculator = useCallback((tab: CalcTab) => {
+    setActiveCalcTab(tab);
+    setActiveSection('calculators');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
   const handleOpenProject = useCallback((projectId: string) => {
     setSelectedProjectId(projectId);
     setActiveSection('projects');
@@ -239,6 +256,15 @@ export const App: React.FC = () => {
               onSelectLesson={setSelectedLessonId}
               onToggleComplete={handleToggleLessonComplete}
               onUpdateNote={handleUpdateLessonNote}
+              onOpenCalculator={handleOpenCalculator}
+            />
+          )}
+
+          {activeSection === 'circuits' && (
+            <CircuitBlocksView
+              selectedBlockId={selectedCircuitBlockId}
+              onSelectBlock={setSelectedCircuitBlockId}
+              onOpenCalculator={handleOpenCalculator}
             />
           )}
 
@@ -248,6 +274,8 @@ export const App: React.FC = () => {
               progress={progress}
               onSelectProject={setSelectedProjectId}
               onToggleCheck={handleToggleProjectCheck}
+              onOpenCircuitBlock={handleOpenCircuitBlock}
+              onOpenCalculator={handleOpenCalculator}
             />
           )}
 
@@ -260,7 +288,9 @@ export const App: React.FC = () => {
             />
           )}
 
-          {activeSection === 'calculators' && <CalculatorsView />}
+          {activeSection === 'calculators' && (
+            <CalculatorsView activeTab={activeCalcTab} onTabChange={setActiveCalcTab} />
+          )}
 
           {activeSection === 'quiz' && (
             <QuizView
@@ -279,6 +309,7 @@ export const App: React.FC = () => {
         open={searchOpen}
         onClose={() => setSearchOpen(false)}
         onOpenLesson={handleOpenLesson}
+        onOpenCircuitBlock={handleOpenCircuitBlock}
         onOpenProject={handleOpenProject}
         onOpenCheatsheet={handleOpenCheatsheet}
         onOpenQuizQuestion={handleOpenQuizQuestion}

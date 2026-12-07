@@ -127,7 +127,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
         <div>
           <h1 className="page-title">硬件工程自测题库与错题本</h1>
           <p className="page-subtitle">
-            30 道高含金量 Cadence、高速 SI/PI、DFM 与 SI-V300 真实板级 Debug 考题，答错自动收录错题本
+            {QUIZ_QUESTIONS.length} 道高含金量电路基础、Cadence、高速 SI/PI、DFM 与 SI-V300 真实板级 Debug 考题，答错自动收录错题本
           </p>
         </div>
         <div className="flex-row flex-wrap">
@@ -210,21 +210,24 @@ export const QuizView: React.FC<QuizViewProps> = ({
               setCurrentIdx(0);
             }}
           >
-            全部 6 阶段 (30)
+            全部 {STAGES.length} 阶段 ({QUIZ_QUESTIONS.length})
           </button>
-          {STAGES.map((stage) => (
-            <button
-              key={stage.id}
-              type="button"
-              className={`btn btn-sm ${stageFilter === stage.id ? 'btn-primary' : ''}`}
-              onClick={() => {
-                setStageFilter(stage.id);
-                setCurrentIdx(0);
-              }}
-            >
-              S{stage.number} · {stage.title.slice(0, 8)} (5)
-            </button>
-          ))}
+          {STAGES.map((stage) => {
+            const count = QUIZ_QUESTIONS.filter((q) => q.stageId === stage.id).length;
+            return (
+              <button
+                key={stage.id}
+                type="button"
+                className={`btn btn-sm ${stageFilter === stage.id ? 'btn-primary' : ''}`}
+                onClick={() => {
+                  setStageFilter(stage.id);
+                  setCurrentIdx(0);
+                }}
+              >
+                S{stage.number} · {stage.title.slice(0, 8)} ({count})
+              </button>
+            );
+          })}
         </div>
       )}
 
