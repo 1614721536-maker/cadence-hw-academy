@@ -49,8 +49,8 @@ export const TutorDrawer: React.FC<TutorDrawerProps> = ({
     {
       id: 'welcome',
       role: 'assistant',
-      text: '你好！我已经同步了你当前在看的电路/课程。\n直接点下面问题，或打字问我——我会用 3 句大白话讲清楚，绝不啰嗦！',
-      sourceLabel: '极简白话助教',
+      text: '你好！我已经同步了你当前在看的电路和器件参数。\n直接点下面问题，或输入你的疑问——我会带具体节点电压、电流走向、画错后果和万用表实测方法给你讲透，不拿空洞比喻敷衍。',
+      sourceLabel: '硬件实战导师',
       createdAt: new Date().toISOString(),
     },
   ]);
@@ -283,7 +283,7 @@ export const TutorDrawer: React.FC<TutorDrawerProps> = ({
             </div>
           </div>
 
-          {/* Live Study Context Strip */}
+          {/* Live Study Context Strip + Depth Toggle */}
           <div className="tutor-context-bar">
             <span className="badge badge-accent">{resolvedCtx.badge}</span>
             <span
@@ -298,6 +298,26 @@ export const TutorDrawer: React.FC<TutorDrawerProps> = ({
             >
               {resolvedCtx.title}
             </span>
+            {isLiveAiEnabled && (
+              <div className="tutor-depth-toggle" role="group" aria-label="讲解深度切换">
+                <button
+                  type="button"
+                  className={`tutor-depth-btn ${(config.depth ?? 'practical') === 'practical' ? 'active' : ''}`}
+                  onClick={() => updateConfig({ ...config, depth: 'practical' })}
+                  title="带节点电压、器件作用、画错后果与万用表实测（推荐）"
+                >
+                  实战拆解
+                </button>
+                <button
+                  type="button"
+                  className={`tutor-depth-btn ${config.depth === 'deep' ? 'active' : ''}`}
+                  onClick={() => updateConfig({ ...config, depth: 'deep' })}
+                  title="展开完整公式计算、功耗/耐压余量与选型边界"
+                >
+                  深度推导
+                </button>
+              </div>
+            )}
           </div>
 
           {/* Settings Sub-Panel */}
@@ -454,7 +474,7 @@ export const TutorDrawer: React.FC<TutorDrawerProps> = ({
                       {m.text.split('\n\n').map((block, bi) => {
                         const lines = block.split('\n');
                         const first = lines[0] ?? '';
-                        const isSectionLead = /^(📌|🔍|💡|⚠️|📐|🎯)/.test(first);
+                        const isSectionLead = /^(📌|🔍|💡|⚠️|📐|🎯|🔧)/.test(first);
                         if (isSectionLead && lines.length > 1) {
                           return (
                             <div key={bi} className="tutor-block">
@@ -479,22 +499,26 @@ export const TutorDrawer: React.FC<TutorDrawerProps> = ({
                 {loading && (
                   <div className="tutor-msg assistant flex-row" style={{ gap: '8px' }}>
                     <Loader2 size={15} className="text-accent" />
-                    <span>正在整理 3 句大白话回答…</span>
+                    <span>
+                      {config.depth === 'deep'
+                        ? '正在推导公式与器件选型边界…'
+                        : '正在结合节点电压与器件参数拆解电路…'}
+                    </span>
                   </div>
                 )}
 
-                {/* Contextual Quick-Ask or Beginner Follow-up Chips */}
+                {/* Contextual Quick-Ask or Engineering Follow-up Chips */}
                 <div className="stack-sm" style={{ paddingTop: '6px' }}>
                   <div style={{ fontSize: '11px', color: 'var(--muted)' }}>
-                    {messages.length > 1 ? '继续追问（点一下就行）：' : '点一下直接问：'}
+                    {messages.length > 1 ? '继续深挖（点一下就行）：' : '点一下直接问：'}
                   </div>
                   <div className="flex-row flex-wrap" style={{ gap: '6px' }}>
                     {(messages.length > 1
                       ? [
-                          '还是没懂，换个更简单的比喻',
-                          '举个具体数值例子',
-                          '画错会烧板吗？',
-                          ...resolvedCtx.quickPrompts.slice(0, 1),
+                          '带具体节点电压，一步步算给我看',
+                          '去掉这里的关键器件会烧哪？',
+                          '拿到实板，万用表测哪几个脚？',
+                          '再讲深一点：选型和功耗怎么算？',
                         ]
                       : resolvedCtx.quickPrompts
                     ).map((prompt) => (

@@ -6,12 +6,14 @@ import { ALLEGRO_CHEATS, DRC_ERRORS, ORCAD_CHEATS } from '../data/cheatsheet';
 import { QUIZ_QUESTIONS } from '../data/quiz';
 
 export type TutorProvider = 'offline' | 'gemini' | 'openai-compat';
+export type TutorDepth = 'practical' | 'deep';
 
 export interface TutorConfig {
   provider: TutorProvider;
   apiKey: string;
   baseUrl: string;
   model: string;
+  depth?: TutorDepth;
 }
 
 export interface TutorMessage {
@@ -45,6 +47,7 @@ export const DEFAULT_TUTOR_CONFIG: TutorConfig = {
   apiKey: '',
   baseUrl: 'https://api.siliconflow.cn/v1',
   model: 'Qwen/Qwen2.5-7B-Instruct',
+  depth: 'practical',
 };
 
 export const AI_PROVIDER_PRESETS: {
@@ -134,6 +137,7 @@ export function loadTutorConfig(): TutorConfig {
           : provider === 'gemini'
             ? 'gemini-flash-latest'
             : DEFAULT_TUTOR_CONFIG.model,
+      depth: parsed.depth === 'deep' ? 'deep' : 'practical',
     };
   } catch {
     return { ...DEFAULT_TUTOR_CONFIG };
@@ -156,12 +160,14 @@ export function resolveStudyContext(ctx: StudyContext): ResolvedStudyContext {
     const beg = block.beginnerGuide;
     const summaryLines = [
       `【当前核心电路】${block.title}（${block.category} / ${block.difficulty}）`,
-      `【核心作用】${beg?.plainRole ?? block.summary}`,
-      beg ? `【生活类比】${beg.analogy}` : '',
-      `【白话步骤】${(beg?.stepByStep ?? block.howItWorks).join(' ')}`,
-      `【关键公式】${block.formulas.map((f) => `${f.name}: ${f.expr}（例：${f.example}）`).join('；')}`,
-      `【画错后果】${block.ifWrong.join('；')}`,
-      `【OrCAD 提示】${block.orcadTip}`,
+      `【电路定位】${block.summary}`,
+      `【核心器件清单】${block.keyParts.map((p) => `${p.part}（典型值 ${p.value}）：${p.role}`).join('；')}`,
+      `【工程工作原理】\n${block.howItWorks.map((s, i) => `${i + 1}. ${s}`).join('\n')}`,
+      beg ? `【核心作用与直觉】${beg.plainRole}（参考直觉：${beg.analogy}）` : '',
+      `【关键计算公式与算例】${block.formulas.map((f) => `${f.name}: ${f.expr}（算例：${f.example}）`).join('；')}`,
+      `【删件/画错后果】${block.ifWrong.join('；')}`,
+      `【工程设计规范】${block.designSpecs.join('；')}`,
+      `【OrCAD / PCB 提示】${block.orcadTip}`,
     ].filter(Boolean);
 
     return {
@@ -169,10 +175,10 @@ export function resolveStudyContext(ctx: StudyContext): ResolvedStudyContext {
       badge: `电路 · ${block.category}`,
       summaryText: summaryLines.join('\n'),
       quickPrompts: [
-        '用大白话 3 步讲懂它',
-        '不加这个电路会怎样？',
-        '最关键的电阻电容怎么选？',
-        '画图最容易踩啥坑？',
+        '带具体节点电压，一步步走一遍工作原理',
+        '去掉这里的关键器件会烧哪？',
+        '拿到实板，万用表测哪几个脚判断好坏？',
+        '关键电阻/管子参数怎么算怎么选？',
       ],
     };
   }
@@ -183,41 +189,46 @@ export function resolveStudyContext(ctx: StudyContext): ResolvedStudyContext {
     const summaryLines = [
       `【当前课程】${lesson.code} ${lesson.title}（${stage?.title ?? ''}）`,
       `【课程简介】${lesson.summary}`,
-      `【核心概念】${lesson.concepts.map((c) => `${c.title}：${c.body}`).join('\n')}`,
-      `【Cadence 操作】${lesson.cadenceSteps.map((s) => `${s.menuPath}: ${s.detail}`).join('；')}`,
-      `【常见踩坑】${lesson.pitfalls.join('；')}`,
+      `【学习目标】${lesson.objectives.join('；')}`,
+      `【核心概念】\n${lesson.concepts.map((c) => `• ${c.title}：${c.body}`).join('\n')}`,
+      `【Cadence 实操步骤】${lesson.cadenceSteps.map((s) => `${s.menuPath}: ${s.detail}`).join('；')}`,
+      `【工程常见踩坑】${lesson.pitfalls.join('；')}`,
+      `【课后实战任务】${lesson.practiceTask}`,
     ];
     return {
       title: `${lesson.code} ${lesson.title}`,
       badge: `课程 · S${stage?.number ?? 0}`,
       summaryText: summaryLines.join('\n'),
       quickPrompts: [
-        '一句话总结这节学什么',
-        '这节的专业词帮我翻译成白话',
-        '最容易犯的 2 个错是什么？',
-        '学完推荐去看哪套核心电路？',
+        '结合真实电路数字，讲透这节最核心原理',
+        '举一个实际画板选型计算例子',
+        '新手画板最容易踩的坑和排查方法',
+        '在 Cadence 里具体怎么一步步操作？',
       ],
     };
   }
 
   if (ctx.section === 'projects') {
     const project = PROJECTS.find((p) => p.id === ctx.projectId) ?? PROJECTS[0];
+    const debugChecks = project.checklist.filter((c) => c.phase === '上电Debug').map((c) => c.text);
     const summaryLines = [
       `【当前实战项目】Level ${project.level}：${project.title}`,
       `【项目简介】${project.summary}`,
       `【原理图分块】${project.schematicBlocks
-        .map((b) => `${b.title}（${b.role}；易错：${b.beginnerTrap}）`)
+        .map((b) => `${b.title}（作用：${b.role}；易错：${b.beginnerTrap}）`)
         .join('；')}`,
-    ];
+      `【关键布板规则】${project.cmRules.map((r) => `${r.rule}=${r.value}`).join('；')}`,
+      debugChecks.length > 0 ? `【上电排错清单】${debugChecks.join('；')}` : '',
+    ].filter(Boolean);
     return {
       title: `Level ${project.level} · ${project.title}`,
       badge: `实战工坊`,
       summaryText: summaryLines.join('\n'),
       quickPrompts: [
-        '按什么顺序下手画原理图？',
-        '最容易画错的地方有哪些？',
-        '布板最关键的规则是啥？',
-        '回板怎么上电才不烧板？',
+        '按信号与电源流拆解原理图设计思路',
+        '最容易画错导致烧板的地方有哪些？',
+        '关键布线规则和回流路径怎么控制？',
+        '回板后怎么用万用表安全上电排错？',
       ],
     };
   }
@@ -239,10 +250,10 @@ export function resolveStudyContext(ctx: StudyContext): ResolvedStudyContext {
       badge: `自测题 · ${q.tag}`,
       summaryText: summaryLines.join('\n'),
       quickPrompts: [
-        '用 3 句大白话讲透这道题',
-        '为什么正确答案是这个？',
-        '实际画板怎么避开这个坑？',
-        '我还是没懂，换个生活比喻',
+        '带具体电压/电流数字讲透这道题',
+        '另外 3 个错误选项分别错在哪里？',
+        '实际画板和修板时怎么应用这条规律？',
+        '类似场景怎么用万用表快速定位故障？',
       ],
     };
   }
@@ -253,10 +264,10 @@ export function resolveStudyContext(ctx: StudyContext): ResolvedStudyContext {
     summaryText:
       '用户正在浏览 Cadence 硬件工程师学习平台（包含阶段 0-6 共 30 节课程、40 套核心电路、4 级实战项目、68 条速查/DRC 与 6 合 1 计算器）。',
     quickPrompts: [
-      'LDO 和 Buck 降压什么时候用哪个？',
-      '为什么 I2C 必须接上拉电阻？',
-      'ALG0036 网表报错怎么修？',
-      '零基础怎么一步步学硬件？',
+      'LDO 和 Buck 降压带功耗算例对比选型',
+      '为什么 I2C 必须接上拉电阻？阻值怎么算？',
+      'ALG0036 网表报错怎么一步步排查？',
+      '新板首次上电怎么用万用表防烧板？',
     ],
   };
 }
@@ -358,25 +369,42 @@ export function answerOfflineQuestion(question: string, ctx: StudyContext): stri
 
     const asksCurrentCircuit =
       !mentionsOtherTopic &&
-      /这(个|套|里|边|电路)|当前|再讲|大白话|不懂|没听懂|简单|比喻|通俗|原理|作用|干啥|没它|不加|怎么算|怎么选|数值|例子|公式|电阻|电容|坑|画错|烧板|注意|术语|黑话/.test(
+      /这(个|套|里|边|电路)|当前|再讲|大白话|不懂|没听懂|简单|比喻|通俗|原理|作用|干啥|没它|不加|去掉|删|怎么算|怎么选|数值|例子|公式|电阻|电容|坑|画错|烧板|烧哪|注意|术语|黑话|电压|节点|万用表|实板|测哪/.test(
         q
       );
 
     if (asksCurrentCircuit) {
-      if (/没听懂|更简单|再简单|比喻|通俗/.test(q)) {
-        const steps = (beg?.stepByStep ?? block.howItWorks).slice(0, 2);
+      if (/万用表|实板|测哪|判断好坏/.test(q)) {
+        const partChecks = block.keyParts
+          .slice(0, 3)
+          .map((p, i) => `${i + 1}. 查 ${p.part}（典型值 ${p.value}）：确认未虚焊、未反接，关注其作用——${p.role}`)
+          .join('\n');
         return [
-          `📌 扔掉专业词，只记【${block.title}】这个生活类比：\n${beg?.analogy ?? block.summary}`,
-          `🔍 你只需要记住这 2 步：\n${steps.map((s, i) => `${i + 1}. ${s}`).join('\n')}`,
-          `💡 记住结果就行：${beg?.plainRole ?? block.summary}`,
+          `📌 【${block.title}】实板万用表排查要点：`,
+          `🔧 重点核对节点与器件：\n${partChecks}`,
+          `⚠️ 最常见失效现象：\n${block.ifWrong.slice(0, 2).map((w) => `• ${w}`).join('\n')}`,
+          `💡 工程规范与测量提示：${block.designSpecs[0] ?? block.orcadTip}`,
         ].join('\n\n');
       }
 
-      if (/作用|干啥|没它|不加/.test(q)) {
+      if (/没听懂|更简单|再简单|比喻|通俗/.test(q)) {
+        const steps = block.howItWorks.slice(0, 2);
+        const topPart = block.keyParts[0];
         return [
-          `📌 一句话说白【${block.title}】的作用：\n${beg?.plainRole ?? block.summary}`,
+          `📌 【${block.title}】直觉与生活类比：\n${beg?.analogy ?? block.summary}`,
+          `🔍 落回真实电路 2 步看懂：\n${steps.map((s, i) => `${i + 1}. ${s}`).join('\n')}`,
+          topPart
+            ? `💡 关键器件记住它：${topPart.part}（${topPart.value}）→ ${topPart.role}`
+            : `💡 记住结果就行：${beg?.plainRole ?? block.summary}`,
+        ].join('\n\n');
+      }
+
+      if (/作用|干啥|没它|不加|去掉|删/.test(q)) {
+        return [
+          `📌 【${block.title}】核心作用：\n${beg?.plainRole ?? block.summary}`,
           beg ? `💡 生活类比：\n${beg.analogy}` : '',
-          `⚠️ 不加或画错最直接后果：\n• ${block.ifWrong[0]}`,
+          `⚠️ 去掉或画错的真实后果：\n${block.ifWrong.slice(0, 2).map((w) => `• ${w}`).join('\n')}`,
+          `🔧 关键器件不可省：\n${block.keyParts.slice(0, 2).map((p) => `• ${p.part}（${p.value}）：${p.role}`).join('\n')}`,
         ]
           .filter(Boolean)
           .join('\n\n');
@@ -388,32 +416,35 @@ export function answerOfflineQuestion(question: string, ctx: StudyContext): stri
           .map((f) => `• ${f.name}：${f.expr}\n  算例：${f.example}`)
           .join('\n\n');
         const topParts = block.keyParts
-          .slice(0, 2)
+          .slice(0, 3)
           .map((p) => `• ${p.part} → 常用 ${p.value}（${p.role}）`)
           .join('\n');
         return [
-          `📌 【${block.title}】最核心的计算与选值：`,
-          `📐 核心公式与例子：\n${formulaText}`,
-          `💡 直接抄作业参考值：\n${topParts}`,
+          `📌 【${block.title}】工程计算与选型参考：`,
+          `📐 核心公式与算例：\n${formulaText}`,
+          `🔧 关键器件取值：\n${topParts}`,
         ].join('\n\n');
       }
 
-      if (/坑|画错|烧板|注意|orcad|pcb|layout/i.test(q)) {
+      if (/坑|画错|烧板|烧哪|注意|orcad|pcb|layout/i.test(q)) {
         return [
-          `📌 【${block.title}】新手最容易踩的 2 个坑：\n${block.ifWrong
-            .slice(0, 2)
+          `📌 【${block.title}】画板最容易烧板的坑：\n${block.ifWrong
+            .slice(0, 3)
             .map((w, i) => `${i + 1}. ${w}`)
             .join('\n')}`,
-          `💡 画图记住这一条：\n${block.orcadTip}`,
+          `🔧 OrCAD 与设计规范：\n• 原理图：${block.orcadTip}\n• 关键规范：${block.designSpecs[0] ?? ''}`,
         ].join('\n\n');
       }
 
-      // Default: crisp 3-step plain explanation
-      const shortSteps = (beg?.stepByStep ?? block.howItWorks).slice(0, 3);
+      // Default: grounded circuit walk-through with real steps + key parts + formula
+      const steps = block.howItWorks.slice(0, 3);
       return [
-        `📌 一句话说白【${block.title}】：\n${beg?.plainRole ?? block.summary}`,
-        beg ? `💡 生活类比：\n${beg.analogy}` : '',
-        `🔍 拆成 ${shortSteps.length} 步看懂：\n${shortSteps.map((s, i) => `${i + 1}. ${s}`).join('\n')}`,
+        `📌 核心结论【${block.title}】：\n${beg?.plainRole ?? block.summary}`,
+        `🔍 带器件走一遍电路：\n${steps.map((s, i) => `${i + 1}. ${s}`).join('\n')}`,
+        block.formulas[0]
+          ? `📐 关键数值参考：${block.formulas[0].name} → ${block.formulas[0].expr}（${block.formulas[0].example}）`
+          : '',
+        `⚠️ 画错后果：${block.ifWrong[0]}`,
       ]
         .filter(Boolean)
         .join('\n\n');
@@ -620,6 +651,41 @@ export function answerOfflineQuestion(question: string, ctx: StudyContext): stri
 }
 
 /**
+ * Build the system prompt for live LLM tutoring: grounded in real node voltages,
+ * concrete component behavior, failure modes, and bench multimeter verification.
+ */
+export function buildTutorSystemPrompt(
+  question: string,
+  ctx: StudyContext,
+  depth: TutorDepth = 'practical'
+): string {
+  const resolved = resolveStudyContext(ctx);
+  const isDeep = depth === 'deep' || /详细|展开|推导|深入|选型|功耗|计算|边界|所有/.test(question);
+
+  return [
+    '你是一位拥有 15 年画板与修板实战经验的资深硬件工程师导师，正在一对一指导正在学习硬件电路与调试实板的工程师。',
+    '核心教学准则（必须严格遵守）：',
+    '1. 讲人话，但必须给硬核干货——严禁只用“水库/溢洪道/水龙头”这类空洞生活比喻敷衍了事！如需类比最多用半句话点拨，主体必须落回到眼前电路的真实器件、节点电位（几 V）、电流流向、导通/截止条件。',
+    '2. 必须带具体数字走一遍电路：只要涉及工作过程，就代入真实电压/电流/阻值算出来（例如：24V 正接时 VS = 24V，10V 稳压管把 VG 钳在 24 - 10 = 14V，因此 Vgs = 14 - 24 = -10V，PMOS 彻底导通；反接时体二极管反偏、Vgs = 0V，后端彻底断电）。',
+    '3. 直击学生追问的具体问题：学生问哪一颗器件或哪个现象，就围绕那个点深挖“为什么这样接、去掉或坏了会怎样、在真板子上怎么用万用表测”，不要机械复读整页背景。',
+    isDeep
+      ? '4. 深度推导模式（约 450～750 字）：完整展开关键公式代入计算、器件耐压/功耗余量校核，以及实板最容易踩的失效坑。'
+      : '4. 实战拆解模式（约 260～450 字）：逻辑清晰、短句分段、句句有用，既不能太浅没干货，也不要写成枯燥教科书。',
+    '5. 排版干净：不要输出 Markdown 标记（不要写 **、###、---、```）和 LaTeX 数学语法（不要写 $、$$、\\frac、\\times），公式直接用易读纯文本写（如 Vgs = VG - VS = 14V - 24V = -10V）。',
+    '6. 按需采用以下实战分段（每段之间空一行，与问题无关的段可省略）：',
+    '📌 核心结论：（1～2 句直接回答问题本质，点明关键器件与作用）',
+    '🔍 带数字走一遍电路：（用 1. 2. 3. 写清真实节点电压、电流走向和开关状态）',
+    '⚠️ 去掉/画错会怎样：（说明具体会击穿哪颗管子、烧什么电阻或出现什么异常波形）',
+    isDeep
+      ? '📐 参数选型与计算：（代入具体数字算阻值、电流、功耗、耐压余量）'
+      : '🔧 实板万用表怎么验：（拿到真板子测哪几个脚、正常大概多少 V / 多少 Ω）',
+    '',
+    '=== 学生当前正在看的电路/课程参考资料（请结合其中的真实器件和参数回答） ===',
+    resolved.summaryText,
+  ].join('\n');
+}
+
+/**
  * Call user-configured live LLM API (Gemini or OpenAI-compatible) directly from browser.
  */
 export async function askRemoteTutor(
@@ -633,24 +699,9 @@ export async function askRemoteTutor(
     throw new Error('尚未填写 API Key，请点右上角 ⚙ 填入你的 Key，或切回“离线助教模式”。');
   }
 
-  const resolved = resolveStudyContext(ctx);
-  const asksDetail = /详细|展开|推导|完整|所有|全部/.test(question);
-  const systemPrompt = [
-    '你是专带零基础小白的硬件电路私教。你的唯一目标：让零基础的人 15 秒内彻底听懂，绝不啰嗦！',
-    '必须严格遵守的硬性规则：',
-    asksDetail
-      ? '1. 学生明确要求展开讲，可以多讲一步，但仍保持短句分段、条理清楚，不超过 350 字。'
-      : '1. 极度精简：整段回复严格控制在 120～180 字以内！严禁长篇大论，严禁把整个电路从头背到尾，只直接回答学生问的那一个点。',
-    '2. 全程说大白话：能用“水阀、水流、蓄水池、开关打开/关上”讲清，就绝不蹦专业术语；万一绕不开 1 个词，括号里用 5 个字翻译。',
-    '3. 严禁输出任何 Markdown 符号（不要写 **、###、---、```）和 LaTeX 数学代码（不要写 $、$$、\\frac、\\times），公式直接用普通字符写（如 Vout = Vin × D）。',
-    '4. 固定用这 3 个短块排版（每块之间空一行）：',
-    '📌 一句话说白：（不超过 25 字，直接给核心答案）',
-    '🔍 2～3 步看懂：（用 1. 2. 3. 编号，每步只有 1 句大白话）',
-    '💡 就记这一句：（1 句最实用的选型或防踩坑结论）',
-    '',
-    '=== 学生当前正在看的页面背景（仅作参考，不要照抄） ===',
-    resolved.summaryText,
-  ].join('\n');
+  const depth: TutorDepth = config.depth === 'deep' ? 'deep' : 'practical';
+  const isDeep = depth === 'deep' || /详细|展开|推导|深入|选型|功耗|计算|边界|所有/.test(question);
+  const systemPrompt = buildTutorSystemPrompt(question, ctx, depth);
 
   // Drop synthetic welcome/clear messages and ensure history starts with a user turn (required by Gemini API)
   const cleanHistory = history
@@ -693,7 +744,7 @@ export async function askRemoteTutor(
         body: JSON.stringify({
           system_instruction: { parts: [{ text: systemPrompt }] },
           contents,
-          generationConfig: { temperature: 0.3, maxOutputTokens: asksDetail ? 900 : 520 },
+          generationConfig: { temperature: 0.35, maxOutputTokens: isDeep ? 1800 : 1200 },
         }),
       });
     } catch {
@@ -735,8 +786,8 @@ export async function askRemoteTutor(
       body: JSON.stringify({
         model,
         messages,
-        temperature: 0.3,
-        max_tokens: asksDetail ? 900 : 520,
+        temperature: 0.35,
+        max_tokens: isDeep ? 1800 : 1200,
       }),
     });
   } catch {

@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   answerOfflineQuestion,
   buildCopyableHandoffPrompt,
+  buildTutorSystemPrompt,
   cleanTutorReplyText,
   resolveStudyContext,
 } from './tutor';
@@ -144,5 +145,27 @@ describe('hardware tutor engine', () => {
     });
     expect(quizAnswer).toContain('一句话说白答案');
     expect(quizAnswer).toContain('核心原理解析');
+  });
+
+  it('builds grounded engineering system prompts with real component context and multimeter guidance', () => {
+    const ctx = {
+      section: 'circuits' as const,
+      lessonId: 's0-1',
+      circuitBlockId: 'pmos-reverse' as const,
+      projectId: 'proj-l0',
+    };
+    const practicalPrompt = buildTutorSystemPrompt('稳压管在这里起什么作用？', ctx, 'practical');
+    expect(practicalPrompt).toContain('核心器件清单');
+    expect(practicalPrompt).toContain('带数字走一遍电路');
+    expect(practicalPrompt).toContain('实板万用表怎么验');
+    expect(practicalPrompt).toContain('严禁只用“水库/溢洪道/水龙头”');
+
+    const deepPrompt = buildTutorSystemPrompt('参数怎么选型计算？', ctx, 'deep');
+    expect(deepPrompt).toContain('深度推导模式');
+    expect(deepPrompt).toContain('参数选型与计算');
+
+    const benchReply = answerOfflineQuestion('拿到实板，万用表测哪几个脚判断好坏？', ctx);
+    expect(benchReply).toContain('实板万用表排查要点');
+    expect(benchReply).toContain('PMOS 防反接');
   });
 });
