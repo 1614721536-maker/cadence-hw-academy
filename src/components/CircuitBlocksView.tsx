@@ -376,6 +376,71 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
 
             {/* Real IEEE/IEC Standard Electronic Schematic */}
             <CircuitBlockDiagram blockId={activeBlock.id} />
+
+            {/* Front-and-center Per-Component Role Breakdown right under the schematic */}
+            <div className="stack-sm" style={{ paddingTop: '4px' }}>
+              <div className="flex-between flex-wrap" style={{ gap: '8px' }}>
+                <div
+                  className="flex-row"
+                  style={{ gap: '6px', fontWeight: 700, fontSize: '14px', color: 'var(--accent)' }}
+                >
+                  <Cpu size={16} />
+                  <span>对照上图：每个器件为什么放在这？（逐个作用与选值）</span>
+                </div>
+                {onAskTutor && (
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-primary"
+                    onClick={() =>
+                      onAskTutor(
+                        `请逐个说明【${activeBlock.title}】里每个器件为什么要放在这里、起什么作用、删掉会怎样，并带具体节点电压走一遍`
+                      )
+                    }
+                  >
+                    <MessageCircleQuestion size={13} />
+                    <span>让 AI 逐个拆解所有器件</span>
+                  </button>
+                )}
+              </div>
+
+              <div className="grid-2">
+                {activeBlock.keyParts.map((item) => (
+                  <div
+                    key={item.part}
+                    className="card-elevated stack-sm"
+                    style={{ gap: '6px', justifyContent: 'space-between' }}
+                  >
+                    <div className="stack-sm" style={{ gap: '4px' }}>
+                      <div className="flex-between flex-wrap" style={{ gap: '6px' }}>
+                        <span style={{ fontWeight: 700, fontSize: '13.5px', color: 'var(--text)' }}>
+                          {item.part}
+                        </span>
+                        <span className="badge badge-green mono">{item.value}</span>
+                      </div>
+                      <div style={{ fontSize: '13px', color: 'var(--text)', lineHeight: 1.65 }}>
+                        <strong className="text-accent">为什么放这：</strong>
+                        {item.role}
+                      </div>
+                    </div>
+                    {onAskTutor && (
+                      <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                        <button
+                          type="button"
+                          className="tutor-chip"
+                          onClick={() =>
+                            onAskTutor(
+                              `在【${activeBlock.title}】里，${item.part}（常用值 ${item.value}）具体起什么作用？为什么一定要把它放在这个位置？如果删掉它或选错参数，相关节点电压会怎么变、会烧哪里？`
+                            )
+                          }
+                        >
+                          问 AI：删掉 {item.part.split(/[（( ]/)[0]} 会怎样？
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
           </div>
 
           {/* Beginner-Friendly Plain-Language Guide (Role + Analogy + Slow-Motion Walkthrough + Glossary) */}
@@ -394,10 +459,14 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
                     <button
                       type="button"
                       className="btn btn-sm"
-                      onClick={() => onAskTutor('用大白话 3 步讲懂这套电路，尽量别用术语')}
+                      onClick={() =>
+                        onAskTutor(
+                          '请逐个说明这套电路里每个器件为什么要放在这里、起什么作用、删掉会怎样，并带具体节点电压走一遍工作原理'
+                        )
+                      }
                     >
                       <MessageCircleQuestion size={13} />
-                      <span>还是模糊？让助教讲 3 句白话</span>
+                      <span>还是模糊？让 AI 逐个器件 + 节点电压拆解</span>
                     </button>
                   )}
                   <span className="badge badge-green">白话慢镜头 + 黑话翻译</span>
@@ -549,40 +618,13 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
             </>
           )}
 
-          {/* Key Parts Table + Design Spec Floors */}
+          {/* Engineering Design Spec Floors */}
           <div className="card stack-md">
             <h3 className="card-title">
-              <Cpu size={16} className="text-accent" />
-              <span>核心器件选型表与耐压/功率底线</span>
+              <CheckCircle2 size={16} className="text-green" />
+              <span>工程选型与 Layout 底线规范</span>
             </h3>
-            <div className="table-wrap">
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>位号 / 元件</th>
-                    <th>推荐型号 / 常用参数</th>
-                    <th>在电路中的核心职责</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {activeBlock.keyParts.map((item) => (
-                    <tr key={item.part}>
-                      <td style={{ fontWeight: 700, whiteSpace: 'nowrap' }}>{item.part}</td>
-                      <td className="mono" style={{ color: 'var(--green)', fontWeight: 600 }}>
-                        {item.value}
-                      </td>
-                      <td>{item.role}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-
             <div className="callout callout-green stack-sm">
-              <div className="flex-row" style={{ gap: '6px', fontWeight: 700, color: 'var(--green)' }}>
-                <CheckCircle2 size={15} />
-                <span>工程选型与 Layout 底线规范</span>
-              </div>
               <ul style={{ margin: 0, paddingLeft: '18px' }} className="stack-sm">
                 {activeBlock.designSpecs.map((spec) => (
                   <li key={spec} style={{ fontSize: '13px' }}>

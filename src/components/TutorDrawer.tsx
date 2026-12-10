@@ -474,7 +474,7 @@ export const TutorDrawer: React.FC<TutorDrawerProps> = ({
                       {m.text.split('\n\n').map((block, bi) => {
                         const lines = block.split('\n');
                         const first = lines[0] ?? '';
-                        const isSectionLead = /^(📌|🔍|💡|⚠️|📐|🎯|🔧)/.test(first);
+                        const isSectionLead = /^(📌|🧩|🔍|💡|⚠️|📐|🎯|🔧)/.test(first);
                         if (isSectionLead && lines.length > 1) {
                           return (
                             <div key={bi} className="tutor-block">
@@ -515,8 +515,8 @@ export const TutorDrawer: React.FC<TutorDrawerProps> = ({
                   <div className="flex-row flex-wrap" style={{ gap: '6px' }}>
                     {(messages.length > 1
                       ? [
+                          '每个器件为什么放这？逐个讲作用和删掉后果',
                           '带具体节点电压，一步步算给我看',
-                          '去掉这里的关键器件会烧哪？',
                           '拿到实板，万用表测哪几个脚？',
                           '再讲深一点：选型和功耗怎么算？',
                         ]

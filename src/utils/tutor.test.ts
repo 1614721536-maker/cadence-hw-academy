@@ -156,9 +156,14 @@ describe('hardware tutor engine', () => {
     };
     const practicalPrompt = buildTutorSystemPrompt('稳压管在这里起什么作用？', ctx, 'practical');
     expect(practicalPrompt).toContain('核心器件清单');
+    expect(practicalPrompt).toContain('每个器件为什么放这');
     expect(practicalPrompt).toContain('带数字走一遍电路');
     expect(practicalPrompt).toContain('实板万用表怎么验');
     expect(practicalPrompt).toContain('严禁只用“水库/溢洪道/水龙头”');
+
+    const perPartReply = answerOfflineQuestion('每个器件为什么放这？逐个讲作用和删掉的后果', ctx);
+    expect(perPartReply).toContain('每个器件为什么放在这里');
+    expect(perPartReply).toContain('删掉或画错');
 
     const deepPrompt = buildTutorSystemPrompt('参数怎么选型计算？', ctx, 'deep');
     expect(deepPrompt).toContain('深度推导模式');
