@@ -1,0 +1,150 @@
+// @vitest-environment jsdom
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { TutorDrawer } from './TutorDrawer';
+import { TUTOR_WINDOW_STORAGE_KEY } from '../utils/tutorWindow';
+
+// Enable React act() environment flag for jsdom
+(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+function firePointer(
+  target: EventTarget,
+  type: string,
+  init: { clientX: number; clientY: number; pointerId?: number; button?: number }
+) {
+  const evt = new MouseEvent(type, {
+    bubbles: true,
+    cancelable: true,
+    clientX: init.clientX,
+    clientY: init.clientY,
+    button: init.button ?? 0,
+  });
+  Object.defineProperty(evt, 'pointerId', { value: init.pointerId ?? 1 });
+  Object.defineProperty(evt, 'pointerType', { value: 'mouse' });
+  target.dispatchEvent(evt);
+}
+
+describe('TutorDrawer drag, resize, and reset interactions', () => {
+  let container: HTMLDivElement;
+  let root: Root;
+
+  beforeEach(() => {
+    localStorage.removeItem(TUTOR_WINDOW_STORAGE_KEY);
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1440 });
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 900 });
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    act(() => {
+      root.unmount();
+    });
+    container.remove();
+  });
+
+  it('opens, drags by header, resizes from west edge, persists layout, and resets cleanly', () => {
+    act(() => {
+      root.render(
+        <TutorDrawer
+          studyContext={{
+            section: 'circuits',
+            lessonId: 's0-1',
+            circuitBlockId: 'pmos-reverse',
+            projectId: 'proj-l0',
+          }}
+        />
+      );
+    });
+
+    // Open via FAB
+    const fab = container.querySelector('.tutor-fab') as HTMLButtonElement;
+    expect(fab).not.toBeNull();
+    act(() => {
+      fab.click();
+    });
+
+    const panel = container.querySelector('.tutor-panel') as HTMLElement;
+    const header = container.querySelector('.tutor-header-draggable') as HTMLElement;
+    expect(panel).not.toBeNull();
+    expect(header).not.toBeNull();
+
+    const initialLeft = parseInt(panel.style.left, 10);
+    const initialTop = parseInt(panel.style.top, 10);
+    const initialWidth = parseInt(panel.style.width, 10);
+
+    // Drag header left by 200px and up by 80px
+    act(() => {
+      firePointer(header, 'pointerdown', { clientX: 1000, clientY: 200 });
+      firePointer(header, 'pointermove', { clientX: 800, clientY: 120 });
+      firePointer(header, 'pointerup', { clientX: 800, clientY: 120 });
+    });
+
+    expect(parseInt(panel.style.left, 10)).toBe(initialLeft - 200);
+    expect(parseInt(panel.style.top, 10)).toBe(initialTop - 80);
+    expect(localStorage.getItem(TUTOR_WINDOW_STORAGE_KEY)).not.toBeNull();
+
+    // Reset button appears after custom move
+    const resetBtn = container.querySelector(
+      'button[aria-label="复位问答窗口位置"]'
+    ) as HTMLButtonElement;
+    expect(resetBtn).not.toBeNull();
+
+    // Resize from west edge (+60px narrows width by 60px while keeping right edge pinned)
+    const westHandle = container.querySelector('.tutor-resize-w') as HTMLElement;
+    expect(westHandle).not.toBeNull();
+    const leftBeforeResize = parseInt(panel.style.left, 10);
+    act(() => {
+      firePointer(westHandle, 'pointerdown', { clientX: leftBeforeResize, clientY: 300 });
+      firePointer(westHandle, 'pointermove', { clientX: leftBeforeResize + 60, clientY: 300 });
+      firePointer(westHandle, 'pointerup', { clientX: leftBeforeResize + 60, clientY: 300 });
+    });
+    expect(parseInt(panel.style.left, 10)).toBe(leftBeforeResize + 60);
+    expect(parseInt(panel.style.width, 10)).toBe(initialWidth - 60);
+
+    // Click reset button restores default placement and clears saved layout
+    act(() => {
+      resetBtn.click();
+    });
+    expect(parseInt(panel.style.left, 10)).toBe(initialLeft);
+    expect(parseInt(panel.style.top, 10)).toBe(initialTop);
+    expect(parseInt(panel.style.width, 10)).toBe(initialWidth);
+    expect(localStorage.getItem(TUTOR_WINDOW_STORAGE_KEY)).toBeNull();
+  });
+
+  it('does not start drag when clicking header action buttons', () => {
+    act(() => {
+      root.render(
+        <TutorDrawer
+          studyContext={{
+            section: 'circuits',
+            lessonId: 's0-1',
+            circuitBlockId: 'pmos-reverse',
+            projectId: 'proj-l0',
+          }}
+        />
+      );
+    });
+
+    act(() => {
+      (container.querySelector('.tutor-fab') as HTMLButtonElement).click();
+    });
+
+    const panel = container.querySelector('.tutor-panel') as HTMLElement;
+    const initialLeft = parseInt(panel.style.left, 10);
+    const settingsBtn = container.querySelector(
+      'button[aria-label="配置大模型 API"]'
+    ) as HTMLButtonElement;
+
+    act(() => {
+      firePointer(settingsBtn, 'pointerdown', { clientX: 1200, clientY: 200 });
+      firePointer(settingsBtn, 'pointermove', { clientX: 900, clientY: 200 });
+      firePointer(settingsBtn, 'pointerup', { clientX: 900, clientY: 200 });
+    });
+
+    expect(parseInt(panel.style.left, 10)).toBe(initialLeft);
+    expect(localStorage.getItem(TUTOR_WINDOW_STORAGE_KEY)).toBeNull();
+  });
+});

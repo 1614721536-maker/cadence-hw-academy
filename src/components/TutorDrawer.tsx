@@ -3,8 +3,10 @@ import {
   Bot,
   Check,
   Copy,
+  GripHorizontal,
   Loader2,
   MessageCircleQuestion,
+  RotateCcw,
   Send,
   Settings2,
   Sparkles,
@@ -25,6 +27,46 @@ import {
   type TutorConfig,
   type TutorMessage,
 } from '../utils/tutor';
+import {
+  clampTutorWindowRect,
+  getDefaultTutorWindowRect,
+  loadTutorWindowRect,
+  moveTutorWindowRect,
+  resizeTutorWindowRect,
+  saveTutorWindowRect,
+  type TutorResizeEdge,
+  type TutorWindowRect,
+} from '../utils/tutorWindow';
+
+type WindowInteraction =
+  | {
+      kind: 'drag';
+      pointerId: number;
+      startX: number;
+      startY: number;
+      startRect: TutorWindowRect;
+      moved: boolean;
+    }
+  | {
+      kind: 'resize';
+      edge: TutorResizeEdge;
+      pointerId: number;
+      startX: number;
+      startY: number;
+      startRect: TutorWindowRect;
+      moved: boolean;
+    };
+
+const RESIZE_EDGES: { edge: TutorResizeEdge; label: string }[] = [
+  { edge: 'n', label: '向上调整高度' },
+  { edge: 's', label: '向下调整高度' },
+  { edge: 'e', label: '向右调整宽度' },
+  { edge: 'w', label: '向左调整宽度' },
+  { edge: 'nw', label: '从左上角调整窗口大小' },
+  { edge: 'ne', label: '从右上角调整窗口大小' },
+  { edge: 'sw', label: '从左下角调整窗口大小' },
+  { edge: 'se', label: '从右下角调整窗口大小' },
+];
 
 interface TutorDrawerProps {
   studyContext: StudyContext;
@@ -45,6 +87,18 @@ export const TutorDrawer: React.FC<TutorDrawerProps> = ({
   const [testingConn, setTestingConn] = useState(false);
   const [testResult, setTestResult] = useState<{ ok: boolean; msg: string } | null>(null);
   const [copiedHandoff, setCopiedHandoff] = useState(false);
+  const [windowRect, setWindowRect] = useState<TutorWindowRect | null>(() => {
+    if (typeof window === 'undefined') return null;
+    return (
+      loadTutorWindowRect(window.innerWidth, window.innerHeight) ??
+      getDefaultTutorWindowRect(window.innerWidth, window.innerHeight)
+    );
+  });
+  const [isCustomLayout, setIsCustomLayout] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return loadTutorWindowRect(window.innerWidth, window.innerHeight) !== null;
+  });
+  const [isInteracting, setIsInteracting] = useState(false);
   const [messages, setMessages] = useState<TutorMessage[]>([
     {
       id: 'welcome',
@@ -55,9 +109,153 @@ export const TutorDrawer: React.FC<TutorDrawerProps> = ({
     },
   ]);
 
+  const panelRef = useRef<HTMLElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const lastConsumedPromptId = useRef<number>(0);
+  const interactionRef = useRef<WindowInteraction | null>(null);
+  const latestRectRef = useRef<TutorWindowRect | null>(windowRect);
+  const isCustomLayoutRef = useRef<boolean>(isCustomLayout);
   const resolvedCtx = useMemo(() => resolveStudyContext(studyContext), [studyContext]);
+
+  useEffect(() => {
+    latestRectRef.current = windowRect;
+  }, [windowRect]);
+
+  useEffect(() => {
+    isCustomLayoutRef.current = isCustomLayout;
+  }, [isCustomLayout]);
+
+  // Keep floating panel inside viewport on browser resize / iPad rotation and on open
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+
+    const syncRectToViewport = () => {
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      setWindowRect((prev) => {
+        if (!isCustomLayoutRef.current || !prev) {
+          return getDefaultTutorWindowRect(vw, vh);
+        }
+        return clampTutorWindowRect(prev, vw, vh);
+      });
+    };
+
+    if (open) {
+      syncRectToViewport();
+    }
+
+    window.addEventListener('resize', syncRectToViewport);
+    return () => window.removeEventListener('resize', syncRectToViewport);
+  }, [open]);
+
+  const getStartRect = (): TutorWindowRect => {
+    if (latestRectRef.current) return latestRectRef.current;
+    if (panelRef.current) {
+      const domRect = panelRef.current.getBoundingClientRect();
+      return {
+        x: Math.round(domRect.left),
+        y: Math.round(domRect.top),
+        width: Math.round(domRect.width),
+        height: Math.round(domRect.height),
+      };
+    }
+    return getDefaultTutorWindowRect(window.innerWidth, window.innerHeight);
+  };
+
+  const handleResetWindow = () => {
+    if (typeof window === 'undefined') return;
+    const defRect = getDefaultTutorWindowRect(window.innerWidth, window.innerHeight);
+    saveTutorWindowRect(null);
+    setIsCustomLayout(false);
+    isCustomLayoutRef.current = false;
+    setWindowRect(defRect);
+    latestRectRef.current = defRect;
+  };
+
+  const handleDragStart = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if ((e.target as HTMLElement).closest('button, input, textarea, select, a')) return;
+    e.preventDefault();
+    const startRect = getStartRect();
+    interactionRef.current = {
+      kind: 'drag',
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      startRect,
+      moved: false,
+    };
+    setIsInteracting(true);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore environments without pointer capture
+    }
+  };
+
+  const handleResizeStart = (edge: TutorResizeEdge) => (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const startRect = getStartRect();
+    interactionRef.current = {
+      kind: 'resize',
+      edge,
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      startRect,
+      moved: false,
+    };
+    setIsInteracting(true);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore environments without pointer capture
+    }
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const active = interactionRef.current;
+    if (!active || active.pointerId !== e.pointerId) return;
+    const dx = e.clientX - active.startX;
+    const dy = e.clientY - active.startY;
+    if (Math.abs(dx) > 2 || Math.abs(dy) > 2) {
+      active.moved = true;
+    }
+    const nextRect =
+      active.kind === 'drag'
+        ? moveTutorWindowRect(active.startRect, dx, dy, window.innerWidth, window.innerHeight)
+        : resizeTutorWindowRect(
+            active.startRect,
+            active.edge,
+            dx,
+            dy,
+            window.innerWidth,
+            window.innerHeight
+          );
+    latestRectRef.current = nextRect;
+    setWindowRect(nextRect);
+  };
+
+  const handlePointerEnd = (e: React.PointerEvent<HTMLDivElement>) => {
+    const active = interactionRef.current;
+    if (!active || active.pointerId !== e.pointerId) return;
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // Ignore
+    }
+    if (active.moved && latestRectRef.current) {
+      saveTutorWindowRect(latestRectRef.current);
+      setIsCustomLayout(true);
+      isCustomLayoutRef.current = true;
+    }
+    interactionRef.current = null;
+    setIsInteracting(false);
+  };
 
   useEffect(() => {
     if (open && scrollRef.current) {
@@ -212,41 +410,105 @@ export const TutorDrawer: React.FC<TutorDrawerProps> = ({
         </button>
       )}
 
-      {/* Slide-up Q&A Drawer Panel */}
+      {/* Draggable & Resizable Floating Q&A Window */}
       {open && (
         <section
-          className="tutor-panel"
+          ref={panelRef}
+          className={`tutor-panel${isInteracting ? ' tutor-panel-interacting' : ''}`}
+          style={
+            windowRect
+              ? {
+                  left: `${windowRect.x}px`,
+                  top: `${windowRect.y}px`,
+                  width: `${windowRect.width}px`,
+                  height: `${windowRect.height}px`,
+                  right: 'auto',
+                  bottom: 'auto',
+                  maxWidth: 'none',
+                }
+              : undefined
+          }
           role="dialog"
           aria-label="随身硬件助教问答窗"
         >
-          {/* Header */}
-          <div className="tutor-header">
-            <div className="flex-row" style={{ gap: '8px', minWidth: 0 }}>
+          {/* 8-way Edge & Corner Resize Handles */}
+          {RESIZE_EDGES.map(({ edge, label }) => (
+            <div
+              key={edge}
+              className={`tutor-resize-handle tutor-resize-${edge}`}
+              role="presentation"
+              title={label}
+              onPointerDown={handleResizeStart(edge)}
+              onPointerMove={handlePointerMove}
+              onPointerUp={handlePointerEnd}
+              onPointerCancel={handlePointerEnd}
+            />
+          ))}
+
+          {/* Draggable Header */}
+          <div
+            className={`tutor-header tutor-header-draggable${isInteracting ? ' dragging' : ''}`}
+            title="按住拖动窗口位置（双击恢复默认位置）"
+            onPointerDown={handleDragStart}
+            onPointerMove={handlePointerMove}
+            onPointerUp={handlePointerEnd}
+            onPointerCancel={handlePointerEnd}
+            onDoubleClick={(e) => {
+              if ((e.target as HTMLElement).closest('button')) return;
+              handleResetWindow();
+            }}
+          >
+            <div className="flex-row" style={{ gap: '8px', minWidth: 0, flex: 1 }}>
+              <span className="tutor-drag-grip" aria-hidden="true">
+                <GripHorizontal size={15} />
+              </span>
               <span className="sidebar-brand-icon" style={{ width: '30px', height: '30px' }}>
                 <Bot size={16} />
               </span>
-              <div style={{ minWidth: 0 }}>
-                <div style={{ fontWeight: 700, fontSize: '13.5px' }}>随身硬件助教</div>
+              <div style={{ minWidth: 0, flex: 1 }}>
+                <div className="flex-row" style={{ gap: '6px' }}>
+                  <span style={{ fontWeight: 700, fontSize: '13.5px', whiteSpace: 'nowrap' }}>
+                    随身硬件助教
+                  </span>
+                  {(!windowRect || windowRect.width >= 410) && (
+                    <span className="tutor-drag-hint">可拖动</span>
+                  )}
+                </div>
                 <div className="flex-row" style={{ gap: '5px', fontSize: '11px', color: 'var(--muted)' }}>
                   {isLiveAiEnabled ? (
                     <>
-                      <Wifi size={11} className="text-green" />
-                      <span className="text-green">AI 已接入 · {config.model}</span>
+                      <Wifi size={11} className="text-green" style={{ flexShrink: 0 }} />
+                      <span className="text-green" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        AI 已接入 · {config.model}
+                      </span>
                     </>
                   ) : (
                     <>
-                      <WifiOff size={11} className="text-accent" />
-                      <span>离线白话助教（点 ⚙ 可接真 AI）</span>
+                      <WifiOff size={11} className="text-accent" style={{ flexShrink: 0 }} />
+                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        离线白话助教（点 ⚙ 可接真 AI）
+                      </span>
                     </>
                   )}
                 </div>
               </div>
             </div>
 
-            <div className="flex-row" style={{ gap: '4px' }}>
+            <div className="flex-row" style={{ gap: '2px', flexShrink: 0 }}>
+              {isCustomLayout && (
+                <button
+                  type="button"
+                  className="btn btn-sm btn-ghost tutor-header-btn"
+                  onClick={handleResetWindow}
+                  title="复位默认位置与大小"
+                  aria-label="复位问答窗口位置"
+                >
+                  <RotateCcw size={14} />
+                </button>
+              )}
               <button
                 type="button"
-                className={`btn btn-sm ${showSettings ? 'btn-primary' : 'btn-ghost'}`}
+                className={`btn btn-sm tutor-header-btn ${showSettings ? 'btn-primary' : 'btn-ghost'}`}
                 onClick={() => setShowSettings((prev) => !prev)}
                 title="配置 AI API Key"
                 aria-label="配置大模型 API"
@@ -255,7 +517,7 @@ export const TutorDrawer: React.FC<TutorDrawerProps> = ({
               </button>
               <button
                 type="button"
-                className="btn btn-sm btn-ghost"
+                className="btn btn-sm btn-ghost tutor-header-btn"
                 onClick={() =>
                   setMessages([
                     {
@@ -274,7 +536,7 @@ export const TutorDrawer: React.FC<TutorDrawerProps> = ({
               </button>
               <button
                 type="button"
-                className="btn btn-sm btn-ghost"
+                className="btn btn-sm btn-ghost tutor-header-btn"
                 onClick={() => setOpen(false)}
                 aria-label="收起问答窗口"
               >
