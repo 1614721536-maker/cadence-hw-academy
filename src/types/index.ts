@@ -167,7 +167,23 @@ export interface ProjectSpec {
   checklist: ProjectCheckItem[];
 }
 
-export type CheatCategory = 'orcad' | 'allegro' | 'env' | 'drc';
+export type CheatCategory = 'orcad' | 'allegro' | 'env' | 'drc' | 'bringup';
+
+export interface BringupGuideEntry {
+  id: string;
+  group: '看懂软件代码' | '5大测板小程序' | '软硬联调定界';
+  badge: string;
+  title: string;
+  whenToUse: string;
+  plainDecode: string[];
+  codeTitle: string;
+  code: string;
+  benchCheck: string;
+  hwVsSw: {
+    hwSide: string;
+    swSide: string;
+  };
+}
 
 export interface CheatEntry {
   id: string;

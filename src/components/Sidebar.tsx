@@ -89,9 +89,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
     },
     {
       id: 'cheatsheet',
-      label: 'Cadence 速查',
+      label: '速查与测板',
       icon: <Terminal size={17} />,
-      badge: 'ENV/DRC',
+      badge: 'DRC/测板',
     },
     {
       id: 'calculators',

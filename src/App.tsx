@@ -317,6 +317,7 @@ export const App: React.FC = () => {
               searchQuery={cheatsheetQuery}
               onTabChange={setCheatsheetTab}
               onSearchChange={setCheatsheetQuery}
+              onAskTutor={handleAskTutor}
             />
           )}
 
@@ -356,6 +357,7 @@ export const App: React.FC = () => {
           circuitBlockId: selectedCircuitBlockId,
           projectId: selectedProjectId,
           quizQuestionId: activeQuizQuestionId,
+          cheatsheetTab,
         }}
         pendingPrompt={pendingTutorPrompt}
         onConsumePendingPrompt={handleConsumePendingTutorPrompt}

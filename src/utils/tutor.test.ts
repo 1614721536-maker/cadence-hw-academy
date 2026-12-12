@@ -173,4 +173,26 @@ describe('hardware tutor engine', () => {
     expect(benchReply).toContain('实板万用表排查要点');
     expect(benchReply).toContain('PMOS 防反接');
   });
+
+  it('resolves and answers embedded Bring-up context questions offline', () => {
+    const bringupCtx = resolveStudyContext({
+      section: 'cheatsheet',
+      lessonId: 's0-1',
+      circuitBlockId: null,
+      projectId: 'proj-l0',
+      cheatsheetTab: 'bringup',
+    });
+    expect(bringupCtx.badge).toContain('Bring-up');
+    expect(bringupCtx.quickPrompts.length).toBeGreaterThanOrEqual(4);
+
+    const bitOpsReply = answerOfflineQuestion('代码里 volatile 和 |= 位操作是干嘛的？', {
+      section: 'cheatsheet',
+      lessonId: 's0-1',
+      circuitBlockId: null,
+      projectId: 'proj-l0',
+      cheatsheetTab: 'bringup',
+    });
+    expect(bitOpsReply).toContain('Bring-up 速查');
+    expect(bitOpsReply).toContain('volatile');
+  });
 });

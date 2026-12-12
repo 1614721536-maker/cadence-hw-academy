@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   BookOpen,
   CircuitBoard,
+  Cpu,
   GraduationCap,
   Layers,
   Search,
@@ -14,11 +15,12 @@ import { LESSONS, STAGES } from '../data/curriculum';
 import { CIRCUIT_BLOCKS } from '../data/circuitBlocks';
 import { PROJECTS } from '../data/projects';
 import { ALLEGRO_CHEATS, DRC_ERRORS, ORCAD_CHEATS } from '../data/cheatsheet';
+import { BRINGUP_GUIDES } from '../data/bringup';
 import { QUIZ_QUESTIONS } from '../data/quiz';
 
 interface SearchResult {
   id: string;
-  kind: 'lesson' | 'circuit' | 'project' | 'orcad' | 'allegro' | 'drc' | 'quiz';
+  kind: 'lesson' | 'circuit' | 'project' | 'orcad' | 'allegro' | 'drc' | 'bringup' | 'quiz';
   badge: string;
   title: string;
   subtitle: string;
@@ -190,6 +192,35 @@ export const SearchModal: React.FC<SearchModalProps> = ({
       });
     }
 
+    for (const b of BRINGUP_GUIDES) {
+      items.push({
+        result: {
+          id: `bringup:${b.id}`,
+          kind: 'bringup',
+          badge: `Bring-up · ${b.badge}`,
+          title: b.title,
+          subtitle: `${b.group} — ${b.whenToUse}`,
+          targetId: b.id,
+          searchHint: b.badge,
+        },
+        haystack: [
+          b.title,
+          b.badge,
+          b.group,
+          b.whenToUse,
+          ...b.plainDecode,
+          b.codeTitle,
+          b.code,
+          b.benchCheck,
+          b.hwVsSw.hwSide,
+          b.hwVsSw.swSide,
+          'bringup 嵌入式 测板',
+        ]
+          .join(' ')
+          .toLowerCase(),
+      });
+    }
+
     for (const q of QUIZ_QUESTIONS) {
       items.push({
         result: {
@@ -249,6 +280,9 @@ export const SearchModal: React.FC<SearchModalProps> = ({
       case 'drc':
         onOpenCheatsheet('drc', item.searchHint ?? query);
         break;
+      case 'bringup':
+        onOpenCheatsheet('bringup', item.searchHint ?? query);
+        break;
       case 'quiz':
         onOpenQuizQuestion(item.targetId);
         break;
@@ -268,6 +302,8 @@ export const SearchModal: React.FC<SearchModalProps> = ({
         return <Layers size={15} className="text-green" />;
       case 'drc':
         return <AlertTriangle size={15} className="text-amber" />;
+      case 'bringup':
+        return <Cpu size={15} className="text-green" />;
       case 'quiz':
         return <GraduationCap size={15} className="text-accent" />;
       default:

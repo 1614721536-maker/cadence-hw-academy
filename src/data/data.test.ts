@@ -3,6 +3,7 @@ import { STAGES, LESSONS } from './curriculum';
 import { CIRCUIT_BLOCKS } from './circuitBlocks';
 import { PROJECTS } from './projects';
 import { ORCAD_CHEATS, ALLEGRO_CHEATS, ENV_TEMPLATE, DRC_ERRORS } from './cheatsheet';
+import { BRINGUP_GUIDES } from './bringup';
 import { QUIZ_QUESTIONS } from './quiz';
 
 describe('curriculum data integrity', () => {
@@ -123,13 +124,25 @@ describe('cheatsheet data integrity', () => {
     }
   });
 
-  it('has unique IDs across all cheat and DRC entries', () => {
+  it('has unique IDs across all cheat, DRC, and Bring-up entries with complete fields', () => {
     const ids = [
       ...ORCAD_CHEATS.map((c) => c.id),
       ...ALLEGRO_CHEATS.map((c) => c.id),
       ...DRC_ERRORS.map((d) => d.id),
+      ...BRINGUP_GUIDES.map((b) => b.id),
     ];
     expect(new Set(ids).size).toBe(ids.length);
+
+    expect(BRINGUP_GUIDES).toHaveLength(10);
+    const groups = new Set(BRINGUP_GUIDES.map((b) => b.group));
+    expect(groups.size).toBe(3);
+    for (const g of BRINGUP_GUIDES) {
+      expect(g.plainDecode.length).toBeGreaterThanOrEqual(3);
+      expect(g.code.trim().length).toBeGreaterThan(20);
+      expect(g.benchCheck.trim().length).toBeGreaterThan(15);
+      expect(g.hwVsSw.hwSide.trim().length).toBeGreaterThan(10);
+      expect(g.hwVsSw.swSide.trim().length).toBeGreaterThan(10);
+    }
   });
 });
 

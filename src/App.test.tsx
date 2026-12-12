@@ -150,6 +150,20 @@ describe('UI views and diagrams smoke rendering', () => {
       />
     );
     expect(drcHtml).toContain('ALG0036');
+
+    const bringupHtml = renderToStaticMarkup(
+      <CheatsheetView
+        activeTab="bringup"
+        searchQuery=""
+        onTabChange={noop}
+        onSearchChange={noop}
+        onAskTutor={noop}
+      />
+    );
+    expect(bringupHtml).toContain('嵌入式 Bring-up 自测');
+    expect(bringupHtml).toContain('HAL_I2C_IsDeviceReady');
+    expect(bringupHtml).toContain('优先查硬件锅');
+    expect(bringupHtml).toContain('问 AI：逐行讲透 + 实板排查');
   });
 
   it('renders CalculatorsView without NaN values', () => {

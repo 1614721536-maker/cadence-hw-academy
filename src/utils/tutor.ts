@@ -1,8 +1,9 @@
-import type { CircuitBlockId, NavSection } from '../types';
+import type { CheatCategory, CircuitBlockId, NavSection } from '../types';
 import { LESSONS, STAGES } from '../data/curriculum';
 import { CIRCUIT_BLOCKS } from '../data/circuitBlocks';
 import { PROJECTS } from '../data/projects';
 import { ALLEGRO_CHEATS, DRC_ERRORS, ORCAD_CHEATS } from '../data/cheatsheet';
+import { BRINGUP_GUIDES } from '../data/bringup';
 import { QUIZ_QUESTIONS } from '../data/quiz';
 
 export type TutorProvider = 'offline' | 'gemini' | 'openai-compat';
@@ -30,6 +31,7 @@ export interface StudyContext {
   circuitBlockId: CircuitBlockId | null;
   projectId: string;
   quizQuestionId?: string | null;
+  cheatsheetTab?: CheatCategory;
 }
 
 export interface ResolvedStudyContext {
@@ -258,6 +260,27 @@ export function resolveStudyContext(ctx: StudyContext): ResolvedStudyContext {
     };
   }
 
+  if (ctx.section === 'cheatsheet' && ctx.cheatsheetTab === 'bringup') {
+    const summaryLines = [
+      '【当前模块】硬件工程师最小嵌入式 Bring-up 自测速查（10 套核心测板卡）',
+      ...BRINGUP_GUIDES.map(
+        (g) =>
+          `• ${g.title}（${g.badge}）：${g.whenToUse}｜实板验证：${g.benchCheck}｜硬件锅：${g.hwVsSw.hwSide}｜软件锅：${g.hwVsSw.swSide}`
+      ),
+    ];
+    return {
+      title: '嵌入式 Bring-up 最小自测速查（10 套）',
+      badge: '速查 · Bring-up',
+      summaryText: summaryLines.join('\n'),
+      quickPrompts: [
+        'C 语言里的 |=、&=~、1<<n 和 volatile 到底对应什么硬件动作？',
+        'I2C 7位地址为什么必须左移 1 位？示波器怎么看 ACK/NACK？',
+        'ST-Link 连不上目标板，万用表按什么顺序排查？',
+        '板子串口收乱码或继电器一开就复位，怎么用示波器定界谁的锅？',
+      ],
+    };
+  }
+
   return {
     title: 'Cadence 硬件学习平台全站知识',
     badge: '全局问答',
@@ -352,6 +375,8 @@ export function answerOfflineQuestion(question: string, ctx: StudyContext): stri
     'nsmd', 'si-v300', 'tb_pg', 'led', 'uln2803', 'ltm4657', 'kelvin', 'bob-smith',
     '网表', '封装', '焊盘', '差分', '等长', '上拉', '下拉', '续流', '死区', 'datasheet',
     '开漏', '推挽', '肖特基', '稳压管', '自举', '仪表放大', '看门狗', '继电器', '共模',
+    'volatile', 'st-link', 'stlink', 'cpol', 'cpha', 'cubemx', 'boot0', 'vcap',
+    'bringup', 'bring-up', '位操作', '波特率', '乱码', 'hal', '测板',
   ];
   const matchedTerms = knownTerms.filter((t) => qLower.includes(t));
 
@@ -623,6 +648,46 @@ export function answerOfflineQuestion(question: string, ctx: StudyContext): stri
         text: `在工程题库中查到高度相关的解析（${qz.tag}）：\n• 题目：${qz.question}\n• 详解：${qz.explanation}`,
       };
     }
+  }
+
+  let bestBringup: { score: number; guide: (typeof BRINGUP_GUIDES)[number] } | null = null;
+  for (const bg of BRINGUP_GUIDES) {
+    const s = scoreText(
+      [
+        bg.title,
+        bg.badge,
+        bg.group,
+        bg.whenToUse,
+        ...bg.plainDecode,
+        bg.codeTitle,
+        bg.code,
+        bg.benchCheck,
+        bg.hwVsSw.hwSide,
+        bg.hwVsSw.swSide,
+      ].join(' '),
+      `${bg.title} ${bg.badge}`
+    );
+    if (s > (bestBringup?.score ?? 0)) {
+      bestBringup = { score: s, guide: bg };
+    }
+  }
+
+  if (
+    bestBringup &&
+    bestBringup.score >= 4 &&
+    (ctx.cheatsheetTab === 'bringup' ||
+      bestBringup.score > (bestCircuit?.score ?? 0) ||
+      /volatile|位操作|st-link|stlink|cpol|cpha|cubemx|boot0|vcap|hal_|bring-?up|乱码|波特率|左移|软件锅|硬件锅/i.test(
+        q
+      ))
+  ) {
+    const g = bestBringup.guide;
+    return [
+      `📌 【Bring-up 速查 · ${g.title}】`,
+      `🔍 核心对应关系：\n${g.plainDecode.slice(0, 3).map((d, i) => `${i + 1}. ${d}`).join('\n')}`,
+      `🔧 实板万用表/示波器验证：${g.benchCheck}`,
+      `⚠️ 软硬件定界：\n• 查硬件锅：${g.hwVsSw.hwSide}\n• 查软件锅：${g.hwVsSw.swSide}`,
+    ].join('\n\n');
   }
 
   if (bestCircuit && bestCircuit.score >= 3 && bestCircuit.score >= (bestLesson?.score ?? 0)) {
