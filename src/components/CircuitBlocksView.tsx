@@ -92,6 +92,16 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
   } | null>(null);
   const zoomStageRef = useRef<HTMLDivElement>(null);
   const articleRef = useRef<HTMLElement>(null);
+  const partCardRefs = useRef<Record<string, HTMLDivElement | null>>({});
+
+  const handleSelectPartFromDiagram = (part: { part: string; value: string }) => {
+    setPinnedPart(part);
+    setHoveredPart(null);
+    const cardEl = partCardRefs.current[part.part];
+    if (cardEl && typeof cardEl.scrollIntoView === 'function') {
+      cardEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  };
 
   const clampZoom = (s: number) => Math.min(3.5, Math.max(0.5, Math.round(s * 100) / 100));
 
@@ -475,6 +485,8 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
             <CircuitBlockDiagram
               blockId={activeBlock.id}
               highlightedPart={activeHighlightPart}
+              keyParts={activeBlock.keyParts}
+              onSelectPart={handleSelectPartFromDiagram}
             />
 
             {/* Front-and-center Per-Component Role Breakdown right under the schematic */}
@@ -485,7 +497,7 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
                   style={{ gap: '6px', fontWeight: 700, fontSize: '14px', color: 'var(--accent)' }}
                 >
                   <Cpu size={16} />
-                  <span>对照上图：每个器件为什么放在这？（悬停或点击卡片高亮图上对应位置）</span>
+                  <span>对照上图：每个器件为什么放在这？（点卡片高亮图，点图上器件也能定位卡片）</span>
                 </div>
                 {onAskTutor && (
                   <button
@@ -510,6 +522,9 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
                   return (
                     <div
                       key={item.part}
+                      ref={(el) => {
+                        partCardRefs.current[item.part] = el;
+                      }}
                       role="button"
                       tabIndex={0}
                       className={`card-elevated card-part-interactive stack-sm${

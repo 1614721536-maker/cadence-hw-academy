@@ -1054,6 +1054,11 @@ textarea {
   margin: 0 auto;
 }
 
+.diagram-box-clickable svg g,
+.diagram-box-clickable svg text {
+  cursor: pointer;
+}
+
 .schematic-zoom-stage {
   flex: 1;
   position: relative;

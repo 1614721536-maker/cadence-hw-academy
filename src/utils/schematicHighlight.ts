@@ -115,3 +115,29 @@ export function matchSvgLabelTokens(svgLabel: string, tokens: string[]): boolean
   }
   return false;
 }
+
+/**
+ * Reverse lookup: given text labels collected from a clicked SVG component group/box,
+ * return the best matching keyPart card (checking primary refdes tokens before secondary IC models).
+ */
+export function findMatchingKeyPart<T extends { part: string; value?: string }>(
+  svgLabels: string[],
+  keyParts: T[]
+): T | null {
+  const cleanLabels = svgLabels.map((s) => s.trim()).filter(Boolean);
+  if (cleanLabels.length === 0 || keyParts.length === 0) return null;
+
+  for (const kp of keyParts) {
+    const { primary } = extractPartMatchTokens(kp.part, kp.value ?? '');
+    if (cleanLabels.some((lbl) => matchSvgLabelTokens(lbl, primary))) {
+      return kp;
+    }
+  }
+  for (const kp of keyParts) {
+    const { secondary } = extractPartMatchTokens(kp.part, kp.value ?? '');
+    if (secondary.length > 0 && cleanLabels.some((lbl) => matchSvgLabelTokens(lbl, secondary))) {
+      return kp;
+    }
+  }
+  return null;
+}

@@ -10,6 +10,7 @@ import {
   ChevronRight,
   Circle,
   Clock,
+  MessageCircleQuestion,
   NotebookPen,
   PanelLeftClose,
   PanelLeftOpen,
@@ -27,6 +28,7 @@ interface CurriculumViewProps {
   onToggleComplete: (lessonId: string) => void;
   onUpdateNote: (lessonId: string, note: string) => void;
   onOpenCalculator: (tab: CalcTab) => void;
+  onAskTutor?: (prompt: string) => void;
 }
 
 const CALC_LABELS: Record<CalcTab, string> = {
@@ -45,6 +47,7 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
   onToggleComplete,
   onUpdateNote,
   onOpenCalculator,
+  onAskTutor,
 }) => {
   const [showToc, setShowToc] = useState(true);
   const articleRef = useRef<HTMLElement>(null);
@@ -288,6 +291,20 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
               </div>
 
               <div className="flex-row flex-wrap" style={{ gap: '8px' }}>
+                {onAskTutor && (
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() =>
+                      onAskTutor(
+                        `请结合真实节点电压、具体器件参数和 Cadence/实板排错场景，用硬核人话把【${lesson.code} ${lesson.title}】最核心的原理和新手易错点讲透`
+                      )
+                    }
+                  >
+                    <MessageCircleQuestion size={14} className="text-accent" />
+                    <span>问 AI：讲透本节</span>
+                  </button>
+                )}
                 {lesson.recommendedCalc && (
                   <button
                     type="button"
@@ -346,8 +363,23 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
             <div className="stack-md">
               {lesson.concepts.map((concept, idx) => (
                 <div key={concept.title} className="card-elevated stack-sm">
-                  <div style={{ fontWeight: 700, fontSize: '14.5px', color: 'var(--text)' }}>
-                    {idx + 1}. {concept.title}
+                  <div className="flex-between flex-wrap" style={{ gap: '8px' }}>
+                    <div style={{ fontWeight: 700, fontSize: '14.5px', color: 'var(--text)' }}>
+                      {idx + 1}. {concept.title}
+                    </div>
+                    {onAskTutor && (
+                      <button
+                        type="button"
+                        className="tutor-chip"
+                        onClick={() =>
+                          onAskTutor(
+                            `在课程【${lesson.code} ${lesson.title}】里，知识点「${concept.title}」我还不够透彻，请带真实电路节点电压/具体器件数值走一遍，并告诉我画错会烧哪里、实板怎么用万用表验`
+                          )
+                        }
+                      >
+                        问 AI：带实板例子讲透
+                      </button>
+                    )}
                   </div>
                   <p style={{ fontSize: '13.5px', whiteSpace: 'pre-line', color: 'var(--text)' }}>
                     {concept.body}

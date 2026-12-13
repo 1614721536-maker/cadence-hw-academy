@@ -294,6 +294,7 @@ export const App: React.FC = () => {
               onToggleComplete={handleToggleLessonComplete}
               onUpdateNote={handleUpdateLessonNote}
               onOpenCalculator={handleOpenCalculator}
+              onAskTutor={handleAskTutor}
             />
           )}
 
@@ -316,6 +317,7 @@ export const App: React.FC = () => {
               onToggleCheck={handleToggleProjectCheck}
               onOpenCircuitBlock={handleOpenCircuitBlock}
               onOpenCalculator={handleOpenCalculator}
+              onAskTutor={handleAskTutor}
             />
           )}
 

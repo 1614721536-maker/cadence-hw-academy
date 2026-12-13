@@ -7,6 +7,7 @@ import {
   Cpu,
   Layers,
   ListChecks,
+  MessageCircleQuestion,
   Sliders,
 } from 'lucide-react';
 import type { CalcTab, CircuitBlockId, ProjectCheckItem, UserProgress } from '../types';
@@ -20,6 +21,7 @@ interface ProjectsLabProps {
   onToggleCheck: (projectId: string, checkId: string) => void;
   onOpenCircuitBlock: (blockId: CircuitBlockId) => void;
   onOpenCalculator: (tab: CalcTab) => void;
+  onAskTutor?: (prompt: string) => void;
 }
 
 type ProjectTab = 'arch' | 'schematic' | 'stackup' | 'layout' | 'checklist';
@@ -33,6 +35,7 @@ export const ProjectsLab: React.FC<ProjectsLabProps> = ({
   onToggleCheck,
   onOpenCircuitBlock,
   onOpenCalculator,
+  onAskTutor,
 }) => {
   const [activeTab, setActiveTab] = useState<ProjectTab>('arch');
   const [phaseFilter, setPhaseFilter] = useState<ProjectCheckItem['phase'] | 'ALL'>('ALL');
@@ -120,8 +123,8 @@ export const ProjectsLab: React.FC<ProjectsLabProps> = ({
 
       {/* Selected Project Workspace */}
       <div className="card stack-md">
-        <div className="flex-between flex-wrap">
-          <div className="stack-sm" style={{ gap: '4px' }}>
+        <div className="flex-between flex-wrap" style={{ gap: '10px' }}>
+          <div className="stack-sm" style={{ gap: '4px', flex: 1, minWidth: '240px' }}>
             <div className="flex-row flex-wrap">
               <span className="badge badge-accent">Level {project.level}</span>
               <span className="badge">{project.layers}</span>
@@ -132,6 +135,20 @@ export const ProjectsLab: React.FC<ProjectsLabProps> = ({
               {project.summary}
             </p>
           </div>
+          {onAskTutor && (
+            <button
+              type="button"
+              className="btn btn-sm btn-primary"
+              onClick={() =>
+                onAskTutor(
+                  `请帮我按信号流和电源树拆解实战项目【Level ${project.level}：${project.title}】的原理图画板顺序、最容易画错烧板的 3 个坑，以及回板后万用表安全上电排查步骤`
+                )
+              }
+            >
+              <MessageCircleQuestion size={14} />
+              <span>问 AI：拆解本项目画板与 Debug</span>
+            </button>
+          )}
         </div>
 
         {/* Workspace Tabs */}
@@ -269,6 +286,19 @@ export const ProjectsLab: React.FC<ProjectsLabProps> = ({
                         >
                           <Calculator size={13} />
                           <span>去计算器算阻容值</span>
+                        </button>
+                      )}
+                      {onAskTutor && (
+                        <button
+                          type="button"
+                          className="tutor-chip"
+                          onClick={() =>
+                            onAskTutor(
+                              `在实战项目【Level ${project.level} ${project.title}】的「${blk.title}」模块里，每个关键器件为什么要按推荐值选？新手画 OrCAD 原理图时为什么容易踩「${blk.beginnerTrap}」这个坑，回板怎么用万用表验证？`
+                            )
+                          }
+                        >
+                          问 AI：怎么画这块不踩坑？
                         </button>
                       )}
                     </div>

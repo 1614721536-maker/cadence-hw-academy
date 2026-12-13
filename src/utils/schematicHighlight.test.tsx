@@ -2,7 +2,11 @@ import { describe, it, expect } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { CIRCUIT_BLOCKS } from '../data/circuitBlocks';
 import { CircuitBlockDiagram } from '../components/diagrams/CircuitBlockDiagrams';
-import { extractPartMatchTokens, matchSvgLabelTokens } from './schematicHighlight';
+import {
+  extractPartMatchTokens,
+  findMatchingKeyPart,
+  matchSvgLabelTokens,
+} from './schematicHighlight';
 
 describe('schematicHighlight component-to-SVG token matcher', () => {
   it('extracts clean refdes tokens including ranges and underscore variants', () => {
@@ -46,5 +50,16 @@ describe('schematicHighlight component-to-SVG token matcher', () => {
 
     // All 40 circuits should have interactive schematic matches
     expect(matchedCircuits).toBeGreaterThanOrEqual(38);
+  });
+
+  it('reverse-matches clicked SVG labels back to the exact keyPart card', () => {
+    const parts = [
+      { part: 'Q1 (高边 PMOS)', value: 'AOD4185' },
+      { part: 'D1 (10V 稳压管)', value: 'BZT52C10' },
+      { part: 'R1 (栅极下拉电阻)', value: '10kΩ' },
+    ];
+    expect(findMatchingKeyPart(['D1', '10V Zener'], parts)?.part).toBe('D1 (10V 稳压管)');
+    expect(findMatchingKeyPart(['Q1 (AOD4185 -40V)'], parts)?.part).toBe('Q1 (高边 PMOS)');
+    expect(findMatchingKeyPart(['VIN_24V'], parts)).toBeNull();
   });
 });

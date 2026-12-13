@@ -1,6 +1,10 @@
 import React, { useEffect, useRef } from 'react';
 import type { CircuitBlockId } from '../../types';
-import { extractPartMatchTokens, matchSvgLabelTokens } from '../../utils/schematicHighlight';
+import {
+  extractPartMatchTokens,
+  findMatchingKeyPart,
+  matchSvgLabelTokens,
+} from '../../utils/schematicHighlight';
 import { renderCircuitSchematicPart1 } from './CircuitSchematicsPart1';
 import { renderCircuitSchematicPart2 } from './CircuitSchematicsPart2';
 import { renderCircuitSchematicPart3 } from './CircuitSchematicsPart3';
@@ -13,6 +17,8 @@ export interface HighlightedPartRef {
 interface CircuitBlockDiagramProps {
   blockId: CircuitBlockId;
   highlightedPart?: HighlightedPartRef | null;
+  keyParts?: { part: string; value: string }[];
+  onSelectPart?: (part: { part: string; value: string }) => void;
 }
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -20,6 +26,8 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 export const CircuitBlockDiagram: React.FC<CircuitBlockDiagramProps> = ({
   blockId,
   highlightedPart,
+  keyParts,
+  onSelectPart,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -148,8 +156,65 @@ export const CircuitBlockDiagram: React.FC<CircuitBlockDiagramProps> = ({
     }
   }, [blockId, highlightedPart?.part, highlightedPart?.value]);
 
+  const handleDiagramClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!onSelectPart || !keyParts || keyParts.length === 0) return;
+    const svgEl = containerRef.current?.querySelector('svg');
+    if (!svgEl) return;
+
+    const clickedEl = e.target as Element | null;
+    if (!clickedEl || clickedEl === svgEl) return;
+
+    const labels: string[] = [];
+    // 1. Direct text click
+    if (clickedEl.tagName.toLowerCase() === 'text') {
+      labels.push(clickedEl.textContent ?? '');
+    }
+
+    // 2. Clicked inside a component <g> primitive -> collect all text labels in that <g>
+    let cur: Element | null = clickedEl;
+    while (cur && cur !== svgEl) {
+      if (cur.tagName.toLowerCase() === 'g') {
+        cur.querySelectorAll('text').forEach((t) => labels.push(t.textContent ?? ''));
+        break;
+      }
+      cur = cur.parentElement;
+    }
+
+    // 3. Clicked on a standalone IC <rect> directly under <svg> -> collect texts inside its bounds
+    if (labels.length === 0 && clickedEl.tagName.toLowerCase() === 'rect') {
+      const rx = parseFloat(clickedEl.getAttribute('x') ?? 'NaN');
+      const ry = parseFloat(clickedEl.getAttribute('y') ?? 'NaN');
+      const rw = parseFloat(clickedEl.getAttribute('width') ?? 'NaN');
+      const rh = parseFloat(clickedEl.getAttribute('height') ?? 'NaN');
+      if (Number.isFinite(rx) && Number.isFinite(ry) && rw <= 240 && rh <= 180) {
+        svgEl.querySelectorAll('text').forEach((t) => {
+          if (typeof t.getBBox !== 'function') return;
+          try {
+            const tb = t.getBBox();
+            const cx = tb.x + tb.width / 2;
+            const cy = tb.y + tb.height / 2;
+            if (cx >= rx - 4 && cx <= rx + rw + 4 && cy >= ry - 4 && cy <= ry + rh + 4) {
+              labels.push(t.textContent ?? '');
+            }
+          } catch {
+            // Ignore
+          }
+        });
+      }
+    }
+
+    const matched = findMatchingKeyPart(labels, keyParts);
+    if (matched) {
+      onSelectPart(matched);
+    }
+  };
+
   return (
-    <div ref={containerRef} className="diagram-box">
+    <div
+      ref={containerRef}
+      className={`diagram-box${onSelectPart ? ' diagram-box-clickable' : ''}`}
+      onClick={handleDiagramClick}
+    >
       {svg}
     </div>
   );
