@@ -3,9 +3,11 @@ import {
   SAMPLE_BUGGY_ORCAD_TRIPLE,
   SAMPLE_CLEAN_ORCAD_TRIPLE,
   auditOrcadDesign,
+  diffOrcadDesigns,
   generateAllegroPrefabSkill,
   generateAteScpiTestScript,
   generateOrcadBatchTcl,
+  parseCapacitorVoltageRating,
   parseOrcadNetlist,
   parseRailVoltage,
   parseResistanceOhms,
@@ -105,5 +107,58 @@ END.`,
     const ruleIds = new Set(auditOrcadDesign(design).map((f) => f.ruleId));
     expect(ruleIds.has('R10-XTAL-LOAD-CAP-MISSING')).toBe(true);
     expect(ruleIds.has('R11-RESET-NO-RC-FILTER')).toBe(true);
+  });
+
+  it('catches R12 cap derating, R13 isolation ground bridge, R14 diff bus & diffs revisions', () => {
+    expect(parseCapacitorVoltageRating('10uF_25V')).toBe(25);
+    expect(parseCapacitorVoltageRating('100nF/16V')).toBe(16);
+    expect(parseCapacitorVoltageRating('100nF')).toBeNull();
+
+    const chip = `FILE_TYPE=LIBRARY_PARTS;
+primitive 'C16V'; pin '1': PIN_NUMBER='(1)'; '2': PIN_NUMBER='(2)'; end_pin;
+  body PART_NAME='CAP'; JEDEC_TYPE='C0805'; VALUE='10uF_16V'; end_body; end_primitive;
+primitive 'C25V'; pin '1': PIN_NUMBER='(1)'; '2': PIN_NUMBER='(2)'; end_pin;
+  body PART_NAME='CAP'; JEDEC_TYPE='C0805'; VALUE='10uF_25V'; end_body; end_primitive;
+primitive 'R0'; pin '1': PIN_NUMBER='(1)'; '2': PIN_NUMBER='(2)'; end_pin;
+  body PART_NAME='RES'; JEDEC_TYPE='R0603'; VALUE='0R'; end_body; end_primitive;
+primitive 'SP3485'; pin 'A': PIN_NUMBER='(6)'; 'B': PIN_NUMBER='(7)'; 'GND': PIN_NUMBER='(5)'; end_pin;
+  body PART_NAME='SP3485'; JEDEC_TYPE='SOIC8'; VALUE='SP3485'; end_body; end_primitive;
+primitive 'J2'; pin '1': PIN_NUMBER='(1)'; '2': PIN_NUMBER='(2)'; end_pin;
+  body PART_NAME='CONN'; JEDEC_TYPE='HDR2'; VALUE='HDR2'; end_body; end_primitive;
+END.`;
+    const revA = parseOrcadNetlist({
+      pstchip: chip,
+      pstxprt: `FILE_TYPE=EXPANDEDPARTLIST;
+PART_NAME C1 'C16V':; PART_NAME C2 'C25V':; PART_NAME R_BR 'R0':; PART_NAME U1 'SP3485':; PART_NAME J1 'J2':; END.`,
+      pstxnet: `FILE_TYPE=EXPANDEDNETLIST;
+NET_NAME 'GND' '@D:1':; NODE_NAME C1 2 '@D:C1': '2':; NODE_NAME C2 2 '@D:C2': '2':; NODE_NAME R_BR 1 '@D:RB': '1':;
+NET_NAME 'GND_ISO' '@D:2':; NODE_NAME R_BR 2 '@D:RB': '2':; NODE_NAME U1 5 '@D:U1': 'GND':;
+NET_NAME '+24V_IN' '@D:3':; NODE_NAME C1 1 '@D:C1': '1':; NODE_NAME C2 1 '@D:C2': '1':;
+NET_NAME 'RS485_A' '@D:4':; NODE_NAME U1 6 '@D:U1': 'A':; NODE_NAME J1 1 '@D:J1': '1':;
+NET_NAME 'RS485_B' '@D:5':; NODE_NAME U1 7 '@D:U1': 'B':; NODE_NAME J1 2 '@D:J1': '2':;
+END.`,
+    });
+    const ids = new Set(auditOrcadDesign(revA).map((f) => f.ruleId));
+    expect(ids.has('R12-CAP-OVERVOLTAGE')).toBe(true);
+    expect(ids.has('R12-CAP-LOW-DERATING')).toBe(true);
+    expect(ids.has('R13-ISOLATION-GROUND-BRIDGE')).toBe(true);
+    expect(ids.has('R14-DIFF-BUS-NO-TERMINATION')).toBe(true);
+
+    const revB = parseOrcadNetlist({
+      pstchip: chip,
+      pstxprt: `FILE_TYPE=EXPANDEDPARTLIST;
+PART_NAME C1 'C25V':; PART_NAME C2 'C25V':; PART_NAME U1 'SP3485':; PART_NAME J1 'J2':; END.`,
+      pstxnet: `FILE_TYPE=EXPANDEDNETLIST;
+NET_NAME 'GND' '@D:1':; NODE_NAME C1 2 '@D:C1': '2':; NODE_NAME C2 2 '@D:C2': '2':;
+NET_NAME 'GND_ISO' '@D:2':; NODE_NAME U1 5 '@D:U1': 'GND':;
+NET_NAME '+24V_IN' '@D:3':; NODE_NAME C1 1 '@D:C1': '1':; NODE_NAME C2 1 '@D:C2': '1':;
+NET_NAME 'RS485_A' '@D:4':; NODE_NAME U1 6 '@D:U1': 'A':; NODE_NAME J1 1 '@D:J1': '1':;
+NET_NAME 'RS485_B' '@D:5':; NODE_NAME U1 7 '@D:U1': 'B':; NODE_NAME J1 2 '@D:J1': '2':;
+END.`,
+    });
+    const diff = diffOrcadDesigns(revA, revB);
+    expect(diff.removedParts).toEqual(['R_BR']);
+    expect(diff.changedParts.map((c) => c.refdes)).toEqual(['C1']);
+    expect(diff.changedNets.length).toBe(2);
   });
 });

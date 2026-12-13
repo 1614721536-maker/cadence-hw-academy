@@ -160,9 +160,23 @@ export function parseResistanceOhms(raw: string): number | null {
   return null;
 }
 
+export function parseCapacitorVoltageRating(raw: string): number | null {
+  if (!raw) return null;
+  const m = /(?:^|[\s_/,;-])(\d+(?:\.\d+)?)\s*V(?:$|[\s_/,;-])/i.exec(raw.trim());
+  if (!m) return null;
+  const v = parseFloat(m[1]);
+  return v >= 2 && v <= 1000 ? v : null;
+}
+
+export function isIsolatedGroundNet(netName: string): boolean {
+  const u = netName.trim().toUpperCase();
+  return /(ISO|485|CAN|SEC|FIELD)[_-]?GND|GND[_-]?(ISO|485|CAN|SEC|FIELD)/.test(u);
+}
+
 export function isGroundNet(netName: string): boolean {
   const u = netName.trim().toUpperCase();
   if (['0', 'GND', 'AGND', 'DGND', 'PGND', 'VSS', 'VSSA', 'EARTH'].includes(u)) return true;
+  if (isIsolatedGroundNet(u)) return true;
   return /(^|_)(A|D|P|CHASSIS_)?GND($|_|\d)/.test(u);
 }
 
@@ -701,6 +715,133 @@ export function auditOrcadDesign(design: OrcadNetlistDesign): OrcadAuditFinding[
     }
   }
 
+  // R12: Capacitor voltage derating check against connected supply rail
+  for (const part of Object.values(design.parts)) {
+    if (!hasPrefix(part.refdes, ['C'])) continue;
+    const vRated = parseCapacitorVoltageRating(part.value);
+    if (vRated === null) continue;
+    const connectedNets = Array.from(new Set((partNets[part.refdes] ?? []).map((p) => p.netName)));
+    if (connectedNets.length !== 2) continue;
+    const gndSide = connectedNets.filter((n) => isGroundNet(n));
+    const pwrSide = connectedNets.filter((n) => !isGroundNet(n));
+    if (gndSide.length === 1 && pwrSide.length === 1) {
+      const vRail = parseRailVoltage(pwrSide[0]);
+      if (vRail !== null) {
+        if (vRated < vRail) {
+          findings.push({
+            ruleId: 'R12-CAP-OVERVOLTAGE',
+            severity: 'CRITICAL',
+            sourceTag: '工业耐压降额铁律',
+            target: `${part.refdes} (${pwrSide[0]})`,
+            title: '电容额定耐压低于所在电源轨电压（上电必击穿炸电容！）',
+            detail: `电容 ${part.refdes} (${part.value}) 额定耐压仅 ${vRated}V，却接在 ${vRail}V 电源轨 '${pwrSide[0]}' 上！`,
+            fix: `立即更换耐压 >= ${Math.ceil(Math.max(vRail * 1.5, vRail + 10))}V 的同规格电容（24V 轨工业标配 50V X7R）。`,
+          });
+        } else if (vRail >= 5 && vRated < vRail * 1.4) {
+          findings.push({
+            ruleId: 'R12-CAP-LOW-DERATING',
+            severity: 'WARNING',
+            sourceTag: '工业耐压降额铁律',
+            target: `${part.refdes} (${pwrSide[0]})`,
+            title: '电源轨电容耐压降额余量不足（< 1.4× 轨压，MLCC 容值骤降）',
+            detail: `电容 ${part.refdes} (${part.value}, 额定 ${vRated}V) 接在 ${vRail}V 轨 '${pwrSide[0]}'，抗浪涌与直流偏压余量不足。`,
+            fix: '工业/ATE 规范按 >= 1.5×~2× 轨压选耐压（24V 轨用 50V、12V 轨用 25V、5V 轨用 10V/16V）。',
+          });
+        }
+      }
+    }
+  }
+
+  // R13: Cross-isolation ground bridge check (GND vs GND_ISO)
+  const isoGnds = new Set(Object.keys(design.nets).filter((n) => isIsolatedGroundNet(n)));
+  const priGnds = new Set(
+    Object.keys(design.nets).filter((n) => isGroundNet(n) && !isIsolatedGroundNet(n))
+  );
+  if (isoGnds.size > 0 && priGnds.size > 0) {
+    for (const part of Object.values(design.parts)) {
+      if (hasPrefix(part.refdes, ['T', 'U', 'IC', 'ISO', 'OK', 'OP'])) continue;
+      if (
+        hasPrefix(part.refdes, ['C']) &&
+        /(Y1|Y2|2KV|3KV|SAFETY)/i.test(`${part.value} ${part.partName}`)
+      ) {
+        continue;
+      }
+      const netsHere = new Set((partNets[part.refdes] ?? []).map((p) => p.netName));
+      const hitPri = Array.from(netsHere).filter((n) => priGnds.has(n));
+      const hitIso = Array.from(netsHere).filter((n) => isoGnds.has(n));
+      if (hitPri.length > 0 && hitIso.length > 0) {
+        findings.push({
+          ruleId: 'R13-ISOLATION-GROUND-BRIDGE',
+          severity: 'CRITICAL',
+          sourceTag: '隔离安全底线',
+          target: `${part.refdes} (${hitPri[0]} <-> ${hitIso[0]})`,
+          title: '非隔离器件将原边地与隔离地误短接（电气隔离彻底失效！）',
+          detail: `器件 ${part.refdes} (${part.value || part.partName}) 同时连接原边地 [${hitPri.join(', ')}] 与隔离地 [${hitIso.join(', ')}]，将直接破坏隔离屏障！`,
+          fix: '检查是否误用普通 0Ω 电阻/普通电容跨接两地；确需 EMI 泄放仅允许标明耐压的安规 Y 电容（如 1nF_2KV_Y1）。',
+        });
+      }
+    }
+  }
+
+  // R14: RS485 / CAN differential bus 120Ω termination resistor check
+  const netUpperMap = new Map<string, string>();
+  for (const n of Object.keys(design.nets)) {
+    netUpperMap.set(n.toUpperCase(), n);
+  }
+  const diffPairs: { kind: string; a: string; b: string }[] = [];
+  for (const [nu, orig] of netUpperMap.entries()) {
+    const m485 = /^(.*485[_-]?)(A|P)$/.exec(nu);
+    if (m485) {
+      const mate = `${m485[1]}${m485[2] === 'A' ? 'B' : 'N'}`;
+      const origB = netUpperMap.get(mate);
+      if (origB) diffPairs.push({ kind: 'RS485', a: orig, b: origB });
+    }
+    const mcan = /^(.*CAN[_-]?)H$/.exec(nu);
+    if (mcan) {
+      const origL = netUpperMap.get(`${mcan[1]}L`);
+      if (origL) diffPairs.push({ kind: 'CAN', a: orig, b: origL });
+    }
+  }
+
+  for (const pair of diffPairs) {
+    const bridging: { refdes: string; ohms: number | null }[] = [];
+    for (const nd of design.nets[pair.a]?.nodes ?? []) {
+      if (!hasPrefix(nd.refdes, ['R'])) continue;
+      const other = (partNets[nd.refdes] ?? []).map((p) => p.netName);
+      if (other.includes(pair.b)) {
+        bridging.push({
+          refdes: nd.refdes,
+          ohms: parseResistanceOhms(design.parts[nd.refdes]?.value ?? ''),
+        });
+      }
+    }
+    if (bridging.length === 0) {
+      findings.push({
+        ruleId: 'R14-DIFF-BUS-NO-TERMINATION',
+        severity: 'WARNING',
+        sourceTag: '工业总线可靠性',
+        target: `${pair.a} / ${pair.b}`,
+        title: `${pair.kind} 差分总线缺少 120Ω 终端匹配电阻（长线反射丢包高危）`,
+        detail: `检测到差分总线 '${pair.a}' 与 '${pair.b}' 间未跨接终端电阻 R*（即使非末端节点也建议画 120Ω 预留/跳帽位）。`,
+        fix: `在 ${pair.a} 与 ${pair.b} 间就近跨接 120Ω (0805/1206) 终端匹配电阻或配跳帽。`,
+      });
+    } else {
+      for (const b of bridging) {
+        if (b.ohms !== null && (b.ohms < 90 || b.ohms > 160)) {
+          findings.push({
+            ruleId: 'R14-DIFF-BUS-TERM-VALUE',
+            severity: 'WARNING',
+            sourceTag: '工业总线可靠性',
+            target: `${pair.a}/${pair.b} (${b.refdes})`,
+            title: `${pair.kind} 终端匹配电阻阻值偏离标准 120Ω`,
+            detail: `跨接在 '${pair.a}' 与 '${pair.b}' 间的 ${b.refdes} 阻值为 ${b.ohms}Ω，偏离双绞线 120Ω 特征阻抗。`,
+            fix: '更换为标准 120Ω (1%) 电阻。',
+          });
+        }
+      }
+    }
+  }
+
   findings.sort((a, b) => {
     if (a.severity !== b.severity) return a.severity === 'CRITICAL' ? -1 : 1;
     return a.ruleId.localeCompare(b.ruleId);
@@ -969,6 +1110,89 @@ def run_ate_bringup():
 if __name__ == "__main__":
     raise SystemExit(0 if run_ate_bringup() else 1)
 `;
+}
+
+export interface OrcadPartChange {
+  refdes: string;
+  oldValue: string;
+  newValue: string;
+  oldFootprint: string;
+  newFootprint: string;
+  oldPart: string;
+  newPart: string;
+}
+
+export interface OrcadNetChange {
+  net: string;
+  addedPins: string[];
+  removedPins: string[];
+}
+
+export interface OrcadNetlistDiff {
+  addedParts: string[];
+  removedParts: string[];
+  changedParts: OrcadPartChange[];
+  addedNets: string[];
+  removedNets: string[];
+  changedNets: OrcadNetChange[];
+}
+
+export function diffOrcadDesigns(
+  oldDesign: OrcadNetlistDesign,
+  newDesign: OrcadNetlistDesign
+): OrcadNetlistDiff {
+  const oldRefs = new Set(Object.keys(oldDesign.parts));
+  const newRefs = new Set(Object.keys(newDesign.parts));
+
+  const addedParts = Array.from(newRefs)
+    .filter((r) => !oldRefs.has(r))
+    .sort();
+  const removedParts = Array.from(oldRefs)
+    .filter((r) => !newRefs.has(r))
+    .sort();
+  const changedParts: OrcadPartChange[] = [];
+
+  for (const ref of Array.from(oldRefs).filter((r) => newRefs.has(r)).sort()) {
+    const op = oldDesign.parts[ref];
+    const np = newDesign.parts[ref];
+    if (op.value !== np.value || op.jedecType !== np.jedecType || op.partName !== np.partName) {
+      changedParts.push({
+        refdes: ref,
+        oldValue: op.value,
+        newValue: np.value,
+        oldFootprint: op.jedecType,
+        newFootprint: np.jedecType,
+        oldPart: op.partName,
+        newPart: np.partName,
+      });
+    }
+  }
+
+  const oldNetSet = new Set(Object.keys(oldDesign.nets));
+  const newNetSet = new Set(Object.keys(newDesign.nets));
+  const addedNets = Array.from(newNetSet)
+    .filter((n) => !oldNetSet.has(n))
+    .sort();
+  const removedNets = Array.from(oldNetSet)
+    .filter((n) => !newNetSet.has(n))
+    .sort();
+  const changedNets: OrcadNetChange[] = [];
+
+  for (const net of Array.from(oldNetSet).filter((n) => newNetSet.has(n)).sort()) {
+    const oldPins = new Set(oldDesign.nets[net].nodes.map((n) => `${n.refdes}.${n.pinNumber}`));
+    const newPins = new Set(newDesign.nets[net].nodes.map((n) => `${n.refdes}.${n.pinNumber}`));
+    const addedPins = Array.from(newPins)
+      .filter((p) => !oldPins.has(p))
+      .sort();
+    const removedPins = Array.from(oldPins)
+      .filter((p) => !newPins.has(p))
+      .sort();
+    if (addedPins.length > 0 || removedPins.length > 0) {
+      changedNets.push({ net, addedPins, removedPins });
+    }
+  }
+
+  return { addedParts, removedParts, changedParts, addedNets, removedNets, changedNets };
 }
 
 export const SAMPLE_BUGGY_ORCAD_TRIPLE = {

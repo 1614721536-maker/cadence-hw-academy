@@ -7,6 +7,7 @@ import {
   Download,
   FileCode2,
   FolderOpen,
+  GitCompareArrows,
   MessageCircleQuestion,
   ShieldAlert,
   Sigma,
@@ -18,6 +19,7 @@ import {
   SAMPLE_BUGGY_ORCAD_TRIPLE,
   SAMPLE_CLEAN_ORCAD_TRIPLE,
   auditOrcadDesign,
+  diffOrcadDesigns,
   generateAllegroPrefabSkill,
   generateAteScpiTestScript,
   generateOrcadBatchTcl,
@@ -25,7 +27,7 @@ import {
   solveE96FeedbackDivider,
 } from '../utils/orcadAuditor';
 
-export type AutomationTab = 'auditor' | 'solver' | 'scripts';
+export type AutomationTab = 'auditor' | 'diff' | 'solver' | 'scripts';
 
 interface AutomationViewProps {
   activeTab?: AutomationTab;
@@ -56,6 +58,18 @@ export const AutomationView: React.FC<AutomationViewProps> = ({
   const [showRawEditors, setShowRawEditors] = useState<boolean>(false);
   const [dragActive, setDragActive] = useState<boolean>(false);
 
+  // --- Tab 2: Rev A vs Rev B Netlist Diff State ---
+  const [revAFiles, setRevAFiles] = useState<{ pstchip: string; pstxprt: string; pstxnet: string }>(
+    SAMPLE_BUGGY_ORCAD_TRIPLE
+  );
+  const [revBFiles, setRevBFiles] = useState<{ pstchip: string; pstxprt: string; pstxnet: string }>(
+    SAMPLE_CLEAN_ORCAD_TRIPLE
+  );
+  const [revALabel, setRevALabel] = useState<string>('样例 Rev A（改版前：缺陷版）');
+  const [revBLabel, setRevBLabel] = useState<string>('样例 Rev B（改版后：修正良品版）');
+  const [revAIsSample, setRevAIsSample] = useState<boolean>(true);
+  const [revBIsSample, setRevBIsSample] = useState<boolean>(true);
+
   // --- Tab 2: E96 Declarative Divider Constraint Solver State ---
   const [vTarget, setVTarget] = useState<number>(3.3);
   const [vRef, setVRef] = useState<number>(0.596);
@@ -84,6 +98,52 @@ export const AutomationView: React.FC<AutomationViewProps> = ({
   const warningCount = findings.filter((f) => f.severity === 'WARNING').length;
   const partCount = Object.keys(parsedDesign.parts).length;
   const netCount = Object.keys(parsedDesign.nets).length;
+
+  const netlistDiff = useMemo(() => {
+    const oldD = parseOrcadNetlist(revAFiles);
+    const newD = parseOrcadNetlist(revBFiles);
+    return diffOrcadDesigns(oldD, newD);
+  }, [revAFiles, revBFiles]);
+
+  const loadRevFiles = async (which: 'A' | 'B', fileList: FileList | null) => {
+    if (!fileList || fileList.length === 0) return;
+    let chip = '';
+    let prt = '';
+    let net = '';
+    const names: string[] = [];
+    for (const file of Array.from(fileList)) {
+      const lower = file.name.toLowerCase();
+      const content = await file.text();
+      if (lower.includes('pstchip') || content.includes('FILE_TYPE=LIBRARY_PARTS')) {
+        chip = content;
+        names.push(file.name);
+      } else if (lower.includes('pstxprt') || content.includes('FILE_TYPE=EXPANDEDPARTLIST')) {
+        prt = content;
+        names.push(file.name);
+      } else if (lower.includes('pstxnet') || content.includes('FILE_TYPE=EXPANDEDNETLIST')) {
+        net = content;
+        names.push(file.name);
+      }
+    }
+    if (!chip && !prt && !net) return;
+    if (which === 'A') {
+      setRevAFiles((prev) =>
+        revAIsSample
+          ? { pstchip: chip, pstxprt: prt, pstxnet: net }
+          : { pstchip: chip || prev.pstchip, pstxprt: prt || prev.pstxprt, pstxnet: net || prev.pstxnet }
+      );
+      setRevAIsSample(false);
+      setRevALabel(`本地 Rev A：${names.join(' + ')}`);
+    } else {
+      setRevBFiles((prev) =>
+        revBIsSample
+          ? { pstchip: chip, pstxprt: prt, pstxnet: net }
+          : { pstchip: chip || prev.pstchip, pstxprt: prt || prev.pstxprt, pstxnet: net || prev.pstxnet }
+      );
+      setRevBIsSample(false);
+      setRevBLabel(`本地 Rev B：${names.join(' + ')}`);
+    }
+  };
 
   const dividerCandidates = useMemo(
     () => solveE96FeedbackDivider(vTarget, vRef, iMinUa, iMaxUa, 6),
@@ -220,7 +280,17 @@ export const AutomationView: React.FC<AutomationViewProps> = ({
           onClick={() => setTab('auditor')}
         >
           <ShieldAlert size={15} />
-          <span>OrCAD 网表自动审图器 (11 类规则)</span>
+          <span>OrCAD 网表自动审图器 (14 类规则)</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'diff'}
+          className={`tab-btn ${tab === 'diff' ? 'active' : ''}`}
+          onClick={() => setTab('diff')}
+        >
+          <GitCompareArrows size={15} />
+          <span>Rev A / B 改版网表 Diff</span>
         </button>
         <button
           type="button"
@@ -403,7 +473,7 @@ export const AutomationView: React.FC<AutomationViewProps> = ({
               <div className="flex-row" style={{ gap: '8px', fontWeight: 700, fontSize: '16px' }}>
                 <CheckCircle2 size={20} className="text-green" />
                 <span className="text-green">
-                  全部 11 类硬件防呆规则审查通过！未检出封装非法、VCAP 误接、自举电容接错、分压比失配、晶振缺负载电容或漏上拉隐患。
+                  全部 14 类硬件防呆规则审查通过！未检出封装非法、VCAP 误接、自举电容接错、分压比失配、电容耐压降额不足、跨隔离域短接或漏上拉/端接隐患。
                 </span>
               </div>
               <p className="text-muted" style={{ fontSize: '13px' }}>
@@ -465,7 +535,171 @@ export const AutomationView: React.FC<AutomationViewProps> = ({
       )}
 
       {/* =====================================================================
-          TAB 2: atopile-Style Declarative E96 Feedback Divider Solver
+          TAB 2 (New): Rev A vs Rev B Revision Netlist Diff (KiBot CI Idea)
+          ===================================================================== */}
+      {tab === 'diff' && (
+        <div className="stack-md">
+          <div className="callout callout-accent">
+            <strong className="text-accent">改版防误伤门禁（借鉴 KiBot 硬件 CI Diff）：</strong>
+            <span>
+              原理图改版最怕“改 A 功能时手抖改错了 B 电源的阻值或碰断了老网络”。分别拖入改版前（Rev A）与改版后（Rev B）的 <span className="inline-code">pst*.dat</span> 三件套，0.1 秒列出全部器件与网络连接变更！
+            </span>
+          </div>
+
+          <div className="grid-2">
+            <div className="card stack-sm">
+              <div className="flex-between flex-wrap" style={{ gap: '8px' }}>
+                <strong style={{ fontSize: '14px' }}>改版前 · Rev A</strong>
+                <label className="btn btn-sm btn-primary" style={{ cursor: 'pointer' }}>
+                  <FolderOpen size={13} />
+                  <span>选入 Rev A 网表</span>
+                  <input
+                    type="file"
+                    multiple
+                    accept=".dat,.txt"
+                    style={{ display: 'none' }}
+                    onChange={(e) => {
+                      void loadRevFiles('A', e.target.files);
+                      e.target.value = '';
+                    }}
+                  />
+                </label>
+              </div>
+              <span className="text-muted" style={{ fontSize: '12px' }}>
+                {revALabel}
+              </span>
+            </div>
+
+            <div className="card stack-sm">
+              <div className="flex-between flex-wrap" style={{ gap: '8px' }}>
+                <strong style={{ fontSize: '14px' }}>改版后 · Rev B</strong>
+                <label className="btn btn-sm btn-primary" style={{ cursor: 'pointer' }}>
+                  <FolderOpen size={13} />
+                  <span>选入 Rev B 网表</span>
+                  <input
+                    type="file"
+                    multiple
+                    accept=".dat,.txt"
+                    style={{ display: 'none' }}
+                    onChange={(e) => {
+                      void loadRevFiles('B', e.target.files);
+                      e.target.value = '';
+                    }}
+                  />
+                </label>
+              </div>
+              <span className="text-muted" style={{ fontSize: '12px' }}>
+                {revBLabel}
+              </span>
+            </div>
+          </div>
+
+          <div className="grid-4">
+            <div className="kpi-card">
+              <span className="kpi-label">新增器件</span>
+              <span className="kpi-value text-green">+{netlistDiff.addedParts.length}</span>
+              <span className="kpi-sub">Rev B 新放位号</span>
+            </div>
+            <div className="kpi-card">
+              <span className="kpi-label">删除器件</span>
+              <span className="kpi-value text-red">-{netlistDiff.removedParts.length}</span>
+              <span className="kpi-sub">Rev B 移除位号</span>
+            </div>
+            <div className="kpi-card">
+              <span className="kpi-label">改值 / 换封装器件</span>
+              <span className="kpi-value text-amber">{netlistDiff.changedParts.length}</span>
+              <span className="kpi-sub">重点核对防手抖</span>
+            </div>
+            <div className="kpi-card">
+              <span className="kpi-label">连接变动网络</span>
+              <span className="kpi-value text-accent">
+                {netlistDiff.changedNets.length + netlistDiff.addedNets.length + netlistDiff.removedNets.length}
+              </span>
+              <span className="kpi-sub">增/删/引脚改动网</span>
+            </div>
+          </div>
+
+          <div className="grid-2">
+            <div className="card stack-sm">
+              <h3 className="card-title">器件清单变更（BOM Diff）</h3>
+              {netlistDiff.addedParts.length > 0 && (
+                <div className="callout callout-green" style={{ fontSize: '12.5px' }}>
+                  <strong className="text-green">新增位号：</strong>
+                  <span className="mono">{netlistDiff.addedParts.join(', ')}</span>
+                </div>
+              )}
+              {netlistDiff.removedParts.length > 0 && (
+                <div className="callout callout-red" style={{ fontSize: '12.5px' }}>
+                  <strong className="text-red">移除位号：</strong>
+                  <span className="mono">{netlistDiff.removedParts.join(', ')}</span>
+                </div>
+              )}
+              {netlistDiff.changedParts.length > 0 && (
+                <div className="stack-sm">
+                  {netlistDiff.changedParts.map((cp) => (
+                    <div key={cp.refdes} className="callout callout-amber" style={{ fontSize: '12.5px' }}>
+                      <strong className="mono">{cp.refdes}</strong>：{cp.oldValue} ({cp.oldFootprint}) →{' '}
+                      <strong className="text-amber">
+                        {cp.newValue} ({cp.newFootprint})
+                      </strong>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {netlistDiff.addedParts.length === 0 &&
+                netlistDiff.removedParts.length === 0 &&
+                netlistDiff.changedParts.length === 0 && (
+                  <div className="text-muted" style={{ fontSize: '13px' }}>
+                    两版器件清单完全一致，无增删改。
+                  </div>
+                )}
+            </div>
+
+            <div className="card stack-sm">
+              <h3 className="card-title">电气网络变更（Netlist Diff）</h3>
+              {netlistDiff.addedNets.length > 0 && (
+                <div className="callout callout-green" style={{ fontSize: '12.5px' }}>
+                  <strong className="text-green">新增网络：</strong>
+                  <span className="mono">{netlistDiff.addedNets.join(', ')}</span>
+                </div>
+              )}
+              {netlistDiff.removedNets.length > 0 && (
+                <div className="callout callout-red" style={{ fontSize: '12.5px' }}>
+                  <strong className="text-red">删除网络：</strong>
+                  <span className="mono">{netlistDiff.removedNets.join(', ')}</span>
+                </div>
+              )}
+              {netlistDiff.changedNets.length > 0 && (
+                <div className="stack-sm" style={{ maxHeight: '260px', overflowY: 'auto' }}>
+                  {netlistDiff.changedNets.map((cn) => (
+                    <div key={cn.net} className="card-elevated" style={{ fontSize: '12px', padding: '8px 10px' }}>
+                      <div className="mono" style={{ fontWeight: 700, color: 'var(--accent)' }}>
+                        {cn.net}
+                      </div>
+                      {cn.addedPins.length > 0 && (
+                        <div className="text-green mono">+ 接入：{cn.addedPins.join(', ')}</div>
+                      )}
+                      {cn.removedPins.length > 0 && (
+                        <div className="text-red mono">- 断开：{cn.removedPins.join(', ')}</div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+              {netlistDiff.addedNets.length === 0 &&
+                netlistDiff.removedNets.length === 0 &&
+                netlistDiff.changedNets.length === 0 && (
+                  <div className="text-muted" style={{ fontSize: '13px' }}>
+                    两版网络连接拓扑完全一致。
+                  </div>
+                )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* =====================================================================
+          TAB 3: atopile-Style Declarative E96 Feedback Divider Solver
           ===================================================================== */}
       {tab === 'solver' && (
         <div className="stack-md">

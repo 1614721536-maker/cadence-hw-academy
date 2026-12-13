@@ -36,7 +36,7 @@ interface SearchModalProps {
   onOpenCircuitBlock: (blockId: CircuitBlockId) => void;
   onOpenProject: (projectId: string) => void;
   onOpenCheatsheet: (tab: CheatCategory, query?: string) => void;
-  onOpenAutomation?: (tab?: 'auditor' | 'solver' | 'scripts') => void;
+  onOpenAutomation?: (tab?: 'auditor' | 'diff' | 'solver' | 'scripts') => void;
   onOpenQuizQuestion: (questionId: string) => void;
 }
 
@@ -242,9 +242,16 @@ export const SearchModal: React.FC<SearchModalProps> = ({
       {
         id: 'auto-auditor',
         badge: '自动化 · 网表审图',
-        title: 'OrCAD 物理网表自动防呆审图器（11 类烧板/投板隐患秒查）',
-        subtitle: '本地解析 pstchip/pstxprt/pstxnet：自动拦截 VCAP 误接、自举电容接地、FB 分压填反、晶振漏电容、NRST 浮空与 ALG0036',
-        kw: 'orcad 网表 自动审图 pstxnet pstxprt pstchip vcap 自举 fb 分压 i2c alg0036 晶振 xtal nrst 复位 硬件自动化',
+        title: 'OrCAD 物理网表自动防呆审图器（14 类烧板/投板隐患秒查）',
+        subtitle: '本地解析 pstchip/pstxprt/pstxnet：自动拦截耐压降额不足、跨隔离域短接、RS485/CAN 缺120Ω、自举电容接地与 ALG0036',
+        kw: 'orcad 网表 自动审图 pstxnet pstxprt pstchip vcap 自举 fb 分压 i2c alg0036 晶振 xtal nrst 复位 耐压 降额 隔离 rs485 can 120 硬件自动化',
+      },
+      {
+        id: 'auto-diff',
+        badge: '自动化 · 改版 Diff',
+        title: 'OrCAD Rev A / B 改版网表与 BOM 一键 Diff 对比（防手抖改坏老电路）',
+        subtitle: '对比新旧两版 pst*.dat，秒级列出新增/删除/改值器件与引脚连接变动网络',
+        kw: 'diff 对比 改版 rev bom 网表 差异 kibot 硬件自动化',
       },
       {
         id: 'auto-solver',
@@ -325,11 +332,13 @@ export const SearchModal: React.FC<SearchModalProps> = ({
         break;
       case 'automation': {
         const targetTab =
-          item.targetId === 'auto-solver'
-            ? 'solver'
-            : item.targetId === 'auto-scripts'
-              ? 'scripts'
-              : 'auditor';
+          item.targetId === 'auto-diff'
+            ? 'diff'
+            : item.targetId === 'auto-solver'
+              ? 'solver'
+              : item.targetId === 'auto-scripts'
+                ? 'scripts'
+                : 'auditor';
         onOpenAutomation?.(targetTab);
         break;
       }
