@@ -19,6 +19,7 @@ import {
   SAMPLE_CLEAN_ORCAD_TRIPLE,
   auditOrcadDesign,
   generateAllegroPrefabSkill,
+  generateAteScpiTestScript,
   generateOrcadBatchTcl,
   parseOrcadNetlist,
   solveE96FeedbackDivider,
@@ -66,6 +67,11 @@ export const AutomationView: React.FC<AutomationViewProps> = ({
   const [trimFpSpaces, setTrimFpSpaces] = useState<boolean>(true);
   const [skillCmdName, setSkillCmdName] = useState<string>('prefab_check');
   const [powerNetsInput, setPowerNetsInput] = useState<string>('+24V, +12V, +5V, +3V3, +1V8');
+  const [ateBoardModel, setAteBoardModel] = useState<string>('ATE_24V_SUBCARD');
+  const [ateVinVolts, setAteVinVolts] = useState<number>(24);
+  const [ateCurrentLimitMa, setAteCurrentLimitMa] = useState<number>(150);
+  const [ateComPort, setAteComPort] = useState<string>('COM3');
+  const [ateRailsCsv, setAteRailsCsv] = useState<string>('+24V_PROT=24.0, +5V=5.0, +3V3=3.3, +1V8=1.8');
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const parsedDesign = useMemo(
@@ -105,6 +111,18 @@ export const AutomationView: React.FC<AutomationViewProps> = ({
       powerNets: rails,
     });
   }, [skillCmdName, powerNetsInput]);
+
+  const ateScpiScript = useMemo(
+    () =>
+      generateAteScpiTestScript({
+        boardModel: ateBoardModel,
+        vinVolts: ateVinVolts,
+        currentLimitMa: ateCurrentLimitMa,
+        comPort: ateComPort,
+        railsCsv: ateRailsCsv,
+      }),
+    [ateBoardModel, ateVinVolts, ateCurrentLimitMa, ateComPort, ateRailsCsv]
+  );
 
   const handleFilesSelected = async (fileList: FileList | null) => {
     if (!fileList || fileList.length === 0) return;
@@ -202,7 +220,7 @@ export const AutomationView: React.FC<AutomationViewProps> = ({
           onClick={() => setTab('auditor')}
         >
           <ShieldAlert size={15} />
-          <span>OrCAD 网表自动审图器 (9 类规则)</span>
+          <span>OrCAD 网表自动审图器 (11 类规则)</span>
         </button>
         <button
           type="button"
@@ -385,7 +403,7 @@ export const AutomationView: React.FC<AutomationViewProps> = ({
               <div className="flex-row" style={{ gap: '8px', fontWeight: 700, fontSize: '16px' }}>
                 <CheckCircle2 size={20} className="text-green" />
                 <span className="text-green">
-                  全部 9 类硬件防呆规则审查通过！未检出封装非法、VCAP 误接、自举电容接错、分压比失配或漏上拉隐患。
+                  全部 11 类硬件防呆规则审查通过！未检出封装非法、VCAP 误接、自举电容接错、分压比失配、晶振缺负载电容或漏上拉隐患。
                 </span>
               </div>
               <p className="text-muted" style={{ fontSize: '13px' }}>
@@ -593,125 +611,215 @@ export const AutomationView: React.FC<AutomationViewProps> = ({
       )}
 
       {/* =====================================================================
-          TAB 3: OrCAD Capture Tcl & Allegro SKILL Batch Script Generator
+          TAB 3: OrCAD Tcl, Allegro SKILL & L4 ATE SCPI Batch Script Generator
           ===================================================================== */}
       {tab === 'scripts' && (
-        <div className="grid-2">
-          {/* OrCAD Tcl Generator */}
-          <div className="card stack-md">
-            <div className="flex-between flex-wrap">
+        <div className="stack-md">
+          <div className="grid-2">
+            {/* OrCAD Tcl Generator */}
+            <div className="card stack-md">
+              <div className="flex-between flex-wrap">
+                <div className="stack-sm" style={{ gap: '2px' }}>
+                  <h2 className="card-title">
+                    <Sparkles size={16} className="text-accent" />
+                    <span>OrCAD Capture Tcl 封装清洗与属性审查脚本</span>
+                  </h2>
+                  <span className="text-muted" style={{ fontSize: '12px' }}>
+                    一键遍历全工程所有原理图页，自动裁掉封装首尾空格（根治 ALG0036）并列出漏填属性器件
+                  </span>
+                </div>
+              </div>
+
+              <label className="field">
+                <span className="field-label">必填 BOM 属性检查列（逗号分隔）</span>
+                <input
+                  type="text"
+                  className="input mono"
+                  value={requiredPropsInput}
+                  onChange={(e) => setRequiredPropsInput(e.target.value)}
+                  placeholder="MPN, Voltage, Tolerance"
+                />
+              </label>
+
+              <label className="checklist-item" style={{ padding: '8px 12px' }}>
+                <input
+                  type="checkbox"
+                  checked={trimFpSpaces}
+                  onChange={(e) => setTrimFpSpaces(e.target.checked)}
+                />
+                <span style={{ fontSize: '13px' }}>
+                  自动原地修复（Trim）器件 PCB Footprint 属性中的首尾多余空格
+                </span>
+              </label>
+
+              <div className="flex-row flex-wrap" style={{ gap: '8px' }}>
+                <button
+                  type="button"
+                  className={`btn btn-sm ${copiedId === 'tcl' ? 'btn-success' : 'btn-primary'}`}
+                  onClick={() => void copyText('tcl', tclScript)}
+                >
+                  {copiedId === 'tcl' ? <Check size={14} /> : <Copy size={14} />}
+                  <span>{copiedId === 'tcl' ? '已复制 Tcl 脚本' : '复制 Tcl 脚本'}</span>
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => downloadScript('orcad_batch_audit.tcl', tclScript)}
+                >
+                  <Download size={14} />
+                  <span>下载 orcad_batch_audit.tcl</span>
+                </button>
+              </div>
+
+              <pre className="code-block" style={{ maxHeight: '340px', overflowY: 'auto' }}>
+                {tclScript}
+              </pre>
+            </div>
+
+            {/* Allegro SKILL Generator */}
+            <div className="card stack-md">
               <div className="stack-sm" style={{ gap: '2px' }}>
                 <h2 className="card-title">
-                  <Sparkles size={16} className="text-accent" />
-                  <span>OrCAD Capture Tcl 封装清洗与属性审查脚本</span>
+                  <Terminal size={16} className="text-green" />
+                  <span>Allegro SKILL 投板前“四零门禁”与电源高亮脚本</span>
                 </h2>
                 <span className="text-muted" style={{ fontSize: '12px' }}>
-                  一键遍历全工程所有原理图页，自动裁掉封装首尾空格（根治 ALG0036）并列出漏填属性器件
+                  注册自定义命令一键弹窗核验 Unplaced / Unrouted / DRC / 过期动态铜皮，并一键高亮主干电源轨
                 </span>
+              </div>
+
+              <label className="field">
+                <span className="field-label">自定义四零终检命令名</span>
+                <input
+                  type="text"
+                  className="input mono"
+                  value={skillCmdName}
+                  onChange={(e) => setSkillCmdName(e.target.value)}
+                  placeholder="prefab_check"
+                />
+              </label>
+
+              <label className="field">
+                <span className="field-label">一键高亮主干电源网络名（逗号分隔）</span>
+                <input
+                  type="text"
+                  className="input mono"
+                  value={powerNetsInput}
+                  onChange={(e) => setPowerNetsInput(e.target.value)}
+                  placeholder="+24V, +12V, +5V, +3V3, +1V8"
+                />
+              </label>
+
+              <div className="flex-row flex-wrap" style={{ gap: '8px' }}>
+                <button
+                  type="button"
+                  className={`btn btn-sm ${copiedId === 'skill' ? 'btn-success' : 'btn-primary'}`}
+                  onClick={() => void copyText('skill', skillScript)}
+                >
+                  {copiedId === 'skill' ? <Check size={14} /> : <Copy size={14} />}
+                  <span>{copiedId === 'skill' ? '已复制 SKILL 脚本' : '复制 SKILL 脚本'}</span>
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => downloadScript('allegro_prefab_check.il', skillScript)}
+                >
+                  <Download size={14} />
+                  <span>下载 allegro_prefab_check.il</span>
+                </button>
+              </div>
+
+              <pre className="code-block" style={{ maxHeight: '340px', overflowY: 'auto' }}>
+                {skillScript}
+              </pre>
+            </div>
+          </div>
+
+          {/* L4 ATE SCPI + Serial Automated Bench Bring-up Script Generator */}
+          <div className="card stack-md">
+            <div className="flex-between flex-wrap" style={{ gap: '10px' }}>
+              <div className="stack-sm" style={{ gap: '2px' }}>
+                <h2 className="card-title">
+                  <ShieldAlert size={16} className="text-amber" />
+                  <span>L4 ATE 程控电源 + 串口自动化上电验收脚本（OpenHTF 熔断架构 · PyVISA SCPI）</span>
+                </h2>
+                <span className="text-muted" style={{ fontSize: '12px' }}>
+                  借鉴 Google OpenHTF 安全门禁：限流上电触及 CC 立即熔断关电，配合 Bring-up 固件自动验收电源轨与 I2C/SPI，并在 finally 强制下电防烧板
+                </span>
+              </div>
+              <div className="flex-row flex-wrap" style={{ gap: '8px' }}>
+                <button
+                  type="button"
+                  className={`btn btn-sm ${copiedId === 'scpi' ? 'btn-success' : 'btn-primary'}`}
+                  onClick={() => void copyText('scpi', ateScpiScript)}
+                >
+                  {copiedId === 'scpi' ? <Check size={14} /> : <Copy size={14} />}
+                  <span>{copiedId === 'scpi' ? '已复制 Python 脚本' : '复制 Python 脚本'}</span>
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => downloadScript('ate_bringup_test.py', ateScpiScript)}
+                >
+                  <Download size={14} />
+                  <span>下载 ate_bringup_test.py</span>
+                </button>
               </div>
             </div>
 
-            <label className="field">
-              <span className="field-label">必填 BOM 属性检查列（逗号分隔）</span>
-              <input
-                type="text"
-                className="input mono"
-                value={requiredPropsInput}
-                onChange={(e) => setRequiredPropsInput(e.target.value)}
-                placeholder="MPN, Voltage, Tolerance"
-              />
-            </label>
-
-            <label className="checklist-item" style={{ padding: '8px 12px' }}>
-              <input
-                type="checkbox"
-                checked={trimFpSpaces}
-                onChange={(e) => setTrimFpSpaces(e.target.checked)}
-              />
-              <span style={{ fontSize: '13px' }}>
-                自动原地修复（Trim）器件 PCB Footprint 属性中的首尾多余空格
-              </span>
-            </label>
-
-            <div className="flex-row flex-wrap" style={{ gap: '8px' }}>
-              <button
-                type="button"
-                className={`btn btn-sm ${copiedId === 'tcl' ? 'btn-success' : 'btn-primary'}`}
-                onClick={() => void copyText('tcl', tclScript)}
-              >
-                {copiedId === 'tcl' ? <Check size={14} /> : <Copy size={14} />}
-                <span>{copiedId === 'tcl' ? '已复制 Tcl 脚本' : '复制 Tcl 脚本'}</span>
-              </button>
-              <button
-                type="button"
-                className="btn btn-sm"
-                onClick={() => downloadScript('orcad_batch_audit.tcl', tclScript)}
-              >
-                <Download size={14} />
-                <span>下载 orcad_batch_audit.tcl</span>
-              </button>
-            </div>
-
-            <pre className="code-block" style={{ maxHeight: '360px', overflowY: 'auto' }}>
-              {tclScript}
-            </pre>
-          </div>
-
-          {/* Allegro SKILL Generator */}
-          <div className="card stack-md">
-            <div className="stack-sm" style={{ gap: '2px' }}>
-              <h2 className="card-title">
-                <Terminal size={16} className="text-green" />
-                <span>Allegro SKILL 投板前“四零门禁”与电源高亮脚本</span>
-              </h2>
-              <span className="text-muted" style={{ fontSize: '12px' }}>
-                注册自定义命令一键弹窗核验 Unplaced / Unrouted / DRC / 过期动态铜皮，并一键高亮主干电源轨
-              </span>
+            <div className="grid-4">
+              <label className="field">
+                <span className="field-label">被测板型号</span>
+                <input
+                  type="text"
+                  className="input mono"
+                  value={ateBoardModel}
+                  onChange={(e) => setAteBoardModel(e.target.value)}
+                />
+              </label>
+              <label className="field">
+                <span className="field-label">程控上电电压 (V)</span>
+                <input
+                  type="number"
+                  step="0.5"
+                  className="input mono"
+                  value={ateVinVolts}
+                  onChange={(e) => setAteVinVolts(parseFloat(e.target.value) || 0)}
+                />
+              </label>
+              <label className="field">
+                <span className="field-label">防冒烟限流阈值 (mA)</span>
+                <input
+                  type="number"
+                  step="10"
+                  className="input mono"
+                  value={ateCurrentLimitMa}
+                  onChange={(e) => setAteCurrentLimitMa(parseFloat(e.target.value) || 50)}
+                />
+              </label>
+              <label className="field">
+                <span className="field-label">Bring-up 串口号</span>
+                <input
+                  type="text"
+                  className="input mono"
+                  value={ateComPort}
+                  onChange={(e) => setAteComPort(e.target.value)}
+                />
+              </label>
             </div>
 
             <label className="field">
-              <span className="field-label">自定义四零终检命令名</span>
+              <span className="field-label">电源树目标电压清单（格式：网名=标称电压，逗号分隔）</span>
               <input
                 type="text"
                 className="input mono"
-                value={skillCmdName}
-                onChange={(e) => setSkillCmdName(e.target.value)}
-                placeholder="prefab_check"
+                value={ateRailsCsv}
+                onChange={(e) => setAteRailsCsv(e.target.value)}
               />
             </label>
 
-            <label className="field">
-              <span className="field-label">一键高亮主干电源网络名（逗号分隔）</span>
-              <input
-                type="text"
-                className="input mono"
-                value={powerNetsInput}
-                onChange={(e) => setPowerNetsInput(e.target.value)}
-                placeholder="+24V, +12V, +5V, +3V3, +1V8"
-              />
-            </label>
-
-            <div className="flex-row flex-wrap" style={{ gap: '8px' }}>
-              <button
-                type="button"
-                className={`btn btn-sm ${copiedId === 'skill' ? 'btn-success' : 'btn-primary'}`}
-                onClick={() => void copyText('skill', skillScript)}
-              >
-                {copiedId === 'skill' ? <Check size={14} /> : <Copy size={14} />}
-                <span>{copiedId === 'skill' ? '已复制 SKILL 脚本' : '复制 SKILL 脚本'}</span>
-              </button>
-              <button
-                type="button"
-                className="btn btn-sm"
-                onClick={() => downloadScript('allegro_prefab_check.il', skillScript)}
-              >
-                <Download size={14} />
-                <span>下载 allegro_prefab_check.il</span>
-              </button>
-            </div>
-
-            <pre className="code-block" style={{ maxHeight: '360px', overflowY: 'auto' }}>
-              {skillScript}
+            <pre className="code-block" style={{ maxHeight: '340px', overflowY: 'auto' }}>
+              {ateScpiScript}
             </pre>
           </div>
         </div>

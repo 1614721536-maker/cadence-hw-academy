@@ -4,6 +4,7 @@ import {
   SAMPLE_CLEAN_ORCAD_TRIPLE,
   auditOrcadDesign,
   generateAllegroPrefabSkill,
+  generateAteScpiTestScript,
   generateOrcadBatchTcl,
   parseOrcadNetlist,
   parseRailVoltage,
@@ -71,5 +72,38 @@ describe('orcadAuditor browser-local hardware automation engine', () => {
     });
     expect(skill).toContain('axlCmdRegister("prefab_check"');
     expect(skill).toContain('axlDBGetDesign()');
+
+    const scpi = generateAteScpiTestScript({
+      boardModel: 'ATE_24V_CARD',
+      vinVolts: 24,
+      currentLimitMa: 150,
+      comPort: 'COM4',
+      railsCsv: '+3V3=3.3, +5V=5.0',
+    });
+    expect(scpi).toContain('OUTP CH1,OFF');
+    expect(scpi).toContain('COM4');
+  });
+
+  it('catches passive crystal missing load capacitors (R10) and floating NRST (R11)', () => {
+    const design = parseOrcadNetlist({
+      pstchip: `FILE_TYPE=LIBRARY_PARTS;
+primitive 'MCU'; pin 'OSC_IN': PIN_NUMBER='(5)'; 'OSC_OUT': PIN_NUMBER='(6)'; 'NRST': PIN_NUMBER='(7)'; end_pin;
+  body PART_NAME='STM32'; JEDEC_TYPE='LQFP48'; VALUE='STM32F103'; end_body; end_primitive;
+primitive 'XTAL'; pin '1': PIN_NUMBER='(1)'; '2': PIN_NUMBER='(2)'; end_pin;
+  body PART_NAME='XTAL'; JEDEC_TYPE='HC49S'; VALUE='8MHz'; end_body; end_primitive;
+primitive 'TP'; pin '1': PIN_NUMBER='(1)'; end_pin;
+  body PART_NAME='TP'; JEDEC_TYPE='TP1'; VALUE='TP'; end_body; end_primitive;
+END.`,
+      pstxprt: `FILE_TYPE=EXPANDEDPARTLIST;
+PART_NAME U1 'MCU':; PART_NAME Y1 'XTAL':; PART_NAME TP1 'TP':; END.`,
+      pstxnet: `FILE_TYPE=EXPANDEDNETLIST;
+NET_NAME 'HSE_IN' '@D:1':; NODE_NAME U1 5 '@D:U1': 'OSC_IN':; NODE_NAME Y1 1 '@D:Y1': '1':;
+NET_NAME 'HSE_OUT' '@D:2':; NODE_NAME U1 6 '@D:U1': 'OSC_OUT':; NODE_NAME Y1 2 '@D:Y1': '2':;
+NET_NAME 'MCU_NRST' '@D:3':; NODE_NAME U1 7 '@D:U1': 'NRST':; NODE_NAME TP1 1 '@D:TP1': '1':;
+END.`,
+    });
+    const ruleIds = new Set(auditOrcadDesign(design).map((f) => f.ruleId));
+    expect(ruleIds.has('R10-XTAL-LOAD-CAP-MISSING')).toBe(true);
+    expect(ruleIds.has('R11-RESET-NO-RC-FILTER')).toBe(true);
   });
 });

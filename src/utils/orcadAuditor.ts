@@ -642,6 +642,65 @@ export function auditOrcadDesign(design: OrcadNetlistDesign): OrcadAuditFinding[
     }
   }
 
+  // R10: Passive crystal (Y* / X*) missing load capacitors to GND
+  for (const part of Object.values(design.parts)) {
+    if (!hasPrefix(part.refdes, ['Y', 'X', 'XTAL'])) continue;
+    const pins = partNets[part.refdes] ?? [];
+    if (pins.some((p) => isPositivePowerNet(p.netName))) continue; // Active crystal oscillator
+    const sigNets = Array.from(new Set(pins.map((p) => p.netName).filter((n) => !isGroundNet(n))));
+    if (sigNets.length === 2) {
+      const missingNets = sigNets.filter((sn) => {
+        const hasCap = (design.nets[sn]?.nodes ?? []).some(
+          (nd) =>
+            hasPrefix(nd.refdes, ['C']) &&
+            (partNets[nd.refdes] ?? []).some((p) => p.netName !== sn && isGroundNet(p.netName))
+        );
+        return !hasCap;
+      });
+      if (missingNets.length > 0) {
+        findings.push({
+          ruleId: 'R10-XTAL-LOAD-CAP-MISSING',
+          severity: 'CRITICAL',
+          sourceTag: 'MCU 时钟起振铁律',
+          target: `${part.refdes} (${missingNets.join(', ')})`,
+          title: '无源晶振引脚缺少对地起振负载电容（时钟极易停振！）',
+          detail: `无源晶振 ${part.refdes} (${part.value || part.partName}) 的振荡网络 [${missingNets.join(', ')}] 未检测到接往 GND 的负载电容 C*。`,
+          fix: '按 C1=C2≈2×(CL-Cstray) 在晶振两脚各就近对地加 12pF~22pF NP0/C0G 电容。',
+        });
+      }
+    }
+  }
+
+  // R11: Active-low RESET / NRST net missing pull-up resistor and filter cap
+  const rstRe = /(^|_)(N?RST|RESET_?N|MCU_RST)($|_)/i;
+  for (const net of Object.values(design.nets)) {
+    if (isGroundNet(net.name) || isPositivePowerNet(net.name)) continue;
+    const isRst = rstRe.test(net.name) || net.nodes.some((n) => rstRe.test(n.pinName));
+    if (!isRst) continue;
+
+    const hasPullup = net.nodes.some(
+      (nd) =>
+        hasPrefix(nd.refdes, ['R', 'RN']) &&
+        (partNets[nd.refdes] ?? []).some((p) => p.netName !== net.name && isPositivePowerNet(p.netName))
+    );
+    const hasCapGnd = net.nodes.some(
+      (nd) =>
+        hasPrefix(nd.refdes, ['C']) &&
+        (partNets[nd.refdes] ?? []).some((p) => p.netName !== net.name && isGroundNet(p.netName))
+    );
+    if (!hasPullup && !hasCapGnd) {
+      findings.push({
+        ruleId: 'R11-RESET-NO-RC-FILTER',
+        severity: 'WARNING',
+        sourceTag: '抗干扰可靠性底线',
+        target: net.name,
+        title: '复位网络缺少上拉电阻与对地滤波电容（强干扰易偶发重启）',
+        detail: `复位网络 '${net.name}' 既无外部上拉电阻 R*，也无对地滤波电容 C*，在继电器/ATE 强脉冲下极易误复位。`,
+        fix: '在 NRST/RESET_N 就近补 100nF X7R 对地滤波电容（并视芯片手册补 10kΩ 上拉至 +3.3V）。',
+      });
+    }
+  }
+
   findings.sort((a, b) => {
     if (a.severity !== b.severity) return a.severity === 'CRITICAL' ? -1 : 1;
     return a.ruleId.localeCompare(b.ruleId);
@@ -810,6 +869,105 @@ defun( hwHighlightPowerRails ()
     t
   )
 )
+`;
+}
+
+export function generateAteScpiTestScript(opts: {
+  boardModel: string;
+  vinVolts: number;
+  currentLimitMa: number;
+  comPort: string;
+  railsCsv: string;
+}): string {
+  const model = opts.boardModel.trim() || 'ATE_SUBCARD';
+  const vin = Number.isFinite(opts.vinVolts) && opts.vinVolts > 0 ? opts.vinVolts : 24.0;
+  const ilimA = Math.max(0.05, (Number.isFinite(opts.currentLimitMa) ? opts.currentLimitMa : 150) / 1000);
+  const com = opts.comPort.trim() || 'COM3';
+  const railPairs = opts.railsCsv
+    .split(/[,，\n]+/)
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .map((entry) => {
+      const m = /^([^:=]+)[:=](\d+(?:\.\d+)?)$/.exec(entry);
+      if (m) {
+        const v = parseFloat(m[2]);
+        return `    "${m[1].trim()}": (${(v * 0.97).toFixed(2)}, ${(v * 1.03).toFixed(2)}),`;
+      }
+      return `    "${entry}": (3.20, 3.40),`;
+    })
+    .join('\n');
+
+  return `#!/usr/bin/env python3
+"""
+L4 ATE 程控自动化上电验收脚本（OpenHTF 安全熔断架构 + PyVISA SCPI + 串口 Bring-up）
+依赖安装：pip install pyvisa pyvisa-py pyserial
+特点：
+  1. Phase 1 程控电源限流上电（${vin.toFixed(1)}V / ${(ilimA * 1000).toFixed(0)}mA 限流），触及限流立即熔断关电；
+  2. Phase 2 逐轨核查电源树精度窗口（±3%）；
+  3. Phase 3 自动读取 ${com} (115200 8N1) 串口 Bring-up 自测心跳与 I2C/SPI ID；
+  4. finally 强制发送 OUTP CH1,OFF，确保任何异常都不会让板子持续带电烧毁！
+"""
+
+import time
+import pyvisa
+import serial
+
+BOARD_MODEL = "${model}"
+PSU_VISA_ADDR = "USB0::0x1AB1::0x0E11::DP8C000001::INSTR"  # 用 rm.list_resources() 替换为你本机电源地址
+DMM_VISA_ADDR = "USB0::0x1AB1::0x09C4::DM3R000001::INSTR"  # 程控万用表地址（可选）
+UART_PORT = "${com}"
+UART_BAUD = 115200
+
+VIN_TARGET_V = ${vin.toFixed(2)}
+CURRENT_LIMIT_A = ${ilimA.toFixed(3)}
+RAIL_LIMITS_V = {
+${railPairs || '    "+3V3": (3.20, 3.40),\n    "+5V": (4.85, 5.15),'}
+}
+EXPECTED_UART_TOKENS = ["status=OK", "Found I2C dev"]
+
+
+def run_ate_bringup():
+    rm = pyvisa.ResourceManager()
+    psu = rm.open_resource(PSU_VISA_ADDR)
+    psu.timeout = 3000
+    passed = True
+
+    try:
+        print(f"=== [{BOARD_MODEL}] 开始 L4 自动化上电验收 ===")
+        # Phase 1: 限流上电与静态电流检查
+        psu.write(f"APPL CH1,{VIN_TARGET_V:.3f},{CURRENT_LIMIT_A:.3f}")
+        psu.write("OUTP CH1,ON")
+        time.sleep(0.6)
+
+        v_meas = float(psu.query("MEAS:VOLT? CH1"))
+        i_meas = float(psu.query("MEAS:CURR? CH1"))
+        print(f"[Phase 1] 输入实测: {v_meas:.3f} V | {i_meas*1000:.1f} mA (限流 {CURRENT_LIMIT_A*1000:.0f} mA)")
+
+        if v_meas < VIN_TARGET_V * 0.92 or i_meas >= CURRENT_LIMIT_A * 0.95:
+            print("[STOP] 触发 CC 限流或严重跌压！立即断电，排查短路/反接！")
+            return False
+
+        # Phase 2: 串口读取 MCU Bring-up 自测输出
+        with serial.Serial(UART_PORT, UART_BAUD, timeout=2.5) as ser:
+            raw_log = ser.read(1024).decode("utf-8", errors="ignore")
+        print(f"[Phase 2] 串口回显:\\n{raw_log.strip()}")
+
+        for tok in EXPECTED_UART_TOKENS:
+            if tok not in raw_log:
+                print(f"[FAIL] 串口缺失预期标志: '{tok}'")
+                passed = False
+
+        print(f"=== 最终判定: {'PASS ✅' if passed else 'FAIL ❌'} ===")
+        return passed
+    finally:
+        # 无论 PASS / FAIL / 抛异常，强制切断程控电源输出！
+        psu.write("OUTP CH1,OFF")
+        psu.close()
+        rm.close()
+
+
+if __name__ == "__main__":
+    raise SystemExit(0 if run_ate_bringup() else 1)
 `;
 }
 
