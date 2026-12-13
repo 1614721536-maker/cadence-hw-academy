@@ -242,9 +242,9 @@ export const SearchModal: React.FC<SearchModalProps> = ({
       {
         id: 'auto-auditor',
         badge: '自动化 · 网表审图',
-        title: 'OrCAD 物理网表自动防呆审图器（9 类烧板/投板隐患秒查）',
-        subtitle: '本地解析 pstchip/pstxprt/pstxnet：自动拦截 VCAP 误接、自举电容接地、FB 分压填反、漏上拉与 ALG0036',
-        kw: 'orcad 网表 自动审图 pstxnet pstxprt pstchip vcap 自举 fb 分压 i2c alg0036 硬件自动化',
+        title: 'OrCAD 物理网表自动防呆审图器（11 类烧板/投板隐患秒查）',
+        subtitle: '本地解析 pstchip/pstxprt/pstxnet：自动拦截 VCAP 误接、自举电容接地、FB 分压填反、晶振漏电容、NRST 浮空与 ALG0036',
+        kw: 'orcad 网表 自动审图 pstxnet pstxprt pstchip vcap 自举 fb 分压 i2c alg0036 晶振 xtal nrst 复位 硬件自动化',
       },
       {
         id: 'auto-solver',
@@ -255,10 +255,10 @@ export const SearchModal: React.FC<SearchModalProps> = ({
       },
       {
         id: 'auto-scripts',
-        badge: '自动化 · Tcl/SKILL',
-        title: 'OrCAD Capture Tcl 封装清洗 & Allegro SKILL 四零门禁脚本生成',
-        subtitle: '一键定制生成 .tcl（自动去除封装空格防 ALG0036）与 .il（prefab_check 投板四零检查 + 电源树高亮）',
-        kw: 'orcad tcl allegro skill 脚本 批处理 四零 prefab_check hilite_pwr 硬件自动化',
+        badge: '自动化 · Tcl/SKILL/SCPI',
+        title: 'OrCAD Tcl 封装清洗 · Allegro SKILL 四零门禁 · L4 ATE SCPI 测板脚本生成',
+        subtitle: '一键定制下载 .tcl（防 ALG0036）、.il（prefab_check 四零终检）与 .py（PyVISA 程控电源限流上电 + 串口验收）',
+        kw: 'orcad tcl allegro skill 脚本 批处理 四零 prefab_check hilite_pwr scpi pyvisa openhtf ate 程控电源 硬件自动化',
       },
     ];
     for (const a of automationEntries) {

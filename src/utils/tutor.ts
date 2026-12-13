@@ -262,19 +262,19 @@ export function resolveStudyContext(ctx: StudyContext): ResolvedStudyContext {
 
   if (ctx.section === 'automation') {
     return {
-      title: '硬件自动化工坊（OrCAD 自动审图 · E96 约束选阻 · Tcl/SKILL 生成）',
+      title: '硬件自动化工坊（11 规则自动审图 · E96 选阻 · Tcl/SKILL/SCPI 生成）',
       badge: '硬件自动化',
       summaryText: [
         '【当前模块】硬件自动化工坊（100% 浏览器本地执行）',
-        '1. OrCAD 网表自动审图器：解析 pstchip.dat / pstxprt.dat / pstxnet.dat，内置 9 类防呆规则（R01 非法封装防 ALG0036、R02 单端死网、R03 VCAP 误接电源或漏电容、R04 I2C 漏上拉或阻值越界、R05 电源轨漏去耦电容、R06 Glasgow ATE 自动方向电平转换自激预警、R07 Glasgow 无防倒灌 LDO 直连外部端口预警、R08 Libre Solar 半桥自举电容 BOOT-SW 漏接或误接地、R09 atopile 约束反解 FB 分压比与电源轨电压不匹配）。',
+        '1. OrCAD 网表自动审图器：解析 pstchip.dat / pstxprt.dat / pstxnet.dat，内置 11 类防呆规则（R01 非法封装防 ALG0036、R02 单端死网、R03 VCAP 误接电源或漏电容、R04 I2C 漏上拉或阻值越界、R05 电源轨漏去耦电容、R06 Glasgow ATE 自动方向电平转换自激预警、R07 Glasgow 无防倒灌 LDO 直连外部端口预警、R08 Libre Solar 半桥自举电容 BOOT-SW 漏接或误接地、R09 atopile 约束反解 FB 分压比与电源轨电压不匹配、R10 无源晶振漏接对地负载电容、R11 NRST/RESET_N 复位网缺少上拉与滤波电容）。',
         '2. E96 反馈分压约束求解器：给定目标 Vout、芯片 V_FB 与静态分压电流上下限，自动选出最优 1% E96 标准电阻并计算实际电压偏差与电阻功耗。',
-        '3. OrCAD Capture Tcl 与 Allegro SKILL 批处理脚本生成器：生成全工程封装清洗/属性检查 .tcl 与投板前四零终检 prefab_check / 主干电源高亮 hilite_pwr .il 脚本。',
+        '3. OrCAD Tcl / Allegro SKILL / L4 ATE SCPI 脚本生成器：生成全工程封装清洗 .tcl、Allegro 投板前四零终检 prefab_check / 主干电源高亮 hilite_pwr .il，以及 OpenHTF 安全熔断架构的 PyVISA SCPI 程控限流上电 + 串口验收 .py 脚本。',
       ].join('\n'),
       quickPrompts: [
         '为什么半桥/同步 Buck 的自举电容接错到 GND 会直接烧上管？',
         '怎么在 OrCAD 里导出 pstchip / pstxprt / pstxnet 三件套来自动审图？',
-        'DC-DC 的 FB 分压电流一般选多少 μA 最兼顾抗干扰与低功耗？',
-        '下载下来的 .tcl 和 .il 脚本在 OrCAD / Allegro 里具体怎么加载运行？',
+        '无源晶振负载电容 C1/C2 怎么按手册 CL 算？漏焊会怎样？',
+        'L4 ATE 自动化测试脚本里的 PyVISA 地址怎么查？限流阈值怎么定？',
       ],
     };
   }
