@@ -84,7 +84,7 @@ export function renderCircuitSchematicPart4(blockId: string): React.ReactNode | 
           <text x={688} y={175} fill={MUTED} fontSize={8.5} fontFamily="var(--font-mono)">0V/48V</text>
 
           {/* HO -> R_G1 + parallel fast-off D_OFF -> Q1 Gate */}
-          <line x1={234} y1={124} x2={412} y2={124} stroke={SIG} strokeWidth={1.8} />
+          <line x1={234} y1={124} x2={432} y2={124} stroke={SIG} strokeWidth={1.8} />
           <Dot x={412} y={124} color={SIG} />
           <ResH cx={454} cy={124} refDes="R_G1" val="10Ω" labelBelow={true} />
           <line x1={476} y1={124} x2={502} y2={124} stroke={SIG} strokeWidth={1.8} />
@@ -142,6 +142,7 @@ export function renderCircuitSchematicPart4(blockId: string): React.ReactNode | 
           <line x1={236} y1={62} x2={316} y2={62} stroke={WARN} strokeWidth={1.8} />
           <line x1={316} y1={62} x2={316} y2={76} stroke={WARN} strokeWidth={1.8} />
           <DiodeV cx={316} cy={94} kind="zener" up={false} refDes="DZ1" val="18V 稳压" color={WARN} />
+          <line x1={316} y1={112} x2={316} y2={120} stroke={WARN} strokeWidth={1.8} />
           <DiodeV cx={316} cy={138} kind="standard" up={true} refDes="D1" val="1N4148" color={SIG} />
           <line x1={316} y1={156} x2={316} y2={166} stroke={WARN} strokeWidth={1.8} />
           <line x1={236} y1={166} x2={316} y2={166} stroke={WARN} strokeWidth={1.8} />
@@ -251,10 +252,12 @@ export function renderCircuitSchematicPart4(blockId: string): React.ReactNode | 
           <Dot x={180} y={54} color={SIG} />
           <text x={130} y={154} textAnchor="end" fill={SIG} fontSize={8.5} fontFamily="var(--font-mono)">固定A→B</text>
 
-          {/* OE# pull-up R_OE */}
-          <line x1={224} y1={190} x2={156} y2={190} stroke={WARN} strokeWidth={1.6} />
-          <ResH cx={134} cy={190} refDes="R_OE" val="10kΩ→VCCA" labelBelow={true} color={WARN} />
-          <line x1={112} y1={190} x2={72} y2={190} stroke={WARN} strokeWidth={1.6} />
+          {/* OE# line with true vertical pull-up R_OE to VCCA */}
+          <line x1={72} y1={190} x2={224} y2={190} stroke={WARN} strokeWidth={1.8} />
+          <Dot x={112} y={190} color={WARN} />
+          <line x1={112} y1={190} x2={112} y2={166} stroke={WARN} strokeWidth={1.6} />
+          <ResV cx={112} cy={144} refDes="R_OE" val="10kΩ" labelLeft={true} color={WARN} />
+          <path d="M 112 122 L 112 54 L 180 54" fill="none" stroke={SIG} strokeWidth={1.5} />
           <text x={66} y={194} textAnchor="end" fill={WARN} fontSize={9} fontFamily="var(--font-mono)">MCU_EN#</text>
 
           {/* Right Signal Wire + series damping R_S */}
@@ -379,20 +382,20 @@ export function renderCircuitSchematicPart4(blockId: string): React.ReactNode | 
           <line x1={156} y1={224} x2={156} y2={240} stroke={GND_COL} strokeWidth={1.8} />
           <Gnd x={156} y={240} />
 
-          {/* Monitored Input V_MON + C_FILT */}
-          <text x={24} y={142} fill={PWR} fontSize={10} fontFamily="var(--font-mono)" fontWeight={700}>V_MON</text>
-          <text x={24} y={154} fill={MUTED} fontSize={8.5} fontFamily="var(--font-mono)">(12V÷6)</text>
-          <line x1={74} y1={138} x2={278} y2={138} stroke={PWR} strokeWidth={2} />
-          <Dot x={244} y={138} color={PWR} />
-          <line x1={244} y1={138} x2={244} y2={196} stroke={WIRE} strokeWidth={1.6} />
-          <CapV cx={244} cy={212} refDes="C_FILT" val="10nF" labelLeft={true} />
-          <line x1={244} y1={228} x2={244} y2={240} stroke={GND_COL} strokeWidth={1.6} />
-          <Gnd x={244} y={240} />
+          {/* Monitored Input V_MON + C_FILT (left of ladder, zero wire crossings) */}
+          <text x={18} y={142} fill={PWR} fontSize={10} fontFamily="var(--font-mono)" fontWeight={700}>V_MON</text>
+          <text x={18} y={154} fill={MUTED} fontSize={8.5} fontFamily="var(--font-mono)">(12V÷6)</text>
+          <line x1={68} y1={138} x2={278} y2={138} stroke={PWR} strokeWidth={2} />
+          <Dot x={94} y={138} color={PWR} />
+          <line x1={94} y1={138} x2={94} y2={196} stroke={WIRE} strokeWidth={1.6} />
+          <CapV cx={94} cy={212} refDes="C_FILT" val="10nF" labelLeft={true} />
+          <line x1={94} y1={228} x2={94} y2={240} stroke={GND_COL} strokeWidth={1.6} />
+          <Gnd x={94} y={240} />
 
-          {/* Upper Comparator U1A (OVP): + gets V_HIGH, - gets V_MON */}
+          {/* Upper Comparator U1A (OVP): + gets V_HIGH, - gets V_MON (zero crossing) */}
           <OpAmpSym x={346} cy={88} plusOnTop={true} label="U1A" />
           <text x={378} y={48} textAnchor="middle" fill={WARN} fontSize={9} fontFamily="var(--font-mono)">OVP 上限监控</text>
-          <path d="M 156 104 L 304 104 L 304 72 L 346 72" fill="none" stroke={WARN} strokeWidth={1.8} />
+          <path d="M 156 104 L 246 104 L 246 72 L 346 72" fill="none" stroke={WARN} strokeWidth={1.8} />
           <path d="M 278 138 L 278 104 L 346 104" fill="none" stroke={PWR} strokeWidth={1.8} />
           <Dot x={278} y={138} color={PWR} />
 
@@ -638,14 +641,14 @@ export function renderCircuitSchematicPart4(blockId: string): React.ReactNode | 
           <line x1={614} y1={218} x2={614} y2={236} stroke={GND_COL} strokeWidth={1.8} />
           <Gnd x={614} y={236} />
 
-          {/* Dual Feedback: High-Freq C_F before R_iso, DC R_F after R_iso */}
-          <path d="M 432 152 L 432 62 L 458 62" fill="none" stroke={WARN} strokeWidth={1.8} />
-          <CapH cx={474} cy={62} refDes="C_F" val="10nF (高频保稳)" color={WARN} />
-          <path d="M 490 62 L 516 62" fill="none" stroke={WARN} strokeWidth={1.8} />
-          <path d="M 576 152 L 576 26 L 96 26 L 96 168 L 122 168" fill="none" stroke={GND_COL} strokeWidth={1.8} />
-          <ResH cx={490} cy={26} refDes="R_F" val="10kΩ (直流零压降)" color={GND_COL} />
-          <path d="M 432 62 L 96 62" fill="none" stroke={WARN} strokeWidth={1.6} strokeDasharray="4 3" />
-          <Dot x={96} y={62} color={WARN} />
+          {/* Dual Feedback (zero crossings): DC via R_F after R_iso; HF via vertical C_F before R_iso */}
+          <path d="M 576 152 L 576 22 L 538 22" fill="none" stroke={GND_COL} strokeWidth={1.8} />
+          <ResH cx={516} cy={22} refDes="R_F" val="10kΩ (直流)" labelBelow={true} color={GND_COL} />
+          <path d="M 494 22 L 96 22 L 96 168 L 122 168" fill="none" stroke={GND_COL} strokeWidth={1.8} />
+          <Dot x={432} y={22} color={WARN} />
+          <line x1={432} y1={152} x2={432} y2={104} stroke={WARN} strokeWidth={1.8} />
+          <CapV cx={432} cy={88} refDes="C_F" val="10nF (高频)" color={WARN} />
+          <line x1={432} y1={72} x2={432} y2={22} stroke={WARN} strokeWidth={1.8} />
 
           <text x={370} y={278} textAnchor="middle" fill={MUTED} fontSize={9.5}>
             高频反馈走 C_F 避开 C_L 相位滞后保稳定；直流反馈走 R_F 从 R_iso 后采回，彻底消除带载压降与 V_BE 误差！
@@ -670,7 +673,7 @@ export function renderCircuitSchematicPart4(blockId: string): React.ReactNode | 
             <text x={144} y={54} textAnchor="middle" fill={WIRE} fontSize={9.5} fontFamily="var(--font-mono)" fontWeight={700}>F1</text>
             <text x={144} y={95} textAnchor="middle" fill={WARN} fontSize={8.5} fontFamily="var(--font-mono)">T2A 慢熔</text>
           </g>
-          <line x1={166} y1={72} x2={322} y2={72} stroke={WARN} strokeWidth={2.2} />
+          <line x1={166} y1={72} x2={332} y2={72} stroke={WARN} strokeWidth={2.2} />
 
           {/* MOV Varistor across L-N (after F1!) */}
           <Dot x={196} y={72} color={WARN} />
@@ -744,9 +747,9 @@ export function renderCircuitSchematicPart4(blockId: string): React.ReactNode | 
           <Dot x={160} y={58} color={PWR} />
 
           {/* Base RC Filter: R_B + C_B */}
-          <line x1={160} y1={58} x2={160} y2={132} stroke={PWR} strokeWidth={1.8} />
+          <path d="M 160 58 L 160 132 L 172 132" fill="none" stroke={PWR} strokeWidth={1.8} />
           <ResH cx={194} cy={132} refDes="R_B" val="1kΩ" />
-          <line x1={216} y1={132} x2={252} y2={132} stroke={SIG} strokeWidth={1.8} />
+          <line x1={216} y1={132} x2={258} y2={132} stroke={SIG} strokeWidth={1.8} />
           <Dot x={240} y={132} color={SIG} />
           <line x1={240} y1={132} x2={240} y2={162} stroke={SIG} strokeWidth={1.8} />
           <CapV cx={240} cy={178} refDes="C_B" val="22µF (fc=7Hz)" labelLeft={true} color={GND_COL} />

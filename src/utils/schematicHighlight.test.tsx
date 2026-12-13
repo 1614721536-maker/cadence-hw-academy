@@ -63,4 +63,33 @@ describe('schematicHighlight component-to-SVG token matcher', () => {
     expect(findMatchingKeyPart(['Q1 (AOD4185 -40V)'], parts)?.part).toBe('Q1 (高边 PMOS)');
     expect(findMatchingKeyPart(['VIN_24V'], parts)).toBeNull();
   });
+
+  it('matches 100% of individual keyParts across all 10 essential circuits (Part 4)', () => {
+    const essentialIds = new Set([
+      'halfbridge-bootstrap',
+      'relay-snubber-photomos',
+      'level-shift-dir-ioff',
+      'digital-isolator-spi',
+      'window-comparator-latch',
+      'instrumentation-amp-bridge',
+      'tia-photodiode',
+      'classab-cap-load-drive',
+      'acdc-rectifier-front',
+      'cap-multiplier-refbuf',
+    ]);
+    const essentialBlocks = CIRCUIT_BLOCKS.filter((b) => essentialIds.has(b.id));
+    expect(essentialBlocks).toHaveLength(10);
+
+    for (const block of essentialBlocks) {
+      const html = renderToStaticMarkup(<CircuitBlockDiagram blockId={block.id} />);
+      const texts = [...html.matchAll(/<text[^>]*>([^<]+)<\/text>/g)].map((m) => m[1]);
+      for (const kp of block.keyParts) {
+        const { primary, secondary } = extractPartMatchTokens(kp.part, kp.value);
+        const matched = texts.some(
+          (t) => matchSvgLabelTokens(t, primary) || matchSvgLabelTokens(t, secondary)
+        );
+        expect(matched, `${block.id} -> ${kp.part}`).toBe(true);
+      }
+    }
+  });
 });
