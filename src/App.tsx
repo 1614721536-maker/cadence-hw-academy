@@ -10,6 +10,7 @@ import { CircuitBlocksView } from './components/CircuitBlocksView';
 import { ProjectsLab } from './components/ProjectsLab';
 import { CheatsheetView } from './components/CheatsheetView';
 import { CalculatorsView } from './components/CalculatorsView';
+import { AutomationView } from './components/AutomationView';
 import { QuizView } from './components/QuizView';
 import { TutorDrawer } from './components/TutorDrawer';
 
@@ -325,6 +326,8 @@ export const App: React.FC = () => {
             <CalculatorsView activeTab={activeCalcTab} onTabChange={setActiveCalcTab} />
           )}
 
+          {activeSection === 'automation' && <AutomationView onAskTutor={handleAskTutor} />}
+
           {activeSection === 'quiz' && (
             <QuizView
               progress={progress}
@@ -347,6 +350,7 @@ export const App: React.FC = () => {
         onOpenCircuitBlock={handleOpenCircuitBlock}
         onOpenProject={handleOpenProject}
         onOpenCheatsheet={handleOpenCheatsheet}
+        onOpenAutomation={() => handleNavigate('automation')}
         onOpenQuizQuestion={handleOpenQuizQuestion}
       />
 

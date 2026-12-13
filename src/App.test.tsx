@@ -10,6 +10,7 @@ import { CircuitBlocksView } from './components/CircuitBlocksView';
 import { ProjectsLab } from './components/ProjectsLab';
 import { CheatsheetView } from './components/CheatsheetView';
 import { CalculatorsView } from './components/CalculatorsView';
+import { AutomationView } from './components/AutomationView';
 import { QuizView } from './components/QuizView';
 import { SearchModal } from './components/SearchModal';
 import {
@@ -171,6 +172,11 @@ describe('UI views and diagrams smoke rendering', () => {
     expect(html).toContain('6 合 1 离线硬件工程计算工作台');
     expect(html).toContain('45.3 kΩ');
     expect(html).not.toContain('NaN');
+
+    const autoHtml = renderToStaticMarkup(<AutomationView onAskTutor={noop} />);
+    expect(autoHtml).toContain('硬件自动化工坊');
+    expect(autoHtml).toContain('OrCAD 网表自动审图器');
+    expect(autoHtml).toContain('R09-FB-DIVIDER-MISMATCH');
   });
 
   it('renders QuizView and SearchModal cleanly', () => {

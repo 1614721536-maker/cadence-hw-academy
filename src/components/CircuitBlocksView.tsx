@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -15,11 +15,14 @@ import {
   MessageCircleQuestion,
   PanelLeftClose,
   PanelLeftOpen,
+  RotateCcw,
   Search,
   Sigma,
   Wrench,
   X,
   Zap,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 import type { CalcTab, CircuitBlock, CircuitBlockId } from '../types';
 import { CIRCUIT_BLOCKS } from '../data/circuitBlocks';
@@ -75,7 +78,44 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
   const [query, setQuery] = useState('');
   const [showList, setShowList] = useState(true);
   const [zoomOpen, setZoomOpen] = useState(false);
+  const [zoomScale, setZoomScale] = useState(1);
+  const [zoomPan, setZoomPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [isPanning, setIsPanning] = useState(false);
+  const panStateRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    originX: number;
+    originY: number;
+  } | null>(null);
+  const zoomStageRef = useRef<HTMLDivElement>(null);
   const articleRef = useRef<HTMLElement>(null);
+
+  const clampZoom = (s: number) => Math.min(3.5, Math.max(0.5, Math.round(s * 100) / 100));
+
+  const resetZoomView = () => {
+    setZoomScale(1);
+    setZoomPan({ x: 0, y: 0 });
+  };
+
+  useEffect(() => {
+    if (zoomOpen) {
+      resetZoomView();
+    }
+  }, [zoomOpen, selectedBlockId]);
+
+  // Attach non-passive wheel listener on zoom stage so wheel-zoom never scrolls background page
+  useEffect(() => {
+    const el = zoomStageRef.current;
+    if (!zoomOpen || !el) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const delta = e.deltaY < 0 ? 0.18 : -0.18;
+      setZoomScale((prev) => clampZoom(prev + delta));
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, [zoomOpen]);
 
   const masteredSet = useMemo(() => new Set(masteredCircuits), [masteredCircuits]);
   const masteredCount = useMemo(
@@ -692,10 +732,11 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
         </article>
       </div>
 
-      {/* Fullscreen Schematic Zoom Modal (Ideal for iPad Inspection) */}
+      {/* KiCanvas-Inspired Interactive Pan & Wheel-Zoom Schematic Modal */}
       {zoomOpen && (
         <div
           className="modal-backdrop"
+          style={{ padding: '3vh 16px' }}
           role="dialog"
           aria-modal="true"
           aria-label="原理图全屏放大查看"
@@ -703,30 +744,138 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
             if (e.target === e.currentTarget) setZoomOpen(false);
           }}
         >
-          <div className="modal-dialog" style={{ maxWidth: '1080px', maxHeight: '90vh' }}>
-            <div className="modal-search-header" style={{ justifyContent: 'space-between' }}>
-              <div style={{ fontWeight: 700, fontSize: '15px' }}>{activeBlock.title}</div>
-              <button
-                type="button"
-                className="btn btn-sm"
-                onClick={() => setZoomOpen(false)}
-                aria-label="关闭放大视图"
-              >
-                <X size={15} />
-                <span>关闭</span>
-              </button>
+          <div className="modal-dialog" style={{ maxWidth: '1220px', maxHeight: '94vh', height: '90vh' }}>
+            <div className="modal-search-header flex-wrap" style={{ justifyContent: 'space-between', gap: '10px' }}>
+              <div className="flex-row flex-wrap" style={{ gap: '8px', minWidth: 0 }}>
+                <div style={{ fontWeight: 700, fontSize: '15px' }}>{activeBlock.title}</div>
+                <span className="badge badge-accent">滚轮缩放 · 按住拖拽 · 双击复位</span>
+              </div>
+              <div className="flex-row" style={{ gap: '6px' }}>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => setZoomScale((s) => clampZoom(s - 0.25))}
+                  title="缩小 25%"
+                  aria-label="缩小原理图"
+                >
+                  <ZoomOut size={14} />
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm mono"
+                  onClick={resetZoomView}
+                  title="点击恢复 100%"
+                >
+                  {Math.round(zoomScale * 100)}%
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => setZoomScale((s) => clampZoom(s + 0.25))}
+                  title="放大 25%"
+                  aria-label="放大原理图"
+                >
+                  <ZoomIn size={14} />
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={resetZoomView}
+                  title="复位居中与 100% 比例"
+                  aria-label="复位原理图视图"
+                >
+                  <RotateCcw size={14} />
+                  <span>复位</span>
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-primary"
+                  onClick={() => setZoomOpen(false)}
+                  aria-label="关闭放大视图"
+                >
+                  <X size={15} />
+                  <span>关闭</span>
+                </button>
+              </div>
             </div>
-            <div style={{ padding: '16px', overflowY: 'auto' }}>
-              <CircuitBlockDiagram blockId={activeBlock.id} />
-              <div className="stack-sm" style={{ marginTop: '14px' }}>
+
+            <div
+              ref={zoomStageRef}
+              className={`schematic-zoom-stage${isPanning ? ' panning' : ''}`}
+              onDoubleClick={resetZoomView}
+              onPointerDown={(e) => {
+                if (e.pointerType === 'mouse' && e.button !== 0) return;
+                e.preventDefault();
+                panStateRef.current = {
+                  pointerId: e.pointerId,
+                  startX: e.clientX,
+                  startY: e.clientY,
+                  originX: zoomPan.x,
+                  originY: zoomPan.y,
+                };
+                setIsPanning(true);
+                try {
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                } catch {
+                  // Ignore environments without pointer capture
+                }
+              }}
+              onPointerMove={(e) => {
+                const st = panStateRef.current;
+                if (!st || st.pointerId !== e.pointerId) return;
+                setZoomPan({
+                  x: Math.round(st.originX + (e.clientX - st.startX)),
+                  y: Math.round(st.originY + (e.clientY - st.startY)),
+                });
+              }}
+              onPointerUp={(e) => {
+                const st = panStateRef.current;
+                if (!st || st.pointerId !== e.pointerId) return;
+                try {
+                  if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                    e.currentTarget.releasePointerCapture(e.pointerId);
+                  }
+                } catch {
+                  // Ignore
+                }
+                panStateRef.current = null;
+                setIsPanning(false);
+              }}
+              onPointerCancel={() => {
+                panStateRef.current = null;
+                setIsPanning(false);
+              }}
+            >
+              <div
+                className="schematic-zoom-canvas"
+                style={{
+                  transform: `translate(${zoomPan.x}px, ${zoomPan.y}px) scale(${zoomScale})`,
+                }}
+              >
+                <CircuitBlockDiagram blockId={activeBlock.id} />
+              </div>
+            </div>
+
+            {activeBlock.formulas.length > 0 && (
+              <div
+                className="flex-row flex-wrap"
+                style={{
+                  padding: '10px 16px',
+                  borderTop: '1px solid var(--border)',
+                  background: 'var(--elevated)',
+                  gap: '10px',
+                  maxHeight: '110px',
+                  overflowY: 'auto',
+                }}
+              >
                 {activeBlock.formulas.map((f) => (
-                  <div key={f.name} className="callout callout-accent" style={{ fontSize: '12.5px' }}>
-                    <strong>{f.name}：</strong>
-                    <span className="mono">{f.expr}</span> — {f.example}
+                  <div key={f.name} className="badge" style={{ fontSize: '12px', padding: '4px 10px' }}>
+                    <strong className="text-accent">{f.name}：</strong>
+                    <span className="mono">{f.expr}</span>
                   </div>
                 ))}
               </div>
-            </div>
+            )}
           </div>
         </div>
       )}

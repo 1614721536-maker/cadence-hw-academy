@@ -1054,6 +1054,35 @@ textarea {
   margin: 0 auto;
 }
 
+.schematic-zoom-stage {
+  flex: 1;
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background-color: var(--bg);
+  background-image: linear-gradient(var(--grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
+  background-size: 24px 24px;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.schematic-zoom-stage.panning {
+  cursor: grabbing;
+}
+
+.schematic-zoom-canvas {
+  width: 100%;
+  max-width: 1040px;
+  transform-origin: center center;
+  will-change: transform;
+}
+
 .flex-row {
   display: flex;
   align-items: center;

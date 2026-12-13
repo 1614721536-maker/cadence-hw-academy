@@ -10,6 +10,7 @@ import {
   LayoutDashboard,
   Moon,
   Search,
+  ShieldAlert,
   Sun,
   Terminal,
   X,
@@ -98,6 +99,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
       label: '硬件计算器',
       icon: <Calculator size={17} />,
       badge: '6 合 1',
+    },
+    {
+      id: 'automation',
+      label: '硬件自动化工坊',
+      icon: <ShieldAlert size={17} />,
+      badge: '自动审图',
     },
     {
       id: 'quiz',

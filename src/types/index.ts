@@ -5,6 +5,7 @@ export type NavSection =
   | 'projects'
   | 'cheatsheet'
   | 'calculators'
+  | 'automation'
   | 'quiz';
 
 export type CalcTab = 'trace' | 'impedance' | 'via' | 'dcdc' | 'rc' | 'led';

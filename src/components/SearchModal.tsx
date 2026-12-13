@@ -7,6 +7,7 @@ import {
   GraduationCap,
   Layers,
   Search,
+  ShieldAlert,
   Terminal,
   X,
 } from 'lucide-react';
@@ -20,7 +21,7 @@ import { QUIZ_QUESTIONS } from '../data/quiz';
 
 interface SearchResult {
   id: string;
-  kind: 'lesson' | 'circuit' | 'project' | 'orcad' | 'allegro' | 'drc' | 'bringup' | 'quiz';
+  kind: 'lesson' | 'circuit' | 'project' | 'orcad' | 'allegro' | 'drc' | 'bringup' | 'automation' | 'quiz';
   badge: string;
   title: string;
   subtitle: string;
@@ -35,6 +36,7 @@ interface SearchModalProps {
   onOpenCircuitBlock: (blockId: CircuitBlockId) => void;
   onOpenProject: (projectId: string) => void;
   onOpenCheatsheet: (tab: CheatCategory, query?: string) => void;
+  onOpenAutomation?: () => void;
   onOpenQuizQuestion: (questionId: string) => void;
 }
 
@@ -47,6 +49,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
   onOpenCircuitBlock,
   onOpenProject,
   onOpenCheatsheet,
+  onOpenAutomation,
   onOpenQuizQuestion,
 }) => {
   const [query, setQuery] = useState('');
@@ -235,6 +238,43 @@ export const SearchModal: React.FC<SearchModalProps> = ({
       });
     }
 
+    const automationEntries = [
+      {
+        id: 'auto-auditor',
+        badge: '自动化 · 网表审图',
+        title: 'OrCAD 物理网表自动防呆审图器（9 类烧板/投板隐患秒查）',
+        subtitle: '本地解析 pstchip/pstxprt/pstxnet：自动拦截 VCAP 误接、自举电容接地、FB 分压填反、漏上拉与 ALG0036',
+        kw: 'orcad 网表 自动审图 pstxnet pstxprt pstchip vcap 自举 fb 分压 i2c alg0036 硬件自动化',
+      },
+      {
+        id: 'auto-solver',
+        badge: '自动化 · E96 求解',
+        title: 'E96 反馈分压电阻自动约束求解器（atopile 思路）',
+        subtitle: '输入目标 Vout、芯片 V_FB 与静态分压电流窗口，自动遍历 1% E96 标准电阻库输出最优组合',
+        kw: 'atopile e96 分压 自动选阻 求解器 vfb buck ldo 硬件自动化',
+      },
+      {
+        id: 'auto-scripts',
+        badge: '自动化 · Tcl/SKILL',
+        title: 'OrCAD Capture Tcl 封装清洗 & Allegro SKILL 四零门禁脚本生成',
+        subtitle: '一键定制生成 .tcl（自动去除封装空格防 ALG0036）与 .il（prefab_check 投板四零检查 + 电源树高亮）',
+        kw: 'orcad tcl allegro skill 脚本 批处理 四零 prefab_check hilite_pwr 硬件自动化',
+      },
+    ];
+    for (const a of automationEntries) {
+      items.push({
+        result: {
+          id: `automation:${a.id}`,
+          kind: 'automation',
+          badge: a.badge,
+          title: a.title,
+          subtitle: a.subtitle,
+          targetId: a.id,
+        },
+        haystack: `${a.title} ${a.subtitle} ${a.kw}`.toLowerCase(),
+      });
+    }
+
     return items;
   }, []);
 
@@ -283,6 +323,9 @@ export const SearchModal: React.FC<SearchModalProps> = ({
       case 'bringup':
         onOpenCheatsheet('bringup', item.searchHint ?? query);
         break;
+      case 'automation':
+        onOpenAutomation?.();
+        break;
       case 'quiz':
         onOpenQuizQuestion(item.targetId);
         break;
@@ -304,6 +347,8 @@ export const SearchModal: React.FC<SearchModalProps> = ({
         return <AlertTriangle size={15} className="text-amber" />;
       case 'bringup':
         return <Cpu size={15} className="text-green" />;
+      case 'automation':
+        return <ShieldAlert size={15} className="text-accent" />;
       case 'quiz':
         return <GraduationCap size={15} className="text-accent" />;
       default:
