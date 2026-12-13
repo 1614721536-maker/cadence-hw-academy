@@ -1083,6 +1083,55 @@ textarea {
   will-change: transform;
 }
 
+/* Interactive Component Card <-> SVG Schematic Highlight Linkage */
+.card-part-interactive {
+  cursor: pointer;
+  transition: border-color var(--transition), background-color var(--transition),
+    box-shadow var(--transition);
+}
+
+.card-part-interactive:hover {
+  border-color: var(--accent);
+}
+
+.card-part-selected {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.diagram-box svg.svg-schematic-focus > *:not(.svg-part-active):not(.svg-part-highlight-ring) {
+  opacity: 0.38;
+  transition: opacity 160ms ease;
+}
+
+.diagram-box svg.svg-schematic-focus .svg-part-active {
+  opacity: 1 !important;
+  filter: drop-shadow(0 0 4px rgba(56, 189, 248, 0.75));
+}
+
+@keyframes svgHighlightPulse {
+  0%,
+  100% {
+    stroke-opacity: 1;
+    fill-opacity: 0.14;
+  }
+  50% {
+    stroke-opacity: 0.55;
+    fill-opacity: 0.05;
+  }
+}
+
+.svg-part-highlight-ring {
+  fill: var(--accent);
+  fill-opacity: 0.12;
+  stroke: var(--accent);
+  stroke-width: 2.2;
+  stroke-dasharray: 5 3;
+  pointer-events: none;
+  animation: svgHighlightPulse 1.3s ease-in-out infinite;
+}
+
 .flex-row {
   display: flex;
   align-items: center;

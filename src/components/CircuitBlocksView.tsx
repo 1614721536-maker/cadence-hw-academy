@@ -78,6 +78,8 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
   const [query, setQuery] = useState('');
   const [showList, setShowList] = useState(true);
   const [zoomOpen, setZoomOpen] = useState(false);
+  const [hoveredPart, setHoveredPart] = useState<{ part: string; value: string } | null>(null);
+  const [pinnedPart, setPinnedPart] = useState<{ part: string; value: string } | null>(null);
   const [zoomScale, setZoomScale] = useState(1);
   const [zoomPan, setZoomPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [isPanning, setIsPanning] = useState(false);
@@ -99,10 +101,17 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
   };
 
   useEffect(() => {
+    setHoveredPart(null);
+    setPinnedPart(null);
+  }, [selectedBlockId]);
+
+  useEffect(() => {
     if (zoomOpen) {
       resetZoomView();
     }
   }, [zoomOpen, selectedBlockId]);
+
+  const activeHighlightPart = hoveredPart ?? pinnedPart;
 
   // Attach non-passive wheel listener + keyboard shortcuts (Esc / + / - / 0) when zoom modal is open
   useEffect(() => {
@@ -429,18 +438,54 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
               <span>{activeBlock.whenToUse}</span>
             </div>
 
-            {/* Real IEEE/IEC Standard Electronic Schematic */}
-            <CircuitBlockDiagram blockId={activeBlock.id} />
+            {/* Real IEEE/IEC Standard Electronic Schematic with Component Highlight Linkage */}
+            {activeHighlightPart && (
+              <div
+                className="flex-between flex-wrap"
+                style={{
+                  padding: '6px 12px',
+                  borderRadius: 'var(--radius-sm)',
+                  background: 'var(--accent-soft)',
+                  border: '1px solid var(--accent)',
+                  fontSize: '12.5px',
+                  gap: '8px',
+                }}
+              >
+                <span>
+                  <strong className="text-accent">原理图已高亮定位：</strong>
+                  <span className="mono" style={{ fontWeight: 700 }}>
+                    {activeHighlightPart.part}
+                  </span>
+                  {pinnedPart?.part === activeHighlightPart.part && (
+                    <span className="text-muted">（已点击锁定）</span>
+                  )}
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-ghost"
+                  onClick={() => {
+                    setHoveredPart(null);
+                    setPinnedPart(null);
+                  }}
+                >
+                  取消高亮
+                </button>
+              </div>
+            )}
+            <CircuitBlockDiagram
+              blockId={activeBlock.id}
+              highlightedPart={activeHighlightPart}
+            />
 
             {/* Front-and-center Per-Component Role Breakdown right under the schematic */}
             <div className="stack-sm" style={{ paddingTop: '4px' }}>
               <div className="flex-between flex-wrap" style={{ gap: '8px' }}>
                 <div
-                  className="flex-row"
+                  className="flex-row flex-wrap"
                   style={{ gap: '6px', fontWeight: 700, fontSize: '14px', color: 'var(--accent)' }}
                 >
                   <Cpu size={16} />
-                  <span>对照上图：每个器件为什么放在这？（逐个作用与选值）</span>
+                  <span>对照上图：每个器件为什么放在这？（悬停或点击卡片高亮图上对应位置）</span>
                 </div>
                 {onAskTutor && (
                   <button
@@ -459,41 +504,72 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
               </div>
 
               <div className="grid-2">
-                {activeBlock.keyParts.map((item) => (
-                  <div
-                    key={item.part}
-                    className="card-elevated stack-sm"
-                    style={{ gap: '6px', justifyContent: 'space-between' }}
-                  >
-                    <div className="stack-sm" style={{ gap: '4px' }}>
-                      <div className="flex-between flex-wrap" style={{ gap: '6px' }}>
-                        <span style={{ fontWeight: 700, fontSize: '13.5px', color: 'var(--text)' }}>
-                          {item.part}
-                        </span>
-                        <span className="badge badge-green mono">{item.value}</span>
+                {activeBlock.keyParts.map((item) => {
+                  const isHighlighted = activeHighlightPart?.part === item.part;
+                  const isPinned = pinnedPart?.part === item.part;
+                  return (
+                    <div
+                      key={item.part}
+                      role="button"
+                      tabIndex={0}
+                      className={`card-elevated card-part-interactive stack-sm${
+                        isHighlighted ? ' card-part-selected' : ''
+                      }`}
+                      style={{ gap: '6px', justifyContent: 'space-between' }}
+                      onMouseEnter={() => setHoveredPart({ part: item.part, value: item.value })}
+                      onMouseLeave={() => setHoveredPart(null)}
+                      onClick={() =>
+                        setPinnedPart((prev) =>
+                          prev?.part === item.part
+                            ? null
+                            : { part: item.part, value: item.value }
+                        )
+                      }
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          setPinnedPart((prev) =>
+                            prev?.part === item.part
+                              ? null
+                              : { part: item.part, value: item.value }
+                          );
+                        }
+                      }}
+                    >
+                      <div className="stack-sm" style={{ gap: '4px' }}>
+                        <div className="flex-between flex-wrap" style={{ gap: '6px' }}>
+                          <span style={{ fontWeight: 700, fontSize: '13.5px', color: 'var(--text)' }}>
+                            {item.part}
+                          </span>
+                          <span className="flex-row" style={{ gap: '4px' }}>
+                            {isPinned && <span className="badge badge-accent">图上已锁定</span>}
+                            <span className="badge badge-green mono">{item.value}</span>
+                          </span>
+                        </div>
+                        <div style={{ fontSize: '13px', color: 'var(--text)', lineHeight: 1.65 }}>
+                          <strong className="text-accent">为什么放这：</strong>
+                          {item.role}
+                        </div>
                       </div>
-                      <div style={{ fontSize: '13px', color: 'var(--text)', lineHeight: 1.65 }}>
-                        <strong className="text-accent">为什么放这：</strong>
-                        {item.role}
-                      </div>
+                      {onAskTutor && (
+                        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                          <button
+                            type="button"
+                            className="tutor-chip"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onAskTutor(
+                                `在【${activeBlock.title}】里，${item.part}（常用值 ${item.value}）具体起什么作用？为什么一定要把它放在这个位置？如果删掉它或选错参数，相关节点电压会怎么变、会烧哪里？`
+                              );
+                            }}
+                          >
+                            问 AI：删掉 {item.part.split(/[（( ]/)[0]} 会怎样？
+                          </button>
+                        </div>
+                      )}
                     </div>
-                    {onAskTutor && (
-                      <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-                        <button
-                          type="button"
-                          className="tutor-chip"
-                          onClick={() =>
-                            onAskTutor(
-                              `在【${activeBlock.title}】里，${item.part}（常用值 ${item.value}）具体起什么作用？为什么一定要把它放在这个位置？如果删掉它或选错参数，相关节点电压会怎么变、会烧哪里？`
-                            )
-                          }
-                        >
-                          问 AI：删掉 {item.part.split(/[（( ]/)[0]} 会怎样？
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           </div>
@@ -867,7 +943,10 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
                   transform: `translate(${zoomPan.x}px, ${zoomPan.y}px) scale(${zoomScale})`,
                 }}
               >
-                <CircuitBlockDiagram blockId={activeBlock.id} />
+                <CircuitBlockDiagram
+                  blockId={activeBlock.id}
+                  highlightedPart={activeHighlightPart}
+                />
               </div>
             </div>
 
