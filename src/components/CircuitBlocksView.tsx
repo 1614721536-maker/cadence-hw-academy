@@ -104,7 +104,7 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
     }
   }, [zoomOpen, selectedBlockId]);
 
-  // Attach non-passive wheel listener on zoom stage so wheel-zoom never scrolls background page
+  // Attach non-passive wheel listener + keyboard shortcuts (Esc / + / - / 0) when zoom modal is open
   useEffect(() => {
     const el = zoomStageRef.current;
     if (!zoomOpen || !el) return;
@@ -113,8 +113,23 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
       const delta = e.deltaY < 0 ? 0.18 : -0.18;
       setZoomScale((prev) => clampZoom(prev + delta));
     };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setZoomOpen(false);
+      } else if (e.key === '+' || e.key === '=') {
+        setZoomScale((prev) => clampZoom(prev + 0.25));
+      } else if (e.key === '-') {
+        setZoomScale((prev) => clampZoom(prev - 0.25));
+      } else if (e.key === '0') {
+        resetZoomView();
+      }
+    };
     el.addEventListener('wheel', onWheel, { passive: false });
-    return () => el.removeEventListener('wheel', onWheel);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      el.removeEventListener('wheel', onWheel);
+      window.removeEventListener('keydown', onKeyDown);
+    };
   }, [zoomOpen]);
 
   const masteredSet = useMemo(() => new Set(masteredCircuits), [masteredCircuits]);

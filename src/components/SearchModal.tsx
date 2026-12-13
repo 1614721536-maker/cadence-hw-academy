@@ -36,7 +36,7 @@ interface SearchModalProps {
   onOpenCircuitBlock: (blockId: CircuitBlockId) => void;
   onOpenProject: (projectId: string) => void;
   onOpenCheatsheet: (tab: CheatCategory, query?: string) => void;
-  onOpenAutomation?: () => void;
+  onOpenAutomation?: (tab?: 'auditor' | 'solver' | 'scripts') => void;
   onOpenQuizQuestion: (questionId: string) => void;
 }
 
@@ -323,9 +323,16 @@ export const SearchModal: React.FC<SearchModalProps> = ({
       case 'bringup':
         onOpenCheatsheet('bringup', item.searchHint ?? query);
         break;
-      case 'automation':
-        onOpenAutomation?.();
+      case 'automation': {
+        const targetTab =
+          item.targetId === 'auto-solver'
+            ? 'solver'
+            : item.targetId === 'auto-scripts'
+              ? 'scripts'
+              : 'auditor';
+        onOpenAutomation?.(targetTab);
         break;
+      }
       case 'quiz':
         onOpenQuizQuestion(item.targetId);
         break;

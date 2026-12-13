@@ -9,6 +9,7 @@ import {
   GraduationCap,
   Layers,
   RotateCcw,
+  ShieldAlert,
   Terminal,
   Upload,
 } from 'lucide-react';
@@ -152,6 +153,10 @@ export const Dashboard: React.FC<DashboardProps> = ({
           <button type="button" className="btn" onClick={() => onNavigate('calculators')}>
             <Calculator size={15} />
             <span>硬件计算器</span>
+          </button>
+          <button type="button" className="btn" onClick={() => onNavigate('automation')}>
+            <ShieldAlert size={15} className="text-accent" />
+            <span>硬件自动化工坊</span>
           </button>
         </div>
       </div>

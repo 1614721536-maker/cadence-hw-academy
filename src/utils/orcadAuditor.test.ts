@@ -21,6 +21,11 @@ describe('orcadAuditor browser-local hardware automation engine', () => {
     expect(parseRailVoltage('+3V3_MCU')).toBe(3.3);
     expect(parseRailVoltage('VCC_5V')).toBe(5);
     expect(parseRailVoltage('+24V_IN')).toBe(24);
+    expect(parseRailVoltage('P3V3')).toBe(3.3);
+    expect(parseRailVoltage('P24V')).toBe(24);
+    expect(parseRailVoltage('VCC3V3')).toBe(3.3);
+    expect(parseRailVoltage('AVDD_3V3')).toBe(3.3);
+    expect(parseRailVoltage('DVDD_1V8')).toBe(1.8);
     expect(parseRailVoltage('I2C1_3V3_SDA')).toBeNull();
     expect(parseRailVoltage('GND')).toBeNull();
   });

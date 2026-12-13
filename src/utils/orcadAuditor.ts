@@ -180,18 +180,18 @@ export function parseRailVoltage(netName: string): number | null {
 
   const hasPowerHint =
     u.startsWith('+') ||
-    ['VCC', 'VDD', 'VIN', 'VOUT', 'VSYS', 'VBUS', 'PWR', '3V3', '5V', '12V', '24V', '1V8'].some(
-      (p) => u.startsWith(p)
-    );
+    /^(P\d|VCC|VDD|AVDD|DVDD|IOVDD|PVDD|VIN|VOUT|VSYS|VBUS|PWR|3V3|5V|12V|24V|1V8|2V5)/.test(u);
   if (!hasPowerHint) return null;
 
-  const vMid = /(?:^|[+_])(\d{1,2})V(\d{1,2})(?:$|[_A-Z])/.exec(u);
+  // Match 3V3, 1V8, 2V5, 5V0 even when directly attached to P/VCC/VDD (e.g. P3V3, VCC3V3, AVDD_3V3)
+  const vMid = /(?:^|[+_P]|VCC|VDD)(\d{1,2})V(\d{1,2})(?:$|[_A-Z])/.exec(u);
   if (vMid) {
     const v = parseFloat(`${vMid[1]}.${vMid[2]}`);
     if (v >= 0.5 && v <= 60) return v;
   }
 
-  const vEnd = /(?:^|[+_])(\d{1,2}(?:\.\d+)?)V(?:$|[_A-Z])/.exec(u);
+  // Match +3.3V, +5V, P5V, P24V, VCC5V, VDD_24V, AVDD3.3V
+  const vEnd = /(?:^|[+_P]|VCC|VDD)(\d{1,2}(?:\.\d+)?)V(?:$|[_A-Z])/.exec(u);
   if (vEnd) {
     const v = parseFloat(vEnd[1]);
     if (v >= 0.5 && v <= 60) return v;
@@ -201,7 +201,7 @@ export function parseRailVoltage(netName: string): number | null {
 
 function isPositivePowerNet(netName: string): boolean {
   if (parseRailVoltage(netName) !== null) return true;
-  return ['VCC', 'VDD', 'VDDA', 'VBUS', 'VSYS', 'VIN', 'VBAT'].includes(
+  return ['VCC', 'VDD', 'VDDA', 'AVDD', 'DVDD', 'IOVDD', 'VBUS', 'VSYS', 'VIN', 'VBAT'].includes(
     netName.trim().toUpperCase()
   );
 }

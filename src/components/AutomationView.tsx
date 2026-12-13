@@ -27,16 +27,28 @@ import {
 export type AutomationTab = 'auditor' | 'solver' | 'scripts';
 
 interface AutomationViewProps {
+  activeTab?: AutomationTab;
+  onTabChange?: (tab: AutomationTab) => void;
   onAskTutor?: (prompt: string) => void;
 }
 
-export const AutomationView: React.FC<AutomationViewProps> = ({ onAskTutor }) => {
-  const [tab, setTab] = useState<AutomationTab>('auditor');
+export const AutomationView: React.FC<AutomationViewProps> = ({
+  activeTab,
+  onTabChange,
+  onAskTutor,
+}) => {
+  const [internalTab, setInternalTab] = useState<AutomationTab>('auditor');
+  const tab = activeTab ?? internalTab;
+  const setTab = (next: AutomationTab) => {
+    setInternalTab(next);
+    onTabChange?.(next);
+  };
 
   // --- Tab 1: OrCAD Netlist Offline Auditor State ---
   const [pstchip, setPstchip] = useState<string>(SAMPLE_BUGGY_ORCAD_TRIPLE.pstchip);
   const [pstxprt, setPstxprt] = useState<string>(SAMPLE_BUGGY_ORCAD_TRIPLE.pstxprt);
   const [pstxnet, setPstxnet] = useState<string>(SAMPLE_BUGGY_ORCAD_TRIPLE.pstxnet);
+  const [isSampleData, setIsSampleData] = useState<boolean>(true);
   const [datasetLabel, setDatasetLabel] = useState<string>(
     '当前加载：内置缺陷教学网表（预埋 8 处典型烧板与投板隐患）'
   );
@@ -117,10 +129,22 @@ export const AutomationView: React.FC<AutomationViewProps> = ({ onAskTutor }) =>
     }
 
     if (nextNet || nextChip || nextPrt) {
-      if (nextChip) setPstchip(nextChip);
-      if (nextPrt) setPstxprt(nextPrt);
-      if (nextNet) setPstxnet(nextNet);
-      setDatasetLabel(`当前加载本地文件：${loadedNames.join(' + ')}`);
+      // Prevent sample fixture data from leaking into user's real local netlist!
+      if (isSampleData) {
+        setPstchip(nextChip);
+        setPstxprt(nextPrt);
+        setPstxnet(nextNet);
+        setIsSampleData(false);
+      } else {
+        if (nextChip) setPstchip(nextChip);
+        if (nextPrt) setPstxprt(nextPrt);
+        if (nextNet) setPstxnet(nextNet);
+      }
+      const missingHint =
+        nextNet && (!nextChip || !nextPrt)
+          ? '（提示：若需同时检查封装名与阻值，建议把 pstchip.dat + pstxprt.dat + pstxnet.dat 一起选中拖入）'
+          : '';
+      setDatasetLabel(`当前加载本地文件：${loadedNames.join(' + ')}${missingHint}`);
     }
   };
 
@@ -260,6 +284,7 @@ export const AutomationView: React.FC<AutomationViewProps> = ({ onAskTutor }) =>
                     setPstchip(SAMPLE_BUGGY_ORCAD_TRIPLE.pstchip);
                     setPstxprt(SAMPLE_BUGGY_ORCAD_TRIPLE.pstxprt);
                     setPstxnet(SAMPLE_BUGGY_ORCAD_TRIPLE.pstxnet);
+                    setIsSampleData(true);
                     setDatasetLabel('当前加载：内置缺陷教学网表（预埋 8 处典型烧板与投板隐患）');
                   }}
                 >
@@ -274,6 +299,7 @@ export const AutomationView: React.FC<AutomationViewProps> = ({ onAskTutor }) =>
                     setPstchip(SAMPLE_CLEAN_ORCAD_TRIPLE.pstchip);
                     setPstxprt(SAMPLE_CLEAN_ORCAD_TRIPLE.pstxprt);
                     setPstxnet(SAMPLE_CLEAN_ORCAD_TRIPLE.pstxnet);
+                    setIsSampleData(true);
                     setDatasetLabel('当前加载：内置修正版良品网表（0 报错标准参考）');
                   }}
                 >

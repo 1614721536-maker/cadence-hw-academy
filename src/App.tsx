@@ -10,7 +10,7 @@ import { CircuitBlocksView } from './components/CircuitBlocksView';
 import { ProjectsLab } from './components/ProjectsLab';
 import { CheatsheetView } from './components/CheatsheetView';
 import { CalculatorsView } from './components/CalculatorsView';
-import { AutomationView } from './components/AutomationView';
+import { AutomationView, type AutomationTab } from './components/AutomationView';
 import { QuizView } from './components/QuizView';
 import { TutorDrawer } from './components/TutorDrawer';
 
@@ -23,6 +23,7 @@ export const App: React.FC = () => {
   );
   const [selectedProjectId, setSelectedProjectId] = useState<string>('proj-l0');
   const [activeCalcTab, setActiveCalcTab] = useState<CalcTab>('trace');
+  const [automationTab, setAutomationTab] = useState<AutomationTab>('auditor');
   const [cheatsheetTab, setCheatsheetTab] = useState<CheatCategory>('orcad');
   const [cheatsheetQuery, setCheatsheetQuery] = useState<string>('');
   const [focusQuestionId, setFocusQuestionId] = useState<string | null>(null);
@@ -220,6 +221,12 @@ export const App: React.FC = () => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
 
+  const handleOpenAutomation = useCallback((tab: AutomationTab = 'auditor') => {
+    setAutomationTab(tab);
+    setActiveSection('automation');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
   const handleOpenQuizQuestion = useCallback((questionId: string) => {
     setFocusQuestionId(questionId);
     setActiveSection('quiz');
@@ -326,7 +333,13 @@ export const App: React.FC = () => {
             <CalculatorsView activeTab={activeCalcTab} onTabChange={setActiveCalcTab} />
           )}
 
-          {activeSection === 'automation' && <AutomationView onAskTutor={handleAskTutor} />}
+          {activeSection === 'automation' && (
+            <AutomationView
+              activeTab={automationTab}
+              onTabChange={setAutomationTab}
+              onAskTutor={handleAskTutor}
+            />
+          )}
 
           {activeSection === 'quiz' && (
             <QuizView
@@ -350,7 +363,7 @@ export const App: React.FC = () => {
         onOpenCircuitBlock={handleOpenCircuitBlock}
         onOpenProject={handleOpenProject}
         onOpenCheatsheet={handleOpenCheatsheet}
-        onOpenAutomation={() => handleNavigate('automation')}
+        onOpenAutomation={handleOpenAutomation}
         onOpenQuizQuestion={handleOpenQuizQuestion}
       />
 
