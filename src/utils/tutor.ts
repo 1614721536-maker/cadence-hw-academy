@@ -304,7 +304,7 @@ export function resolveStudyContext(ctx: StudyContext): ResolvedStudyContext {
     title: 'Cadence 硬件学习平台全站知识',
     badge: '全局问答',
     summaryText:
-      '用户正在浏览 Cadence 硬件工程师学习平台（包含阶段 0-6 共 30 节课程、40 套核心电路、4 级实战项目、68 条速查/DRC 与 6 合 1 计算器）。',
+      '用户正在浏览 Cadence 硬件工程师学习平台（包含阶段 0-6 共 30 节课程、50 套核心电路、4 级实战项目、68 条速查/DRC 与 6 合 1 计算器）。',
     quickPrompts: [
       'LDO 和 Buck 降压带功耗算例对比选型',
       '为什么 I2C 必须接上拉电阻？阻值怎么算？',
@@ -576,7 +576,7 @@ export function answerOfflineQuestion(question: string, ctx: StudyContext): stri
     }
   }
 
-  // 4. Global Knowledge-Base Retrieval across all 40 circuits, 30 lessons, 18 DRC, 50 cheats, 36 quizzes
+  // 4. Global Knowledge-Base Retrieval across all 50 circuits, 30 lessons, 18 DRC, 50 cheats, 36 quizzes
   const stopWords = new Set([
     '为什么', '怎么', '什么', '到底', '时候', '哪个', '如何', '可以', '必须', '需要', '请问',
     '一下', '这个', '那个', '是不是', '有没有', '哪些', '哪里', '报错', '怎么修', '作用', '原理',
@@ -617,7 +617,7 @@ export function answerOfflineQuestion(question: string, ctx: StudyContext): stri
     return bestDrc.text;
   }
 
-  // Search 40 Core Circuits
+  // Search 50 Core Circuits
   let bestCircuit: { score: number; block: (typeof CIRCUIT_BLOCKS)[number] } | null = null;
   for (const b of CIRCUIT_BLOCKS) {
     const s = scoreText(

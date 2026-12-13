@@ -1,7 +1,7 @@
 /**
  * Pure component-card <-> SVG schematic label matching helpers.
  * Bridges keyParts entries (e.g. "Q1 (高边 PMOS)", "CIN / COUT", "D1 稳压管")
- * to exact refdes / IC part labels rendered inside the 40 SVG schematics.
+ * to exact refdes / IC part labels rendered inside the 50 SVG schematics.
  */
 
 const STOP_TOKENS = new Set([

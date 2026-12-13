@@ -64,7 +64,17 @@ export type CircuitBlockId =
   | 'can-transceiver'
   | 'ethernet-rmii-phy'
   | 'opto-iso'
-  | 'emc-common-mode';
+  | 'emc-common-mode'
+  | 'halfbridge-bootstrap'
+  | 'relay-snubber-photomos'
+  | 'level-shift-dir-ioff'
+  | 'digital-isolator-spi'
+  | 'window-comparator-latch'
+  | 'instrumentation-amp-bridge'
+  | 'tia-photodiode'
+  | 'classab-cap-load-drive'
+  | 'acdc-rectifier-front'
+  | 'cap-multiplier-refbuf';
 
 export interface LessonConcept {
   title: string;

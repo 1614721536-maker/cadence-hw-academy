@@ -33,11 +33,12 @@ describe('schematicHighlight component-to-SVG token matcher', () => {
     expect(matchSvgLabelTokens('R12', ['R1'])).toBe(false);
   });
 
-  it('matches component labels across the vast majority of all 40 real SVG schematics', () => {
+  it('matches component labels across the vast majority of all 50 real SVG schematics', () => {
     let matchedCircuits = 0;
 
     for (const block of CIRCUIT_BLOCKS) {
       const html = renderToStaticMarkup(<CircuitBlockDiagram blockId={block.id} />);
+      expect(html).toContain('<svg');
       const texts = [...html.matchAll(/<text[^>]*>([^<]+)<\/text>/g)].map((m) => m[1]);
       const anyPartMatched = block.keyParts.some((kp) => {
         const { primary, secondary } = extractPartMatchTokens(kp.part, kp.value);
@@ -48,8 +49,8 @@ describe('schematicHighlight component-to-SVG token matcher', () => {
       if (anyPartMatched) matchedCircuits += 1;
     }
 
-    // All 40 circuits should have interactive schematic matches
-    expect(matchedCircuits).toBeGreaterThanOrEqual(38);
+    // All 50 circuits should have interactive schematic matches
+    expect(matchedCircuits).toBeGreaterThanOrEqual(48);
   });
 
   it('reverse-matches clicked SVG labels back to the exact keyPart card', () => {

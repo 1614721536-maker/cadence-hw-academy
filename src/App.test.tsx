@@ -64,7 +64,7 @@ describe('UI views and diagrams smoke rendering', () => {
     expect(html).toContain('<svg');
   });
 
-  it('renders CircuitBlocksView and all 40 CircuitBlockDiagrams cleanly', () => {
+  it('renders CircuitBlocksView and all 50 CircuitBlockDiagrams cleanly', () => {
     const html = renderToStaticMarkup(
       <CircuitBlocksView
         selectedBlockId="buck-boost-4sw"
@@ -76,14 +76,14 @@ describe('UI views and diagrams smoke rendering', () => {
     );
     expect(html).toContain('四开关自动升降压');
     expect(html).toContain('按成长阶梯学习');
-    expect(html).toContain('已学懂 1 / 40 套');
+    expect(html).toContain('已学懂 1 / 50 套');
     expect(html).toContain('零基础先看懂：这电路到底干啥用？电流怎么走？');
     expect(html).toContain('本电路“听不懂的专业黑话”白话翻译');
     expect(html).toContain('进阶展开：工程师严谨原理推演');
     expect(html).toContain('全屏放大原理图');
     expect(html).toContain('<svg');
 
-    expect(CIRCUIT_BLOCKS).toHaveLength(40);
+    expect(CIRCUIT_BLOCKS).toHaveLength(50);
     for (const block of CIRCUIT_BLOCKS) {
       const id: CircuitBlockId = block.id;
       const svgHtml = renderToStaticMarkup(<CircuitBlockDiagram blockId={id} />);

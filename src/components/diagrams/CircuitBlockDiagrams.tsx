@@ -8,6 +8,7 @@ import {
 import { renderCircuitSchematicPart1 } from './CircuitSchematicsPart1';
 import { renderCircuitSchematicPart2 } from './CircuitSchematicsPart2';
 import { renderCircuitSchematicPart3 } from './CircuitSchematicsPart3';
+import { renderCircuitSchematicPart4 } from './CircuitSchematicsPart4';
 
 export interface HighlightedPartRef {
   part: string;
@@ -34,7 +35,8 @@ export const CircuitBlockDiagram: React.FC<CircuitBlockDiagramProps> = ({
   const svg =
     renderCircuitSchematicPart1(blockId) ??
     renderCircuitSchematicPart2(blockId) ??
-    renderCircuitSchematicPart3(blockId);
+    renderCircuitSchematicPart3(blockId) ??
+    renderCircuitSchematicPart4(blockId);
 
   useEffect(() => {
     const container = containerRef.current;
