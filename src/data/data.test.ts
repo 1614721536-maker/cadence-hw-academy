@@ -55,6 +55,17 @@ describe('circuit blocks data integrity', () => {
       expect(block.keyParts.length).toBeGreaterThan(0);
       expect(block.ifWrong.length).toBeGreaterThan(0);
       expect(block.orcadTip.trim().length).toBeGreaterThan(0);
+
+      // Enforce hardcore engineering style: zero shallow water/trampoline/market metaphors
+      const bannedMetaphors = ['水池', '水库', '溢洪道', '水龙头', '游泳池', '菜市场', '小蹦床', '水管', '水桶', '蓄水池'];
+      const guideText = [
+        block.beginnerGuide?.plainRole ?? '',
+        block.beginnerGuide?.analogy ?? '',
+        ...(block.beginnerGuide?.stepByStep ?? []),
+      ].join('\n');
+      for (const word of bannedMetaphors) {
+        expect(guideText, `${block.id} contains banned metaphor "${word}"`).not.toContain(word);
+      }
     }
   });
 });

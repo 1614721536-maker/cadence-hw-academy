@@ -4,6 +4,7 @@ import { CIRCUIT_BLOCKS } from '../data/circuitBlocks';
 import { CircuitBlockDiagram } from '../components/diagrams/CircuitBlockDiagrams';
 import {
   extractPartMatchTokens,
+  extractStepHighlightRef,
   findMatchingKeyPart,
   matchSvgLabelTokens,
 } from './schematicHighlight';
@@ -91,5 +92,28 @@ describe('schematicHighlight component-to-SVG token matcher', () => {
         expect(matched, `${block.id} -> ${kp.part}`).toBe(true);
       }
     }
+  });
+
+  it('extracts all referenced components from walkthrough steps for step-to-SVG highlight', () => {
+    const parts = [
+      { part: 'U1 (同步 Buck 芯片)', value: 'TPS54302' },
+      { part: 'L1 (功率电感)', value: '4.7µH' },
+      { part: 'COUT (输出滤波电容)', value: '22µF×2' },
+      { part: 'Rtop / Rbot (反馈分压)', value: '45.3k / 10k' },
+    ];
+    const step1 = extractStepHighlightRef(
+      '第一阶段：12V_IN 经 U1 内部上管流经 L1 给负载储能。',
+      parts
+    );
+    expect(step1?.part).toContain('U1');
+    expect(step1?.part).toContain('L1');
+    expect(step1?.matchedLabels).toEqual(['U1', 'L1']);
+
+    const step3 = extractStepHighlightRef(
+      '输出经 Rtop 与 Rbot 分压送回 FB 脚，COUT 滤除纹波。',
+      parts
+    );
+    expect(step3?.matchedLabels).toContain('COUT');
+    expect(step3?.matchedLabels).toContain('Rtop / Rbot');
   });
 });

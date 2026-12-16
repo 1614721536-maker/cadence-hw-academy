@@ -77,10 +77,12 @@ describe('UI views and diagrams smoke rendering', () => {
     expect(html).toContain('四开关自动升降压');
     expect(html).toContain('按成长阶梯学习');
     expect(html).toContain('已学懂 1 / 50 套');
-    expect(html).toContain('零基础先看懂：这电路到底干啥用？电流怎么走？');
-    expect(html).toContain('本电路“听不懂的专业黑话”白话翻译');
-    expect(html).toContain('进阶展开：工程师严谨原理推演');
+    expect(html).toContain('对照原理图：电流路径、节点电压与实板验证');
+    expect(html).toContain('本电路关键工程术语速查：');
+    expect(html).toContain('核心设计公式与真实数值计算范例');
+    expect(html).toContain('原理图吸顶对照：开');
     expect(html).toContain('全屏放大原理图');
+    expect(html).toContain('data-testid="schematic-dock"');
     expect(html).toContain('data-testid="schematic-highlight-bar"');
     expect(html).toContain('<svg');
 

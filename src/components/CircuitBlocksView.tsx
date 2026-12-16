@@ -15,6 +15,8 @@ import {
   MessageCircleQuestion,
   PanelLeftClose,
   PanelLeftOpen,
+  Pin,
+  PinOff,
   RotateCcw,
   Search,
   Sigma,
@@ -27,6 +29,7 @@ import {
 import type { CalcTab, CircuitBlock, CircuitBlockId } from '../types';
 import { CIRCUIT_BLOCKS } from '../data/circuitBlocks';
 import { CircuitBlockDiagram } from './diagrams/CircuitBlockDiagrams';
+import { extractStepHighlightRef } from '../utils/schematicHighlight';
 
 interface CircuitBlocksViewProps {
   selectedBlockId: CircuitBlockId | null;
@@ -74,7 +77,8 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
   const [difficulty, setDifficulty] = useState<'ALL' | CircuitBlock['difficulty']>('ALL');
   const [onlyUnmastered, setOnlyUnmastered] = useState(false);
   const [beginnerMode, setBeginnerMode] = useState(true);
-  const [showAdvanced, setShowAdvanced] = useState(false);
+  const [showAdvanced, setShowAdvanced] = useState(true);
+  const [stickyDiagram, setStickyDiagram] = useState(true);
   const [query, setQuery] = useState('');
   const [showList, setShowList] = useState(true);
   const [zoomOpen, setZoomOpen] = useState(false);
@@ -231,7 +235,7 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
             onClick={() => setBeginnerMode((prev) => !prev)}
           >
             <GraduationCap size={14} />
-            <span>{beginnerMode ? '零基础白话模式：已开启' : '开启零基础白话讲解'}</span>
+            <span>{beginnerMode ? '电流路径精讲：已开启' : '开启电流路径精讲'}</span>
           </button>
           <button
             type="button"
@@ -415,6 +419,14 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
                 </button>
                 <button
                   type="button"
+                  className={`btn btn-sm ${stickyDiagram ? 'btn-success' : ''}`}
+                  onClick={() => setStickyDiagram((prev) => !prev)}
+                >
+                  {stickyDiagram ? <Pin size={14} /> : <PinOff size={14} />}
+                  <span>{stickyDiagram ? '原理图吸顶对照：开' : '开启原理图吸顶对照'}</span>
+                </button>
+                <button
+                  type="button"
                   className="btn btn-sm"
                   onClick={() => setZoomOpen(true)}
                 >
@@ -447,7 +459,13 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
               <strong style={{ color: 'var(--accent)' }}>典型应用场景：</strong>
               <span>{activeBlock.whenToUse}</span>
             </div>
+          </div>
 
+          {/* Sticky Schematic Dock: stays pinned while reading component cards, steps, and formulas */}
+          <div
+            className={stickyDiagram ? 'card stack-sm schematic-sticky-dock' : 'card stack-sm'}
+            data-testid="schematic-dock"
+          >
             {/* Fixed-height status bar above schematic (prevents hover layout-shift oscillation) */}
             <div
               className="flex-between"
@@ -487,7 +505,7 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
                   </>
                 ) : (
                   <span className="text-muted">
-                    联动提示：悬停或点击下方器件卡片可高亮原理图，直接点图上器件也能反向定位
+                    联动提示：悬停/点击下方器件卡片或讲解步骤，上方原理图实时高亮对应器件
                   </span>
                 )}
               </span>
@@ -511,9 +529,11 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
               keyParts={activeBlock.keyParts}
               onSelectPart={handleSelectPartFromDiagram}
             />
+          </div>
 
-            {/* Front-and-center Per-Component Role Breakdown right under the schematic */}
-            <div className="stack-sm" style={{ paddingTop: '4px' }}>
+          {/* Front-and-center Per-Component Role Breakdown right under the schematic */}
+          <div className="card stack-md">
+            <div className="stack-sm">
               <div className="flex-between flex-wrap" style={{ gap: '8px' }}>
                 <div
                   className="flex-row flex-wrap"
@@ -612,7 +632,7 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
             </div>
           </div>
 
-          {/* Beginner-Friendly Plain-Language Guide (Role + Analogy + Slow-Motion Walkthrough + Glossary) */}
+          {/* Hardcore Step-by-Step Current Path, Node Voltages & Bench Verification */}
           {beginnerMode && activeBlock.beginnerGuide && (
             <div
               className="card stack-md"
@@ -621,7 +641,7 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
               <div className="flex-between flex-wrap">
                 <h3 className="card-title text-green">
                   <Lightbulb size={17} />
-                  <span>零基础先看懂：这电路到底干啥用？电流怎么走？</span>
+                  <span>对照原理图：电流路径、节点电压与实板验证</span>
                 </h3>
                 <div className="flex-row flex-wrap" style={{ gap: '6px' }}>
                   {onAskTutor && (
@@ -638,7 +658,7 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
                       <span>还是模糊？让 AI 逐个器件 + 节点电压拆解</span>
                     </button>
                   )}
-                  <span className="badge badge-green">白话慢镜头 + 黑话翻译</span>
+                  <span className="badge badge-green">电流路径 + 节点电压 + 实测法</span>
                 </div>
               </div>
 
@@ -654,7 +674,7 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
 
                 <div className="callout callout-amber stack-sm" style={{ gap: '4px' }}>
                   <div style={{ fontWeight: 700, color: 'var(--amber)', fontSize: '13px' }}>
-                    💡 生活化类比（3 秒建立直觉）
+                    ⚡ 核心物理机制与关键节点电压速览
                   </div>
                   <p style={{ fontSize: '13.5px', lineHeight: 1.7 }}>
                     {activeBlock.beginnerGuide.analogy}
@@ -664,24 +684,61 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
 
               <div className="stack-sm">
                 <div style={{ fontWeight: 700, fontSize: '13.5px', color: 'var(--text)' }}>
-                  🔍 对照上方原理图，一步步慢镜头走一遍：
+                  🔍 逐步走完电流路径、节点电压与实板验证（悬停/点击步骤同步高亮上方原理图器件）：
                 </div>
                 <div className="step-list">
-                  {activeBlock.beginnerGuide.stepByStep.map((step, idx) => (
-                    <div key={`${activeBlock.id}-beg-${idx}`} className="step-item">
-                      <span
-                        className="step-num"
-                        style={{
-                          background: 'var(--green-soft)',
-                          borderColor: 'var(--green)',
-                          color: 'var(--green)',
+                  {activeBlock.beginnerGuide.stepByStep.map((step, idx) => {
+                    const stepRef = extractStepHighlightRef(step, activeBlock.keyParts);
+                    const isStepActive = Boolean(
+                      stepRef && activeHighlightPart?.part === stepRef.part
+                    );
+                    return (
+                      <div
+                        key={`${activeBlock.id}-beg-${idx}`}
+                        className={`step-item${stepRef ? ' step-item-interactive' : ''}${
+                          isStepActive ? ' step-item-active' : ''
+                        }`}
+                        onMouseEnter={() => {
+                          if (stepRef) setHoveredPart({ part: stepRef.part, value: '' });
+                        }}
+                        onMouseLeave={() => {
+                          if (stepRef) setHoveredPart(null);
+                        }}
+                        onClick={() => {
+                          if (!stepRef) return;
+                          setPinnedPart((prev) =>
+                            prev?.part === stepRef.part ? null : { part: stepRef.part, value: '' }
+                          );
                         }}
                       >
-                        {idx + 1}
-                      </span>
-                      <div style={{ fontSize: '13.5px', lineHeight: 1.75 }}>{step}</div>
-                    </div>
-                  ))}
+                        <span
+                          className="step-num"
+                          style={{
+                            background: 'var(--green-soft)',
+                            borderColor: 'var(--green)',
+                            color: 'var(--green)',
+                          }}
+                        >
+                          {idx + 1}
+                        </span>
+                        <div className="stack-sm" style={{ gap: '6px', flex: 1 }}>
+                          <div style={{ fontSize: '13.5px', lineHeight: 1.75 }}>{step}</div>
+                          {stepRef && stepRef.matchedLabels.length > 0 && (
+                            <div className="flex-row flex-wrap" style={{ gap: '6px' }}>
+                              <span className="text-muted" style={{ fontSize: '11.5px' }}>
+                                对应图上器件：
+                              </span>
+                              {stepRef.matchedLabels.map((lbl) => (
+                                <span key={lbl} className="badge badge-accent mono">
+                                  {lbl}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -691,7 +748,7 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
                   style={{ gap: '6px', fontWeight: 700, fontSize: '13px', color: 'var(--accent)' }}
                 >
                   <BookOpen size={14} />
-                  <span>本电路“听不懂的专业黑话”白话翻译：</span>
+                  <span>本电路关键工程术语速查：</span>
                 </div>
                 <div className="grid-3">
                   {activeBlock.beginnerGuide.glossary.map((g) => (
@@ -751,12 +808,35 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
                   <span>工程师视角：严谨原理推演与状态分析</span>
                 </h3>
                 <div className="step-list">
-                  {activeBlock.howItWorks.map((step, idx) => (
-                    <div key={`${activeBlock.id}-work-${idx}`} className="step-item">
-                      <span className="step-num">{idx + 1}</span>
-                      <div style={{ fontSize: '13.5px', lineHeight: 1.65 }}>{step}</div>
-                    </div>
-                  ))}
+                  {activeBlock.howItWorks.map((step, idx) => {
+                    const stepRef = extractStepHighlightRef(step, activeBlock.keyParts);
+                    const isStepActive = Boolean(
+                      stepRef && activeHighlightPart?.part === stepRef.part
+                    );
+                    return (
+                      <div
+                        key={`${activeBlock.id}-work-${idx}`}
+                        className={`step-item${stepRef ? ' step-item-interactive' : ''}${
+                          isStepActive ? ' step-item-active' : ''
+                        }`}
+                        onMouseEnter={() => {
+                          if (stepRef) setHoveredPart({ part: stepRef.part, value: '' });
+                        }}
+                        onMouseLeave={() => {
+                          if (stepRef) setHoveredPart(null);
+                        }}
+                        onClick={() => {
+                          if (!stepRef) return;
+                          setPinnedPart((prev) =>
+                            prev?.part === stepRef.part ? null : { part: stepRef.part, value: '' }
+                          );
+                        }}
+                      >
+                        <span className="step-num">{idx + 1}</span>
+                        <div style={{ fontSize: '13.5px', lineHeight: 1.65 }}>{step}</div>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
 

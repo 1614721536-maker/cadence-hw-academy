@@ -1053,6 +1053,49 @@ textarea {
   margin: 0 auto;
 }
 
+.schematic-sticky-dock {
+  position: sticky;
+  top: 10px;
+  z-index: 15;
+  box-shadow: var(--shadow-md);
+}
+
+.schematic-sticky-dock .diagram-box {
+  padding: 10px 12px;
+}
+
+.schematic-sticky-dock .diagram-box svg {
+  max-height: 270px;
+  width: auto;
+  max-width: 100%;
+}
+
+@media (max-width: 768px) {
+  .schematic-sticky-dock {
+    position: static;
+    box-shadow: none;
+  }
+
+  .schematic-sticky-dock .diagram-box svg {
+    max-height: none;
+    width: 100%;
+  }
+}
+
+.step-item-interactive {
+  cursor: pointer;
+  transition: border-color var(--transition), background-color var(--transition);
+}
+
+.step-item-interactive:hover {
+  border-color: var(--accent);
+}
+
+.step-item-active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
 .diagram-box-clickable svg g,
 .diagram-box-clickable svg text {
   cursor: pointer;

@@ -141,3 +141,48 @@ export function findMatchingKeyPart<T extends { part: string; value?: string }>(
   }
   return null;
 }
+
+/**
+ * Extract all circuit components mentioned inside a step-by-step explanation sentence,
+ * returning a combined HighlightedPartRef so hovering/clicking a step highlights
+ * every component involved in that phase directly on the SVG schematic.
+ */
+export function extractStepHighlightRef(
+  stepText: string,
+  keyParts: { part: string; value: string }[]
+): { part: string; value: string; matchedLabels: string[] } | null {
+  if (!stepText || keyParts.length === 0) return null;
+
+  const matchedTokens: string[] = [];
+  const matchedLabels: string[] = [];
+  const seenTokens = new Set<string>();
+
+  for (const kp of keyParts) {
+    const { primary, secondary } = extractPartMatchTokens(kp.part, kp.value);
+    const hitPrimary = primary.filter((tok) => matchSvgLabelTokens(stepText, [tok]));
+    const hitSecondary =
+      hitPrimary.length === 0
+        ? secondary.filter((tok) => matchSvgLabelTokens(stepText, [tok]))
+        : [];
+
+    if (hitPrimary.length > 0 || hitSecondary.length > 0) {
+      const shortName = kp.part.split(/[（(]/)[0].trim();
+      if (shortName && !matchedLabels.includes(shortName)) {
+        matchedLabels.push(shortName);
+      }
+      for (const tok of [...hitPrimary, ...hitSecondary]) {
+        if (!seenTokens.has(tok)) {
+          seenTokens.add(tok);
+          matchedTokens.push(tok);
+        }
+      }
+    }
+  }
+
+  if (matchedTokens.length === 0) return null;
+  return {
+    part: matchedTokens.join(' / '),
+    value: '',
+    matchedLabels,
+  };
+}
