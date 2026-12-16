@@ -217,7 +217,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             style={{ fontSize: '11px', opacity: 0.75, paddingTop: '2px' }}
           >
             <span>离线 PWA 就绪</span>
-            <span>v27</span>
+            <span>v28</span>
           </div>
         </div>
       </aside>

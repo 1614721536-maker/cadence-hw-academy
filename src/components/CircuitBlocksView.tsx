@@ -548,7 +548,7 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
                     className="btn btn-sm btn-primary"
                     onClick={() =>
                       onAskTutor(
-                        `请逐个说明【${activeBlock.title}】里每个器件为什么要放在这里、起什么作用、删掉会怎样，并带具体节点电压走一遍`
+                        `请逐个说明【${activeBlock.title}】里每个器件为什么要放在这里、起什么本质作用、删掉会怎样，并把整套电路的工作原理按因果顺序透彻讲清`
                       )
                     }
                   >
@@ -617,7 +617,7 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
                             onClick={(e) => {
                               e.stopPropagation();
                               onAskTutor(
-                                `在【${activeBlock.title}】里，${item.part}（常用值 ${item.value}）具体起什么作用？为什么一定要把它放在这个位置？如果删掉它或选错参数，相关节点电压会怎么变、会烧哪里？`
+                                `在【${activeBlock.title}】里，${item.part}（常用值 ${item.value}）具体起什么本质作用？为什么非放在这个位置不可？如果删掉它或接错，电路工作状态和电流回路会怎么失效？`
                               );
                             }}
                           >
@@ -650,12 +650,12 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
                       className="btn btn-sm"
                       onClick={() =>
                         onAskTutor(
-                          '请逐个说明这套电路里每个器件为什么要放在这里、起什么作用、删掉会怎样，并带具体节点电压走一遍工作原理'
+                          '请不用代入一堆数字，直接把这套电路的完整工作原理、各阶段电流走向、每个器件为什么放在这里以及删掉后的失效机理透彻讲清楚'
                         )
                       }
                     >
                       <MessageCircleQuestion size={13} />
-                      <span>还是模糊？让 AI 逐个器件 + 节点电压拆解</span>
+                      <span>还是模糊？让 AI 透彻拆解工作原理</span>
                     </button>
                   )}
                   <span className="badge badge-green">电流路径 + 节点电压 + 实测法</span>

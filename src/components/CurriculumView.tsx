@@ -297,7 +297,7 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
                     className="btn btn-sm"
                     onClick={() =>
                       onAskTutor(
-                        `请结合真实节点电压、具体器件参数和 Cadence/实板排错场景，用硬核人话把【${lesson.code} ${lesson.title}】最核心的原理和新手易错点讲透`
+                        `请聚焦底层工作原理和 Cadence/实板实战，用硬核人话把【${lesson.code} ${lesson.title}】的核心机制、器件作用和新手易错点透彻讲清（不必强行代入数字算术）`
                       )
                     }
                   >
@@ -373,11 +373,11 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
                         className="tutor-chip"
                         onClick={() =>
                           onAskTutor(
-                            `在课程【${lesson.code} ${lesson.title}】里，知识点「${concept.title}」我还不够透彻，请带真实电路节点电压/具体器件数值走一遍，并告诉我画错会烧哪里、实板怎么用万用表验`
+                            `在课程【${lesson.code} ${lesson.title}】里，知识点「${concept.title}」我还不够透彻，请把它的底层物理原理、因果逻辑和画错时的失效机理彻底讲清楚（无需强行代入一堆数字）`
                           )
                         }
                       >
-                        问 AI：带实板例子讲透
+                        问 AI：讲透底层原理
                       </button>
                     )}
                   </div>

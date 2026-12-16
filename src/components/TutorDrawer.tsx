@@ -103,7 +103,7 @@ export const TutorDrawer: React.FC<TutorDrawerProps> = ({
     {
       id: 'welcome',
       role: 'assistant',
-      text: '你好！我已经同步了你当前在看的电路和器件参数。\n直接点下面问题，或输入你的疑问——我会带具体节点电压、电流走向、画错后果和万用表实测方法给你讲透，不拿空洞比喻敷衍。',
+      text: '你好！我已经同步了你当前在看的电路和器件拓扑。\n直接点下面问题，或输入你的疑问——我会专注把工作原理、电流走向、每个器件为什么放这里以及删掉后的失效机理给你彻底讲透，不拿空洞比喻敷衍。',
       sourceLabel: '硬件实战导师',
       createdAt: new Date().toISOString(),
     },
@@ -566,17 +566,17 @@ export const TutorDrawer: React.FC<TutorDrawerProps> = ({
                   type="button"
                   className={`tutor-depth-btn ${(config.depth ?? 'practical') === 'practical' ? 'active' : ''}`}
                   onClick={() => updateConfig({ ...config, depth: 'practical' })}
-                  title="带节点电压、器件作用、画错后果与万用表实测（推荐）"
+                  title="透彻拆解工作原理、每个器件作用、删掉后果与排查要点（推荐）"
                 >
-                  实战拆解
+                  原理拆解
                 </button>
                 <button
                   type="button"
                   className={`tutor-depth-btn ${config.depth === 'deep' ? 'active' : ''}`}
                   onClick={() => updateConfig({ ...config, depth: 'deep' })}
-                  title="展开完整公式计算、功耗/耐压余量与选型边界"
+                  title="深挖底层物理机理、临界边界、寄生参数与失效机制"
                 >
-                  深度推导
+                  深度机理
                 </button>
               </div>
             )}
@@ -763,8 +763,8 @@ export const TutorDrawer: React.FC<TutorDrawerProps> = ({
                     <Loader2 size={15} className="text-accent" />
                     <span>
                       {config.depth === 'deep'
-                        ? '正在推导公式与器件选型边界…'
-                        : '正在结合节点电压与器件参数拆解电路…'}
+                        ? '正在深挖底层物理机理与边界条件…'
+                        : '正在透彻拆解工作原理与器件作用…'}
                     </span>
                   </div>
                 )}
@@ -777,10 +777,10 @@ export const TutorDrawer: React.FC<TutorDrawerProps> = ({
                   <div className="flex-row flex-wrap" style={{ gap: '6px' }}>
                     {(messages.length > 1
                       ? [
+                          '透彻拆解这套电路的完整工作原理与因果链条',
                           '每个器件为什么放这？逐个讲作用和删掉后果',
-                          '带具体节点电压，一步步算给我看',
-                          '拿到实板，万用表测哪几个脚？',
-                          '再讲深一点：选型和功耗怎么算？',
+                          '导通/截止或状态切换的临界条件是什么？',
+                          '拿到实板，万用表测哪几个关键点判断好坏？',
                         ]
                       : resolvedCtx.quickPrompts
                     ).map((prompt) => (

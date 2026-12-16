@@ -157,17 +157,18 @@ describe('hardware tutor engine', () => {
     const practicalPrompt = buildTutorSystemPrompt('稳压管在这里起什么作用？', ctx, 'practical');
     expect(practicalPrompt).toContain('核心器件清单');
     expect(practicalPrompt).toContain('每个器件为什么放这');
-    expect(practicalPrompt).toContain('带数字走一遍电路');
-    expect(practicalPrompt).toContain('实板万用表怎么验');
+    expect(practicalPrompt).toContain('工作原理透彻拆解');
+    expect(practicalPrompt).toContain('不强行代入一堆数字算术');
+    expect(practicalPrompt).not.toContain('带数字走一遍电路');
     expect(practicalPrompt).toContain('严禁只用“水库/溢洪道/水龙头”');
 
     const perPartReply = answerOfflineQuestion('每个器件为什么放这？逐个讲作用和删掉的后果', ctx);
     expect(perPartReply).toContain('每个器件为什么放在这里');
     expect(perPartReply).toContain('删掉或画错');
 
-    const deepPrompt = buildTutorSystemPrompt('参数怎么选型计算？', ctx, 'deep');
-    expect(deepPrompt).toContain('深度推导模式');
-    expect(deepPrompt).toContain('参数选型与计算');
+    const deepPrompt = buildTutorSystemPrompt('底层边界机理是什么？', ctx, 'deep');
+    expect(deepPrompt).toContain('深度原理模式');
+    expect(deepPrompt).toContain('边界条件与失效机理');
 
     const benchReply = answerOfflineQuestion('拿到实板，万用表测哪几个脚判断好坏？', ctx);
     expect(benchReply).toContain('实板万用表排查要点');
