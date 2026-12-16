@@ -90,9 +90,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
     },
     {
       id: 'cheatsheet',
-      label: '速查与测板',
+      label: '选型·速查·测板',
       icon: <Terminal size={17} />,
-      badge: 'DRC/测板',
+      badge: '选型/DRC',
     },
     {
       id: 'calculators',
@@ -217,7 +217,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             style={{ fontSize: '11px', opacity: 0.75, paddingTop: '2px' }}
           >
             <span>离线 PWA 就绪</span>
-            <span>v26</span>
+            <span>v27</span>
           </div>
         </div>
       </aside>

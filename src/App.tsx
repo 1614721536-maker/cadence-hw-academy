@@ -24,7 +24,7 @@ export const App: React.FC = () => {
   const [selectedProjectId, setSelectedProjectId] = useState<string>('proj-l0');
   const [activeCalcTab, setActiveCalcTab] = useState<CalcTab>('trace');
   const [automationTab, setAutomationTab] = useState<AutomationTab>('auditor');
-  const [cheatsheetTab, setCheatsheetTab] = useState<CheatCategory>('orcad');
+  const [cheatsheetTab, setCheatsheetTab] = useState<CheatCategory>('selection');
   const [cheatsheetQuery, setCheatsheetQuery] = useState<string>('');
   const [focusQuestionId, setFocusQuestionId] = useState<string | null>(null);
   const [activeQuizQuestionId, setActiveQuizQuestionId] = useState<string | null>(null);

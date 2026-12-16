@@ -178,7 +178,29 @@ export interface ProjectSpec {
   checklist: ProjectCheckItem[];
 }
 
-export type CheatCategory = 'orcad' | 'allegro' | 'env' | 'drc' | 'bringup';
+export type CheatCategory = 'selection' | 'orcad' | 'allegro' | 'env' | 'drc' | 'bringup';
+
+export interface ComponentSelectionGuide {
+  id: string;
+  group: '阻容感与磁珠' | '半导体与电源' | '模拟与防护' | '接口与时钟';
+  badge: string;
+  title: string;
+  decisionRule: string;
+  keySpecs: {
+    param: string;
+    deratingFloor: string;
+    whyMatters: string;
+  }[];
+  goldenParts: {
+    scenario: string;
+    partNumber: string;
+    pkg: string;
+    keyVal: string;
+  }[];
+  selectionSteps: string[];
+  traps: string[];
+  benchVerify: string;
+}
 
 export interface BringupGuideEntry {
   id: string;

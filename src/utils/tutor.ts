@@ -4,6 +4,7 @@ import { CIRCUIT_BLOCKS } from '../data/circuitBlocks';
 import { PROJECTS } from '../data/projects';
 import { ALLEGRO_CHEATS, DRC_ERRORS, ORCAD_CHEATS } from '../data/cheatsheet';
 import { BRINGUP_GUIDES } from '../data/bringup';
+import { COMPONENT_SELECTION_GUIDES } from '../data/componentSelection';
 import { QUIZ_QUESTIONS } from '../data/quiz';
 
 export type TutorProvider = 'offline' | 'gemini' | 'openai-compat';
@@ -275,6 +276,27 @@ export function resolveStudyContext(ctx: StudyContext): ResolvedStudyContext {
         '跨隔离域 GND 与 GND_ISO 之间能接 0Ω 电阻或普通电容吗？',
         '为什么 RS485 / CAN 总线末端必须并一颗 120Ω 终端电阻？',
         '怎么在 OrCAD 里导出 pstchip / pstxprt / pstxnet 三件套来自动审图或做改版 Diff？',
+      ],
+    };
+  }
+
+  if (ctx.section === 'cheatsheet' && ctx.cheatsheetTab === 'selection') {
+    const summaryLines = [
+      '【当前模块】硬件工程师器件选型实战手册（10 大核心品类：电阻/电容/电感磁珠/二极管/MOS与三极管/电源IC/运放与比较器/防护TVS/接口隔离/晶振接插件）',
+      ...COMPONENT_SELECTION_GUIDES.map(
+        (g) =>
+          `• ${g.title}：${g.decisionRule}｜黄金料号：${g.goldenParts.map((p) => p.partNumber).join(' / ')}`
+      ),
+    ];
+    return {
+      title: '器件选型实战手册（10 大品类 BOM 降额与黄金料号）',
+      badge: '速查 · 器件选型',
+      summaryText: summaryLines.join('\n'),
+      quickPrompts: [
+        '24V 电源轨上的贴片电容应该选多少耐压、什么材质？为什么不能用 0402 X5R？',
+        '3.3V 单片机直驱 MOSFET 为什么不能只看 Vgs(th)？推荐哪颗现货料号？',
+        'Buck 功率电感的 Isat 和 Irms 分别怎么算？磁珠为什么会直流饱和？',
+        '给 24V 工业口选 TVS 和后级 Buck 芯片时，V_RWM 和 V_C 怎么配合防烧板？',
       ],
     };
   }
@@ -709,14 +731,50 @@ export function answerOfflineQuestion(question: string, ctx: StudyContext): stri
     ].join('\n\n');
   }
 
+  let bestSelection: { score: number; guide: (typeof COMPONENT_SELECTION_GUIDES)[number] } | null =
+    null;
+  for (const sg of COMPONENT_SELECTION_GUIDES) {
+    const s = scoreText(
+      [
+        sg.title,
+        sg.badge,
+        sg.group,
+        sg.decisionRule,
+        ...sg.keySpecs.map((k) => `${k.param} ${k.deratingFloor} ${k.whyMatters}`),
+        ...sg.goldenParts.map((p) => `${p.scenario} ${p.partNumber} ${p.pkg} ${p.keyVal}`),
+        ...sg.selectionSteps,
+        ...sg.traps,
+      ].join(' '),
+      `${sg.title} ${sg.badge}`
+    );
+    if (s > (bestSelection?.score ?? 0)) {
+      bestSelection = { score: s, guide: sg };
+    }
+  }
+
+  if (
+    bestSelection &&
+    bestSelection.score >= 4 &&
+    (ctx.cheatsheetTab === 'selection' || /选型|怎么选|挑料|降额|料号|封装|dc bias|偏压|isat|irms|vrwm/i.test(q))
+  ) {
+    const g = bestSelection.guide;
+    return [
+      `📌 【器件选型实战 · ${g.title}】`,
+      `⚡ 核心铁律：${g.decisionRule}`,
+      `📏 必看降额红线：\n${g.keySpecs.slice(0, 3).map((k) => `• ${k.param}：${k.deratingFloor}`).join('\n')}`,
+      `🛒 推荐现货黄金料号：\n${g.goldenParts.slice(0, 3).map((p) => `• ${p.scenario} → ${p.partNumber}（${p.pkg}）`).join('\n')}`,
+      `🔧 实板验收：${g.benchVerify}`,
+    ].join('\n\n');
+  }
+
   if (bestCircuit && bestCircuit.score >= 3 && bestCircuit.score >= (bestLesson?.score ?? 0)) {
     const b = bestCircuit.block;
     const beg = b.beginnerGuide;
     return [
-      `📌 一句话说白【${b.title}】：\n${beg?.plainRole ?? b.summary}`,
-      beg ? `💡 生活类比：\n${beg.analogy}` : '',
+      `📌 核心作用【${b.title}】：\n${beg?.plainRole ?? b.summary}`,
+      beg ? `⚡ 核心机制与节点电压：\n${beg.analogy}` : '',
       `🔍 核心 2 步：\n${(beg?.stepByStep ?? b.howItWorks).slice(0, 2).map((s, i) => `${i + 1}. ${s}`).join('\n')}`,
-      `💡 最关键公式：${b.formulas[0]?.name} → ${b.formulas[0]?.expr}`,
+      `📐 最关键公式：${b.formulas[0]?.name} → ${b.formulas[0]?.expr}`,
     ]
       .filter(Boolean)
       .join('\n\n');

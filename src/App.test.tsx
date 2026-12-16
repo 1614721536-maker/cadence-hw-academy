@@ -168,6 +168,20 @@ describe('UI views and diagrams smoke rendering', () => {
     expect(bringupHtml).toContain('HAL_I2C_IsDeviceReady');
     expect(bringupHtml).toContain('优先查硬件锅');
     expect(bringupHtml).toContain('问 AI：逐行讲透 + 实板排查');
+
+    const selectionHtml = renderToStaticMarkup(
+      <CheatsheetView
+        activeTab="selection"
+        searchQuery=""
+        onTabChange={noop}
+        onSearchChange={noop}
+        onAskTutor={noop}
+      />
+    );
+    expect(selectionHtml).toContain('器件选型实战');
+    expect(selectionHtml).toContain('常用现货黄金料号速查表');
+    expect(selectionHtml).toContain('AO3400A');
+    expect(selectionHtml).toContain('问 AI：按我的工况帮我选一颗');
   });
 
   it('renders CalculatorsView without NaN values', () => {

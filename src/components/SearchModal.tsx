@@ -8,6 +8,7 @@ import {
   Layers,
   Search,
   ShieldAlert,
+  SlidersHorizontal,
   Terminal,
   X,
 } from 'lucide-react';
@@ -17,11 +18,22 @@ import { CIRCUIT_BLOCKS } from '../data/circuitBlocks';
 import { PROJECTS } from '../data/projects';
 import { ALLEGRO_CHEATS, DRC_ERRORS, ORCAD_CHEATS } from '../data/cheatsheet';
 import { BRINGUP_GUIDES } from '../data/bringup';
+import { COMPONENT_SELECTION_GUIDES } from '../data/componentSelection';
 import { QUIZ_QUESTIONS } from '../data/quiz';
 
 interface SearchResult {
   id: string;
-  kind: 'lesson' | 'circuit' | 'project' | 'orcad' | 'allegro' | 'drc' | 'bringup' | 'automation' | 'quiz';
+  kind:
+    | 'lesson'
+    | 'circuit'
+    | 'project'
+    | 'selection'
+    | 'orcad'
+    | 'allegro'
+    | 'drc'
+    | 'bringup'
+    | 'automation'
+    | 'quiz';
   badge: string;
   title: string;
   subtitle: string;
@@ -195,6 +207,34 @@ export const SearchModal: React.FC<SearchModalProps> = ({
       });
     }
 
+    for (const s of COMPONENT_SELECTION_GUIDES) {
+      items.push({
+        result: {
+          id: `selection:${s.id}`,
+          kind: 'selection',
+          badge: `器件选型 · ${s.badge}`,
+          title: s.title,
+          subtitle: `${s.group} — ${s.decisionRule}`,
+          targetId: s.id,
+          searchHint: s.badge,
+        },
+        haystack: [
+          s.title,
+          s.badge,
+          s.group,
+          s.decisionRule,
+          ...s.keySpecs.map((k) => `${k.param} ${k.deratingFloor} ${k.whyMatters}`),
+          ...s.goldenParts.map((p) => `${p.scenario} ${p.partNumber} ${p.pkg} ${p.keyVal}`),
+          ...s.selectionSteps,
+          ...s.traps,
+          s.benchVerify,
+          '器件选型 选型 bom 降额 料号',
+        ]
+          .join(' ')
+          .toLowerCase(),
+      });
+    }
+
     for (const b of BRINGUP_GUIDES) {
       items.push({
         result: {
@@ -318,6 +358,9 @@ export const SearchModal: React.FC<SearchModalProps> = ({
       case 'project':
         onOpenProject(item.targetId);
         break;
+      case 'selection':
+        onOpenCheatsheet('selection', item.searchHint ?? query);
+        break;
       case 'orcad':
         onOpenCheatsheet('orcad', item.searchHint ?? query);
         break;
@@ -359,6 +402,8 @@ export const SearchModal: React.FC<SearchModalProps> = ({
         return <CircuitBoard size={15} className="text-green" />;
       case 'project':
         return <Layers size={15} className="text-green" />;
+      case 'selection':
+        return <SlidersHorizontal size={15} className="text-accent" />;
       case 'drc':
         return <AlertTriangle size={15} className="text-amber" />;
       case 'bringup':

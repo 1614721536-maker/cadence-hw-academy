@@ -4,6 +4,7 @@ import { CIRCUIT_BLOCKS } from './circuitBlocks';
 import { PROJECTS } from './projects';
 import { ORCAD_CHEATS, ALLEGRO_CHEATS, ENV_TEMPLATE, DRC_ERRORS } from './cheatsheet';
 import { BRINGUP_GUIDES } from './bringup';
+import { COMPONENT_SELECTION_GUIDES } from './componentSelection';
 import { QUIZ_QUESTIONS } from './quiz';
 
 describe('curriculum data integrity', () => {
@@ -141,8 +142,21 @@ describe('cheatsheet data integrity', () => {
       ...ALLEGRO_CHEATS.map((c) => c.id),
       ...DRC_ERRORS.map((d) => d.id),
       ...BRINGUP_GUIDES.map((b) => b.id),
+      ...COMPONENT_SELECTION_GUIDES.map((s) => s.id),
     ];
     expect(new Set(ids).size).toBe(ids.length);
+
+    expect(COMPONENT_SELECTION_GUIDES).toHaveLength(10);
+    const selGroups = new Set(COMPONENT_SELECTION_GUIDES.map((s) => s.group));
+    expect(selGroups.size).toBe(4);
+    for (const s of COMPONENT_SELECTION_GUIDES) {
+      expect(s.decisionRule.trim().length).toBeGreaterThan(20);
+      expect(s.keySpecs.length).toBeGreaterThanOrEqual(4);
+      expect(s.goldenParts.length).toBeGreaterThanOrEqual(4);
+      expect(s.selectionSteps.length).toBeGreaterThanOrEqual(5);
+      expect(s.traps.length).toBeGreaterThanOrEqual(2);
+      expect(s.benchVerify.trim().length).toBeGreaterThan(15);
+    }
 
     expect(BRINGUP_GUIDES).toHaveLength(10);
     const groups = new Set(BRINGUP_GUIDES.map((b) => b.group));
