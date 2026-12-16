@@ -211,6 +211,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
               </>
             )}
           </button>
+
+          <div
+            className="flex-between text-muted mono"
+            style={{ fontSize: '11px', opacity: 0.75, paddingTop: '2px' }}
+          >
+            <span>离线 PWA 就绪</span>
+            <span>v25</span>
+          </div>
         </div>
       </aside>
     </>

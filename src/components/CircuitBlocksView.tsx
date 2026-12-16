@@ -454,6 +454,7 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
               data-testid="schematic-highlight-bar"
               style={{
                 height: '36px',
+                flexShrink: 0,
                 padding: '0 12px',
                 borderRadius: 'var(--radius-sm)',
                 background: activeHighlightPart ? 'var(--accent-soft)' : 'var(--elevated)',

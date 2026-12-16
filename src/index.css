@@ -391,7 +391,6 @@ textarea {
 .card-interactive:hover {
   border-color: var(--accent);
   box-shadow: var(--shadow-md);
-  transform: translateY(-1px);
 }
 
 .card-header {
@@ -1043,7 +1042,7 @@ textarea {
   padding: 14px;
   min-width: 0;
   max-width: 100%;
-  overflow-x: auto;
+  overflow: hidden;
 }
 
 .diagram-box svg {
@@ -1292,8 +1291,8 @@ textarea {
 }
 
 .tutor-fab:hover {
-  transform: translateY(-2px);
   background: var(--accent-hover);
+  box-shadow: 0 12px 30px rgba(56, 189, 248, 0.35);
 }
 
 .tutor-panel {
