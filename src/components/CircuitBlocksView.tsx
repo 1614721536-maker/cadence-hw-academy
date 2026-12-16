@@ -448,31 +448,53 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
               <span>{activeBlock.whenToUse}</span>
             </div>
 
-            {/* Real IEEE/IEC Standard Electronic Schematic with Component Highlight Linkage */}
-            {activeHighlightPart && (
-              <div
-                className="flex-between flex-wrap"
+            {/* Fixed-height status bar above schematic (prevents hover layout-shift oscillation) */}
+            <div
+              className="flex-between"
+              data-testid="schematic-highlight-bar"
+              style={{
+                height: '36px',
+                padding: '0 12px',
+                borderRadius: 'var(--radius-sm)',
+                background: activeHighlightPart ? 'var(--accent-soft)' : 'var(--elevated)',
+                border: activeHighlightPart
+                  ? '1px solid var(--accent)'
+                  : '1px solid var(--border)',
+                fontSize: '12.5px',
+                gap: '8px',
+                overflow: 'hidden',
+                transition: 'background-color var(--transition), border-color var(--transition)',
+              }}
+            >
+              <span
                 style={{
-                  padding: '6px 12px',
-                  borderRadius: 'var(--radius-sm)',
-                  background: 'var(--accent-soft)',
-                  border: '1px solid var(--accent)',
-                  fontSize: '12.5px',
-                  gap: '8px',
+                  minWidth: 0,
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
                 }}
               >
-                <span>
-                  <strong className="text-accent">原理图已高亮定位：</strong>
-                  <span className="mono" style={{ fontWeight: 700 }}>
-                    {activeHighlightPart.part}
+                {activeHighlightPart ? (
+                  <>
+                    <strong className="text-accent">原理图已高亮定位：</strong>
+                    <span className="mono" style={{ fontWeight: 700 }}>
+                      {activeHighlightPart.part}
+                    </span>
+                    {pinnedPart?.part === activeHighlightPart.part && (
+                      <span className="text-muted">（已点击锁定）</span>
+                    )}
+                  </>
+                ) : (
+                  <span className="text-muted">
+                    联动提示：悬停或点击下方器件卡片可高亮原理图，直接点图上器件也能反向定位
                   </span>
-                  {pinnedPart?.part === activeHighlightPart.part && (
-                    <span className="text-muted">（已点击锁定）</span>
-                  )}
-                </span>
+                )}
+              </span>
+              {activeHighlightPart && (
                 <button
                   type="button"
                   className="btn btn-sm btn-ghost"
+                  style={{ flexShrink: 0, padding: '2px 8px' }}
                   onClick={() => {
                     setHoveredPart(null);
                     setPinnedPart(null);
@@ -480,8 +502,8 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
                 >
                   取消高亮
                 </button>
-              </div>
-            )}
+              )}
+            </div>
             <CircuitBlockDiagram
               blockId={activeBlock.id}
               highlightedPart={activeHighlightPart}

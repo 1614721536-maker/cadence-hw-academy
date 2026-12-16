@@ -81,6 +81,7 @@ describe('UI views and diagrams smoke rendering', () => {
     expect(html).toContain('本电路“听不懂的专业黑话”白话翻译');
     expect(html).toContain('进阶展开：工程师严谨原理推演');
     expect(html).toContain('全屏放大原理图');
+    expect(html).toContain('data-testid="schematic-highlight-bar"');
     expect(html).toContain('<svg');
 
     expect(CIRCUIT_BLOCKS).toHaveLength(50);
