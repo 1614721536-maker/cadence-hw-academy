@@ -472,7 +472,7 @@ function answerOfflineQuestionRaw(question: string, ctx: StudyContext): string {
   if (/零基础|怎么学|路线|合格.*硬件工程师|学习顺序/.test(q)) {
     return [
       '📌 一句话路线：夯实底层原理 → 吃透单模块 → 打通联合整图 → 独立画板与实战 Debug。',
-      '🔍 按这 5 步走最不迷路：\n1. 先看「系统课程」阶段 0（6 节）：吃透阻容感、MOSFET、电源树、MCU 最小系统与 5 大接口。\n2. 再看「核心电路」标「基础必备」的 50 套单元电路，开着「电流路径精讲」掌握每个器件的作用与删件后果。\n3. 进入「进阶整图与设计」板块（12 套），按「拆图取舍 → 全工况逐器件 → 从零独立设计 → 交界坑自检」打通多模块联锁。\n4. 去「4 级实战工坊」从 Level 0（热身小板）亲手在 OrCAD/Allegro 画出并打样你的第一块真板。\n5. 同步顺着阶段 1-6 掌握建库、高速布线、DFM 审图（14 规则自动审图器）与上电排障。',
+      '🔍 按这 6 步走最不迷路：\n1. 先看「系统课程」阶段 0（6 节）：吃透阻容感、MOSFET、电源树、MCU 最小系统与 5 大接口。\n2. 再看「核心电路」标「基础必备」的 50 套单元电路，开着「电流路径精讲」掌握每个器件的作用与删件后果。\n3. 进入「进阶整图与设计」板块（12 套），按「拆图取舍 → 全工况逐器件 → 从零独立设计 → 交界坑自检」打通多模块联锁。\n4. 去「4 级实战工坊」从 Level 0（热身小板）亲手在 OrCAD/Allegro 画出并打样你的第一块真板。\n5. 同步顺着阶段 1-6 掌握建库、高速布线、DFM 审图（14 规则自动审图器）与上电排障。\n6. 独立画板后攻克「高级专题与整改」（6 篇）：Bode 环路稳定性、超高速 SI、PDN 与热设计、EMC 暗室整改、ESD/EFT/Surge 与 WCCA/8D 量产签字。',
       '💡 就记这一句：别等把所有书背完再画板，先照着 Level 0 画出第一块小板，进步最快！',
     ].join('\n\n');
   }
@@ -497,6 +497,9 @@ function answerOfflineQuestionRaw(question: string, ctx: StudyContext): string {
     'serdes', 'pdn', '目标阻抗', '反谐振', 'wcca', 'dfmea', '8d', 'eft', 'surge',
     '浪涌', 's参数', '背钻', 'backdrill', '热阻', '斜坡补偿', '近场探头',
     'write leveling', 'vtt', 'rgmii', '降额', '安规', '蒙特卡洛', '暗室', '整改',
+    's21', 's11', 'tdr', 'esl', 'esr', 'srf', 'eva', 'rss', 'ψ_jt', 'θ_ja', 'θ_jc',
+    'mov', 'snubber', 'hi-pot', 'clearance', 'creepage', '电气间隙', '爬电距离', '次谐波', '结温',
+    '抗扰度', '退耦', '安规绝缘', 'gdt续流',
   ];
   const matchedTerms = knownTerms.filter((t) => {
     if (/^[a-z0-9_+-]+$/.test(t)) {
@@ -1252,6 +1255,6 @@ export async function askRemoteTutor(
 
 export function buildCopyableHandoffPrompt(question: string, ctx: StudyContext): string {
   const resolved = resolveStudyContext(ctx);
-  const q = question.trim() || '请用零基础大白话再帮我拆解一下当前这部分原理，哪里没懂我继续追问。';
+  const q = question.trim() || '请从底层原理帮我透彻拆解一下当前这部分内容，哪里没懂我继续追问。';
   return `【来自 Cadence 硬件学习平台的提问】\n当前学习位置：${resolved.badge} — ${resolved.title}\n我的问题：${q}`;
 }

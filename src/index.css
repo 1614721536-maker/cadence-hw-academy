@@ -292,6 +292,8 @@ textarea {
   background: var(--elevated);
   color: var(--muted);
   border: 1px solid var(--border);
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .nav-item.active .nav-item-badge {

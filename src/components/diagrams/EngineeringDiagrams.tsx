@@ -75,7 +75,7 @@ function RcDecoupleSvg() {
       <line x1={104} y1={128} x2={136} y2={128} stroke="var(--accent)" strokeWidth={2.6} />
       <line x1={120} y1={128} x2={120} y2={174} stroke="var(--text)" strokeWidth={1.8} />
       <text x={120} y={102} textAnchor="middle" fill="var(--text)" fontSize={11} fontFamily="var(--font-mono)" fontWeight={700}>10µF</text>
-      <text x={120} y={154} textAnchor="middle" fill="var(--muted)" fontSize={9.5}>低频水池</text>
+      <text x={120} y={154} textAnchor="middle" fill="var(--muted)" fontSize={9.5} paintOrder="stroke" stroke="var(--panel)" strokeWidth={4} strokeLinejoin="round">低频储能</text>
 
       {/* 0.1uF Cap */}
       <line x1={236} y1={74} x2={236} y2={114} stroke="var(--text)" strokeWidth={1.8} />
@@ -83,7 +83,7 @@ function RcDecoupleSvg() {
       <line x1={222} y1={128} x2={250} y2={128} stroke="var(--green)" strokeWidth={2.6} />
       <line x1={236} y1={128} x2={236} y2={174} stroke="var(--text)" strokeWidth={1.8} />
       <text x={236} y={102} textAnchor="middle" fill="var(--green)" fontSize={11} fontFamily="var(--font-mono)" fontWeight={700}>0.1µF</text>
-      <text x={236} y={154} textAnchor="middle" fill="var(--muted)" fontSize={9.5}>高频旁路(最近)</text>
+      <text x={236} y={154} textAnchor="middle" fill="var(--muted)" fontSize={9.5} paintOrder="stroke" stroke="var(--panel)" strokeWidth={4} strokeLinejoin="round">高频旁路(最近)</text>
 
       {/* IC Box */}
       <rect x={306} y={62} width={96} height={124} rx={8} fill="var(--elevated)" stroke="var(--accent)" strokeWidth={1.8} />

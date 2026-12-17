@@ -195,6 +195,12 @@ describe('circuit blocks data integrity', () => {
         ).toBe(true);
       }
     }
+
+    // Regression: CCM Boost RHPZ must NOT divide by D (only Buck-Boost / Flyback do)
+    const bode = SENIOR_TOPICS.find((t) => t.id === 'sr-bode-stability')!;
+    const rhpzEq = bode.coreEquations.find((e) => e.name.includes('RHPZ'))!;
+    expect(rhpzEq.expr).toContain('Boost: f_RHPZ = R_LOAD · (1 − D)² / (2π · L)');
+    expect(rhpzEq.expr).toContain('Flyback: n² · R_LOAD · (1 − D)² / (2π · L_p · D)');
   });
 });
 

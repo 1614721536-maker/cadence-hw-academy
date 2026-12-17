@@ -409,8 +409,20 @@ export const SearchModal: React.FC<SearchModalProps> = ({
     }
 
     const tokens = q.split(/\s+/).filter(Boolean);
+    const rankItem = (item: { result: SearchResult; haystack: string }) => {
+      const titleLower = item.result.title.toLowerCase();
+      const badgeLower = item.result.badge.toLowerCase();
+      let score = 0;
+      if (titleLower.includes(q) || badgeLower.includes(q)) score += 6;
+      for (const tok of tokens) {
+        if (titleLower.includes(tok)) score += 3;
+        else if (badgeLower.includes(tok)) score += 2;
+      }
+      return score;
+    };
     return allItems
       .filter((item) => tokens.every((token) => item.haystack.includes(token)))
+      .sort((a, b) => rankItem(b) - rankItem(a))
       .slice(0, 28)
       .map((item) => item.result);
   }, [allItems, query]);
@@ -518,7 +530,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
             className="modal-search-input"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="搜索课程、SI-V300、ALG0036、BGA、LTM4657、等长、TLP4176G…"
+            placeholder="搜索课程、Bode、EMC、WCCA、SI-V300、ALG0036、BGA、LTM4657…"
             onKeyDown={(e) => {
               if (e.key === 'ArrowDown') {
                 e.preventDefault();

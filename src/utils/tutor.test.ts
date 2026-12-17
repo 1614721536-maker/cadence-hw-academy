@@ -272,5 +272,23 @@ describe('hardware tutor engine', () => {
 
     const deratingReply = answerOfflineQuestion('WCCA 降额', dashCtx);
     expect(deratingReply).toContain('SR-06');
+
+    const seniorCases: [string, string][] = [
+      ['DDR3 Fly-by VTT 背钻', 'SR-02'],
+      ['PDN 目标阻抗 反谐振峰 结温', 'SR-03'],
+      ['EMC 暗室整改 辐射超标', 'SR-04'],
+      ['ESD EFT Surge 抗扰度 电气间隙', 'SR-05'],
+      ['GDT 退耦 续流 安规', 'SR-05'],
+    ];
+    for (const [query, expectedCode] of seniorCases) {
+      const reply = answerOfflineQuestion(query, dashCtx);
+      expect(reply, `query "${query}" should retrieve ${expectedCode}`).toContain(expectedCode);
+      expect(reply).not.toContain('**');
+      expect(reply).not.toContain('`');
+    }
+
+    // Cross-topic jump while viewing SR-01 should retrieve SR-06 instead of staying locked on SR-01
+    const crossSenior = answerOfflineQuestion('WCCA 最坏情况 DFMEA', seniorCtx);
+    expect(crossSenior).toContain('SR-06');
   });
 });

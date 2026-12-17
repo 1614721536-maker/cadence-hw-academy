@@ -13,6 +13,7 @@ import { RichText } from './components/RichText';
 import { CompositeSchematic } from './components/diagrams/CompositeSchematics';
 import { COMPOSITE_CIRCUITS } from './data/compositeCircuits';
 import { SENIOR_TOPICS } from './data/seniorTopics';
+import { LESSONS } from './data/curriculum';
 import { ProjectsLab } from './components/ProjectsLab';
 import { CheatsheetView } from './components/CheatsheetView';
 import { CalculatorsView } from './components/CalculatorsView';
@@ -204,7 +205,25 @@ describe('UI views and diagrams smoke rendering', () => {
       }
     }
 
-    // Verify enriched lesson deep-dive renders senior insight and link cleanly without markdown leaks
+    // Verify ALL 30 enriched lessons render cleanly without raw ** or ` markdown leaks
+    expect(LESSONS).toHaveLength(30);
+    for (const lesson of LESSONS) {
+      const lessonHtml = renderToStaticMarkup(
+        <CurriculumView
+          selectedLessonId={lesson.id}
+          progress={createDefaultProgress()}
+          onSelectLesson={noop}
+          onToggleComplete={noop}
+          onUpdateNote={noop}
+          onOpenCalculator={noop}
+          onOpenSeniorTopic={noop}
+        />
+      );
+      expect(lessonHtml, `${lesson.id} contains NaN`).not.toContain('NaN');
+      expect(lessonHtml, `${lesson.id} leaked raw **`).not.toContain('**');
+      expect(lessonHtml, `${lesson.id} leaked raw backtick`).not.toContain('`');
+    }
+
     for (const lessonId of ['s4-1', 's6-4']) {
       const lessonHtml = renderToStaticMarkup(
         <CurriculumView
@@ -219,8 +238,6 @@ describe('UI views and diagrams smoke rendering', () => {
       );
       expect(lessonHtml, `${lessonId} missing senior insight`).toContain('高级工程师视角');
       expect(lessonHtml, `${lessonId} missing senior topic jump button`).toContain('高级专题：');
-      expect(lessonHtml, `${lessonId} leaked raw **`).not.toContain('**');
-      expect(lessonHtml, `${lessonId} leaked raw backtick`).not.toContain('`');
     }
   });
 
@@ -372,6 +389,9 @@ describe('UI views and diagrams smoke rendering', () => {
       const html = renderToStaticMarkup(<EngineeringDiagram diagramId={id} />);
       expect(html).toContain('<svg');
       expect(html).not.toContain('NaN');
+      expect(html).not.toContain('水池');
+      expect(html).not.toContain('水库');
+      expect(html).not.toContain('溢洪道');
     }
 
     const msHtml = renderToStaticMarkup(

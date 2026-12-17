@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -50,10 +50,16 @@ export const SeniorTopicsView: React.FC<SeniorTopicsViewProps> = ({
   const [studyTab, setStudyTab] = useState<SeniorStudyTab>(initialTab);
   const [shownHints, setShownHints] = useState<Record<number, boolean>>({});
   const [shownAnswers, setShownAnswers] = useState<Record<number, boolean>>({});
+  const prevTopicIdRef = useRef<SeniorTopicId>(selectedTopicId);
+  const tabBarRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setShownHints({});
     setShownAnswers({});
+    if (prevTopicIdRef.current !== selectedTopicId) {
+      prevTopicIdRef.current = selectedTopicId;
+      setStudyTab('theory');
+    }
   }, [selectedTopicId]);
 
   const activeIndex = useMemo(() => {
@@ -83,6 +89,11 @@ export const SeniorTopicsView: React.FC<SeniorTopicsViewProps> = ({
     if (scrollTop && typeof window !== 'undefined') {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
+  };
+
+  const handleAdvanceTab = (tab: SeniorStudyTab) => {
+    setStudyTab(tab);
+    tabBarRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
   return (
@@ -233,7 +244,7 @@ export const SeniorTopicsView: React.FC<SeniorTopicsViewProps> = ({
       </div>
 
       {/* 3 Focused Study Tabs */}
-      <div className="tabs" role="tablist" aria-label="高级专题学习视角">
+      <div ref={tabBarRef} className="tabs" role="tablist" aria-label="高级专题学习视角">
         <button
           type="button"
           role="tab"
@@ -289,6 +300,7 @@ export const SeniorTopicsView: React.FC<SeniorTopicsViewProps> = ({
                       background: 'var(--panel)',
                       border: '1px solid var(--border)',
                       color: 'var(--accent)',
+                      overflowWrap: 'anywhere',
                     }}
                   >
                     {eq.expr}
@@ -334,7 +346,7 @@ export const SeniorTopicsView: React.FC<SeniorTopicsViewProps> = ({
           </div>
 
           <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-            <button type="button" className="btn btn-primary" onClick={() => setStudyTab('sop')}>
+            <button type="button" className="btn btn-primary" onClick={() => handleAdvanceTab('sop')}>
               <span>下一步：② 决策矩阵与实测/仿真 SOP</span>
               <ArrowRight size={14} />
             </button>
@@ -413,7 +425,7 @@ export const SeniorTopicsView: React.FC<SeniorTopicsViewProps> = ({
           </div>
 
           <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-            <button type="button" className="btn btn-primary" onClick={() => setStudyTab('signoff')}>
+            <button type="button" className="btn btn-primary" onClick={() => handleAdvanceTab('signoff')}>
               <span>下一步：③ 签字清单与高级自检题</span>
               <ArrowRight size={14} />
             </button>

@@ -23,23 +23,21 @@ export const SeniorTopicDiagram: React.FC<{ topicId: SeniorTopicId }> = ({ topic
           {/* RHPZ uplift (dashed warn) */}
           <path d="M 510 98 Q 610 104 710 94 L 830 116" fill="none" stroke={WARN} strokeWidth={1.8} strokeDasharray="5 3" />
           <text x={732} y={84} fill={WARN} fontSize={9} fontFamily="var(--font-mono)" fontWeight={700}>RHPZ 增益上翘!</text>
-          {/* fc vertical marker */}
-          <line x1={510} y1={42} x2={510} y2={282} stroke={GND_COL} strokeWidth={1.3} strokeDasharray="4 3" />
-          <circle cx={510} cy={98} r={4.5} fill={GND_COL} />
-          <text x={510} y={84} textAnchor="middle" fill={GND_COL} fontSize={9.5} fontFamily="var(--font-mono)" fontWeight={700}>穿越 f_c</text>
-          {/* f_-180 vertical marker */}
-          <line x1={690} y1={42} x2={690} y2={282} stroke={PWR} strokeWidth={1.3} strokeDasharray="4 3" />
-          {/* GM arrow */}
-          <line x1={690} y1={98} x2={690} y2={120} stroke={PWR} strokeWidth={3} />
-          <text x={700} y={114} fill={PWR} fontSize={9.5} fontFamily="var(--font-mono)" fontWeight={700}>GM ≥ 10 dB</text>
           <text x={190} y={54} fill={SIG} fontSize={9} fontFamily="var(--font-mono)">高直流增益 (稳压准)</text>
-          <text x={392} y={76} fill={SIG} fontSize={9} fontFamily="var(--font-mono)">−20 dB/dec 黄金区</text>
+          <text x={356} y={72} fill={SIG} fontSize={9} fontFamily="var(--font-mono)">−20 dB/dec 黄金区</text>
 
           {/* Phase Panel */}
           <rect x={24} y={160} width={872} height={132} rx={8} fill={PANEL} stroke={MUTED} strokeWidth={1.1} />
           <text x={38} y={178} fill={GND_COL} fontSize={10.5} fontFamily="var(--font-mono)" fontWeight={700}>
             相频曲线 ∠T(jω) (deg) — f_c 处距 −180° 须留 PM ≥ 45°（推荐 50°~65°）
           </text>
+          {/* Shared vertical frequency markers (drawn above both panel backgrounds) */}
+          <line x1={510} y1={42} x2={510} y2={282} stroke={GND_COL} strokeWidth={1.3} strokeDasharray="4 3" />
+          <circle cx={510} cy={98} r={4.5} fill={GND_COL} />
+          <text x={510} y={84} textAnchor="middle" fill={GND_COL} fontSize={9.5} fontFamily="var(--font-mono)" fontWeight={700}>穿越 f_c</text>
+          <line x1={690} y1={42} x2={690} y2={282} stroke={PWR} strokeWidth={1.3} strokeDasharray="4 3" />
+          <line x1={690} y1={98} x2={690} y2={120} stroke={PWR} strokeWidth={3} />
+          <text x={700} y={114} fill={PWR} fontSize={9.5} fontFamily="var(--font-mono)" fontWeight={700}>GM ≥ 10 dB</text>
           {/* -180 deg red dashed line */}
           <line x1={74} y1={258} x2={866} y2={258} stroke={WARN} strokeWidth={1.4} strokeDasharray="6 4" />
           <text x={66} y={262} textAnchor="end" fill={WARN} fontSize={9.5} fontFamily="var(--font-mono)" fontWeight={700}>−180°</text>
@@ -48,14 +46,14 @@ export const SeniorTopicDiagram: React.FC<{ topicId: SeniorTopicId }> = ({ topic
           <path d="M 88 206 C 240 206, 310 226, 400 218 C 460 214, 520 222, 690 258 L 840 278" fill="none" stroke={GND_COL} strokeWidth={2.6} />
           {/* RHPZ phase crash */}
           <path d="M 480 218 C 560 232, 620 264, 710 284" fill="none" stroke={WARN} strokeWidth={1.8} strokeDasharray="5 3" />
-          <text x={614} y={280} fill={WARN} fontSize={8.8} fontFamily="var(--font-mono)" fontWeight={700}>RHPZ 倒扣 −90° (不可抵消!)</text>
+          <text x={524} y={282} fill={WARN} fontSize={8.8} fontFamily="var(--font-mono)" fontWeight={700}>RHPZ 倒扣 −90° (不可抵消!)</text>
           {/* PM arrow at fc */}
           <circle cx={510} cy={222} r={4.5} fill={GND_COL} />
           <line x1={510} y1={222} x2={510} y2={258} stroke={GND_COL} strokeWidth={3.2} />
           <text x={522} y={244} fill={GND_COL} fontSize={10} fontFamily="var(--font-mono)" fontWeight={700}>PM ≥ 45°</text>
           <circle cx={690} cy={258} r={4.5} fill={PWR} />
           <text x={700} y={252} fill={PWR} fontSize={9} fontFamily="var(--font-mono)">f_−180°</text>
-          <text x={356} y={208} fill={GND_COL} fontSize={8.8} fontFamily="var(--font-mono)">Type II/III 零点相位抬升峰</text>
+          <text x={352} y={200} fill={GND_COL} fontSize={8.8} fontFamily="var(--font-mono)">Type II/III 零点相位抬升峰</text>
           <text x={854} y={284} textAnchor="end" fill={MUTED} fontSize={9} fontFamily="var(--font-mono)">频率 f (对数轴) →</text>
         </svg>
       );
@@ -115,11 +113,17 @@ export const SeniorTopicDiagram: React.FC<{ topicId: SeniorTopicId }> = ({ topic
             过孔残桩 (Via Stub) vs 背钻 (Backdrill)
           </text>
           {/* PCB stackup layers */}
-          {[76, 114, 152, 190, 228].map((ly, idx) => (
-            <g key={ly}>
-              <line x1={568} y1={ly} x2={876} y2={ly} stroke={MUTED} strokeWidth={1} strokeOpacity={0.5} />
-              <text x={562} y={ly + 3} textAnchor="end" fill={MUTED} fontSize={7.8} fontFamily="var(--font-mono)">
-                L{idx * 2 + 1}
+          {[
+            [76, 'L1'],
+            [114, 'L3'],
+            [152, 'L5'],
+            [190, 'L8'],
+            [228, 'L10'],
+          ].map(([ly, lbl]) => (
+            <g key={String(lbl)}>
+              <line x1={572} y1={Number(ly)} x2={876} y2={Number(ly)} stroke={MUTED} strokeWidth={1} strokeOpacity={0.5} />
+              <text x={567} y={Number(ly) + 3} textAnchor="end" fill={MUTED} fontSize={7.6} fontFamily="var(--font-mono)">
+                {lbl}
               </text>
             </g>
           ))}
@@ -161,7 +165,7 @@ export const SeniorTopicDiagram: React.FC<{ topicId: SeniorTopicId }> = ({ topic
           {/* Axes */}
           <line x1={68} y1={62} x2={68} y2={252} stroke={MUTED} strokeWidth={1.4} />
           <line x1={68} y1={252} x2={496} y2={252} stroke={MUTED} strokeWidth={1.4} />
-          <text x={58} y={70} textAnchor="end" fill={MUTED} fontSize={8.5} fontFamily="var(--font-mono)">1Ω</text>
+          <text x={58} y={70} textAnchor="end" fill={MUTED} fontSize={8.2} fontFamily="var(--font-mono)">100mΩ</text>
           <text x={58} y={148} textAnchor="end" fill={GND_COL} fontSize={8.5} fontFamily="var(--font-mono)">10mΩ</text>
           <text x={58} y={248} textAnchor="end" fill={MUTED} fontSize={8.5} fontFamily="var(--font-mono)">1mΩ</text>
           {/* Smooth flat well-damped curve */}
@@ -231,24 +235,24 @@ export const SeniorTopicDiagram: React.FC<{ topicId: SeniorTopicId }> = ({ topic
           <line x1={60} y1={142} x2={870} y2={142} stroke={GND_COL} strokeWidth={1.3} strokeDasharray="4 3" />
           <text x={866} y={136} textAnchor="end" fill={GND_COL} fontSize={8.2} fontFamily="var(--font-mono)">−6 dB 量产安全线</text>
           {/* Baseline + features */}
-          <path d="M 66 230 L 90 130 L 104 220 L 122 146 L 138 222 L 178 214 Q 246 132 320 222 L 368 218 Q 456 96 544 218 L 620 226 L 624 88 L 628 226 L 678 226 L 682 96 L 686 226 L 736 226 L 740 106 L 744 226 L 794 226 L 798 118 L 802 226 L 860 230" fill="none" stroke={SIG} strokeWidth={2.2} />
+          <path d="M 66 230 L 90 124 L 104 220 L 122 142 L 138 222 L 178 216 C 218 96, 274 96, 318 222 L 368 218 C 414 66, 488 66, 536 218 L 586 226 L 590 88 L 594 226 L 638 226 L 642 96 L 646 226 L 690 226 L 694 104 L 698 226 L 742 226 L 746 112 L 750 226 L 860 230" fill="none" stroke={SIG} strokeWidth={2.2} />
           {/* Callout labels */}
           <text x={112} y={102} textAnchor="middle" fill={WIRE} fontSize={8.2} fontFamily="var(--font-mono)">DM 开关基波</text>
           <text x={246} y={102} textAnchor="middle" fill={WIRE} fontSize={8.2} fontFamily="var(--font-mono)">CM 共模 (L_CM/CY)</text>
-          <text x={456} y={90} textAnchor="middle" fill={WARN} fontSize={8.6} fontFamily="var(--font-mono)" fontWeight={700}>宽带鼓包: SW振铃+线缆</text>
-          <text x={712} y={84} textAnchor="middle" fill={WARN} fontSize={8.6} fontFamily="var(--font-mono)" fontWeight={700}>等距窄带: 时钟 3f/5f/7f/9f</text>
+          <text x={452} y={92} textAnchor="middle" fill={WARN} fontSize={8.6} fontFamily="var(--font-mono)" fontWeight={700}>宽带鼓包: SW振铃+线缆</text>
+          <text x={668} y={82} textAnchor="middle" fill={WARN} fontSize={8.6} fontFamily="var(--font-mono)" fontWeight={700}>等距窄带: 时钟 3f/5f/7f/9f</text>
           {/* Bottom freq axis */}
           <line x1={60} y1={248} x2={870} y2={248} stroke={MUTED} strokeWidth={1.4} />
           {[
             [68, '150kHz'],
             [180, '2MHz'],
             [340, '30MHz'],
-            [470, '100MHz'],
-            [624, '150M'],
-            [682, '250M'],
-            [740, '350M'],
-            [800, '450M'],
-            [860, '1GHz'],
+            [452, '100MHz'],
+            [590, '150M'],
+            [642, '250M'],
+            [694, '350M'],
+            [746, '450M'],
+            [854, '1GHz'],
           ].map(([x, lbl]) => (
             <text key={String(lbl)} x={Number(x)} y={266} textAnchor="middle" fill={MUTED} fontSize={8.2} fontFamily="var(--font-mono)">
               {lbl}
@@ -312,17 +316,17 @@ export const SeniorTopicDiagram: React.FC<{ topicId: SeniorTopicId }> = ({ topic
             WCCA 容差分布：为什么“Typ 典型值合格”量产依然必坏一批？
           </text>
           {/* Spec limits */}
-          <line x1={154} y1={56} x2={154} y2={166} stroke={WARN} strokeWidth={2.2} />
-          <line x1={766} y1={56} x2={766} y2={166} stroke={WARN} strokeWidth={2.2} />
-          <text x={154} y={180} textAnchor="middle" fill={WARN} fontSize={8.5} fontFamily="var(--font-mono)" fontWeight={700}>规格下限 LSL</text>
-          <text x={766} y={180} textAnchor="middle" fill={WARN} fontSize={8.5} fontFamily="var(--font-mono)" fontWeight={700}>规格上限 USL</text>
-          {/* EVA walls */}
+          <line x1={130} y1={56} x2={130} y2={166} stroke={WARN} strokeWidth={2.2} />
+          <line x1={790} y1={56} x2={790} y2={166} stroke={WARN} strokeWidth={2.2} />
+          <text x={130} y={180} textAnchor="middle" fill={WARN} fontSize={8.5} fontFamily="var(--font-mono)" fontWeight={700}>规格下限 LSL</text>
+          <text x={790} y={180} textAnchor="middle" fill={WARN} fontSize={8.5} fontFamily="var(--font-mono)" fontWeight={700}>规格上限 USL</text>
+          {/* EVA walls (always strictly wider than RSS) */}
           <line x1={230} y1={66} x2={230} y2={166} stroke={PWR} strokeWidth={1.5} strokeDasharray="5 3" />
           <line x1={690} y1={66} x2={690} y2={166} stroke={PWR} strokeWidth={1.5} strokeDasharray="5 3" />
           <text x={230} y={180} textAnchor="middle" fill={PWR} fontSize={8} fontFamily="var(--font-mono)">EVA 最坏下限</text>
           <text x={690} y={180} textAnchor="middle" fill={PWR} fontSize={8} fontFamily="var(--font-mono)">EVA 最坏上限</text>
-          {/* RSS Gaussian bell */}
-          <path d="M 200 164 C 310 164, 380 68, 460 68 C 540 68, 610 164, 720 164" fill={SIG} fillOpacity={0.14} stroke={SIG} strokeWidth={2.6} />
+          {/* RSS Gaussian bell (strictly inside EVA envelope) */}
+          <path d="M 290 164 C 356 164, 398 68, 460 68 C 522 68, 564 164, 630 164" fill={SIG} fillOpacity={0.14} stroke={SIG} strokeWidth={2.6} />
           <line x1={460} y1={62} x2={460} y2={166} stroke={GND_COL} strokeWidth={1.6} strokeDasharray="3 3" />
           <text x={460} y={180} textAnchor="middle" fill={GND_COL} fontSize={8.5} fontFamily="var(--font-mono)" fontWeight={700}>Typ 典型值 (5台样机集中区)</text>
           <line x1={68} y1={164} x2={852} y2={164} stroke={MUTED} strokeWidth={1.3} />
