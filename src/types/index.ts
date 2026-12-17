@@ -2,6 +2,7 @@ export type NavSection =
   | 'dashboard'
   | 'curriculum'
   | 'circuits'
+  | 'composite'
   | 'projects'
   | 'cheatsheet'
   | 'calculators'
@@ -109,6 +110,53 @@ export interface CompositeInterfaceTrap {
   glueParts: string;
   whyNeeded: string;
   ifIgnored: string;
+}
+
+export interface CompositeArchitectureCompare {
+  naiveIdea: string;
+  whyItFails: string;
+  howThisSolvesIt: string;
+}
+
+export interface CompositeStateStep {
+  phase: string;
+  trigger: string;
+  causalChain: string[];
+  keyNodeState: string;
+}
+
+export interface CompositeDesignStep {
+  stepTitle: string;
+  specToConfirm: string;
+  principleAndRule: string;
+  keyConstraint: string;
+  datasheetFocus: string;
+  commonMistake: string;
+}
+
+export interface CompositePartDetail {
+  refDes: string;
+  name: string;
+  whyHere: string;
+  keySpec: string;
+  ifRemoved: string;
+  ifWrongPart: string;
+}
+
+export interface CompositeDesignChallenge {
+  scenario: string;
+  hint: string;
+  answer: string;
+}
+
+export interface CompositeDesignGuide {
+  designGoal: string;
+  architectureWhy: CompositeArchitectureCompare[];
+  stateWalkthrough: CompositeStateStep[];
+  designFromScratch: CompositeDesignStep[];
+  componentMatrix: CompositePartDetail[];
+  pcbLayoutRules: { rule: string; reason: string }[];
+  selfDesignChallenges: CompositeDesignChallenge[];
 }
 
 export interface CompositeCircuit {
@@ -321,6 +369,7 @@ export interface UserProgress {
   theme: 'dark' | 'light';
   completedLessons: string[];
   masteredCircuits?: string[];
+  masteredComposites?: string[];
   lessonNotes: Record<string, string>;
   projectChecks: Record<string, string[]>;
   quizHistory: {

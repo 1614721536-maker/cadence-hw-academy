@@ -14,6 +14,7 @@ import { SearchModal } from './components/SearchModal';
 import { Dashboard } from './components/Dashboard';
 import { CurriculumView } from './components/CurriculumView';
 import { CircuitBlocksView } from './components/CircuitBlocksView';
+import { CompositeCircuitsView } from './components/CompositeCircuitsView';
 import { ProjectsLab } from './components/ProjectsLab';
 import { CheatsheetView } from './components/CheatsheetView';
 import { CalculatorsView } from './components/CalculatorsView';
@@ -28,7 +29,6 @@ export const App: React.FC = () => {
   const [selectedCircuitBlockId, setSelectedCircuitBlockId] = useState<CircuitBlockId | null>(
     'pmos-reverse'
   );
-  const [circuitsViewMode, setCircuitsViewMode] = useState<'unit' | 'composite'>('unit');
   const [selectedCompositeId, setSelectedCompositeId] =
     useState<CompositeCircuitId>('comp-power-tree-24v');
   const [selectedProjectId, setSelectedProjectId] = useState<string>('proj-l0');
@@ -104,6 +104,22 @@ export const App: React.FC = () => {
           masteredCircuits: exists
             ? current.filter((id) => id !== circuitId)
             : [...current, circuitId],
+        };
+      });
+    },
+    [updateProgress]
+  );
+
+  const handleToggleCompositeMastered = useCallback(
+    (compositeId: CompositeCircuitId) => {
+      updateProgress((prev) => {
+        const current = prev.masteredComposites ?? [];
+        const exists = current.includes(compositeId);
+        return {
+          ...prev,
+          masteredComposites: exists
+            ? current.filter((id) => id !== compositeId)
+            : [...current, compositeId],
         };
       });
     },
@@ -208,15 +224,13 @@ export const App: React.FC = () => {
 
   const handleOpenCircuitBlock = useCallback((blockId: CircuitBlockId) => {
     setSelectedCircuitBlockId(blockId);
-    setCircuitsViewMode('unit');
     setActiveSection('circuits');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
 
   const handleOpenCompositeCircuit = useCallback((compositeId: CompositeCircuitId) => {
     setSelectedCompositeId(compositeId);
-    setCircuitsViewMode('composite');
-    setActiveSection('circuits');
+    setActiveSection('composite');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
 
@@ -325,11 +339,20 @@ export const App: React.FC = () => {
               onSelectBlock={setSelectedCircuitBlockId}
               onToggleMastered={handleToggleCircuitMastered}
               onOpenCalculator={handleOpenCalculator}
+              onOpenCompositeSection={() => handleNavigate('composite')}
               onAskTutor={handleAskTutor}
-              viewMode={circuitsViewMode}
-              onViewModeChange={setCircuitsViewMode}
+            />
+          )}
+
+          {activeSection === 'composite' && (
+            <CompositeCircuitsView
               selectedCompositeId={selectedCompositeId}
+              masteredComposites={progress.masteredComposites ?? []}
               onSelectComposite={setSelectedCompositeId}
+              onToggleMastered={handleToggleCompositeMastered}
+              onOpenUnitCircuit={handleOpenCircuitBlock}
+              onBackToUnitCircuits={() => handleNavigate('circuits')}
+              onAskTutor={handleAskTutor}
             />
           )}
 
@@ -399,6 +422,7 @@ export const App: React.FC = () => {
           section: activeSection,
           lessonId: selectedLessonId,
           circuitBlockId: selectedCircuitBlockId,
+          compositeCircuitId: selectedCompositeId,
           projectId: selectedProjectId,
           quizQuestionId: activeQuizQuestionId,
           cheatsheetTab,

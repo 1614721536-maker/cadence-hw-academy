@@ -196,4 +196,25 @@ describe('hardware tutor engine', () => {
     expect(bitOpsReply).toContain('Bring-up 速查');
     expect(bitOpsReply).toContain('volatile');
   });
+
+  it('resolves and answers dedicated advanced composite schematic questions offline', () => {
+    const compCtx = {
+      section: 'composite' as const,
+      lessonId: 's0-1',
+      circuitBlockId: null,
+      compositeCircuitId: 'comp-power-tree-24v' as const,
+      projectId: 'proj-l0',
+    };
+    const resolved = resolveStudyContext(compCtx);
+    expect(resolved.badge).toContain('进阶整图');
+    expect(resolved.summaryText).toContain('独立设计目标');
+
+    const designReply = answerOfflineQuestion('从空白原理图独立设计怎么画？', compCtx);
+    expect(designReply).toContain('从零独立设计路径');
+    expect(designReply).toContain('第 1 步');
+
+    const partReply = answerOfflineQuestion('删掉 FB1 会怎样？', compCtx);
+    expect(partReply).toContain('FB1');
+    expect(partReply).toContain('删掉会怎样');
+  });
 });

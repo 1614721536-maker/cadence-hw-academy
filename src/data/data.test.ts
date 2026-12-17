@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { STAGES, LESSONS } from './curriculum';
 import { CIRCUIT_BLOCKS } from './circuitBlocks';
 import { COMPOSITE_CIRCUITS } from './compositeCircuits';
+import { COMPOSITE_DESIGN_GUIDES } from './compositeDesignGuides';
 import { LESSON_DEEP_DIVES } from './lessonDeepDives';
 import { PROJECTS } from './projects';
 import { ORCAD_CHEATS, ALLEGRO_CHEATS, ENV_TEMPLATE, DRC_ERRORS } from './cheatsheet';
@@ -43,11 +44,26 @@ describe('curriculum data integrity', () => {
     }
   });
 
-  it('has 6 complete integrated composite multi-module circuits with valid sub-block links', () => {
+  it('has 6 complete integrated composite multi-module circuits with valid sub-block links and deep design guides', () => {
     expect(COMPOSITE_CIRCUITS).toHaveLength(6);
     const validUnitIds = new Set(CIRCUIT_BLOCKS.map((b) => b.id));
     const compIds = new Set(COMPOSITE_CIRCUITS.map((c) => c.id));
     expect(compIds.size).toBe(6);
+    const bannedMetaphors = [
+      '水池',
+      '水库',
+      '溢洪道',
+      '水龙头',
+      '游泳池',
+      '菜市场',
+      '小蹦床',
+      '水管',
+      '水桶',
+      '蓄水池',
+      '交通警察',
+      '补水',
+      '海绵',
+    ];
 
     for (const comp of COMPOSITE_CIRCUITS) {
       expect(comp.subBlocks.length).toBeGreaterThanOrEqual(4);
@@ -65,6 +81,21 @@ describe('curriculum data integrity', () => {
         for (const bid of tr.highlightBlockIds) {
           expect(sbIds.has(bid), `${comp.id} trace ${tr.id} -> ${bid}`).toBe(true);
         }
+      }
+
+      const guide = COMPOSITE_DESIGN_GUIDES[comp.id];
+      expect(guide, `missing design guide for ${comp.id}`).toBeDefined();
+      expect(guide.designGoal.trim().length).toBeGreaterThan(25);
+      expect(guide.architectureWhy.length).toBeGreaterThanOrEqual(3);
+      expect(guide.stateWalkthrough.length).toBeGreaterThanOrEqual(5);
+      expect(guide.designFromScratch.length).toBeGreaterThanOrEqual(6);
+      expect(guide.componentMatrix.length).toBeGreaterThanOrEqual(9);
+      expect(guide.pcbLayoutRules.length).toBeGreaterThanOrEqual(5);
+      expect(guide.selfDesignChallenges.length).toBeGreaterThanOrEqual(3);
+
+      const fullText = JSON.stringify({ comp, guide });
+      for (const word of bannedMetaphors) {
+        expect(fullText, `${comp.id} contains banned metaphor "${word}"`).not.toContain(word);
       }
     }
   });

@@ -198,6 +198,20 @@ describe('exportProgressJson', () => {
     if (!parsed.ok) return;
     expect(parsed.data).toEqual(sample);
   });
+
+  it('preserves and deduplicates optional masteredComposites in backup files', () => {
+    const sample = {
+      ...makeSampleProgress(),
+      masteredComposites: ['comp-power-tree-24v', 'comp-sensor-afe-chain', 'comp-power-tree-24v'],
+    };
+    const parsed = parseProgressBackup(exportProgressJson(sample));
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.data.masteredComposites).toEqual([
+      'comp-power-tree-24v',
+      'comp-sensor-afe-chain',
+    ]);
+  });
 });
 
 describe('parseProgressBackup', () => {

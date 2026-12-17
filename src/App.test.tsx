@@ -7,6 +7,7 @@ import { App } from './App';
 import { Dashboard } from './components/Dashboard';
 import { CurriculumView } from './components/CurriculumView';
 import { CircuitBlocksView } from './components/CircuitBlocksView';
+import { CompositeCircuitsView } from './components/CompositeCircuitsView';
 import { CompositeSchematic } from './components/diagrams/CompositeSchematics';
 import { COMPOSITE_CIRCUITS } from './data/compositeCircuits';
 import { ProjectsLab } from './components/ProjectsLab';
@@ -29,6 +30,9 @@ describe('UI views and diagrams smoke rendering', () => {
     expect(html).toContain('Cadence 硬件工程师全配套学习平台');
     expect(html).toContain('系统课程进度');
     expect(html).toContain('核心电路大全');
+    expect(html).toContain('进阶整图与设计');
+    expect(html).toContain('0/50');
+    expect(html).toContain('0/6 进阶');
     expect(html).toContain('哪里不懂问我');
     expect(html).not.toContain('NaN');
   });
@@ -96,8 +100,28 @@ describe('UI views and diagrams smoke rendering', () => {
       expect(svgHtml).not.toContain('NaN');
     }
 
-    // Verify all 6 integrated composite multi-module schematics render cleanly with zero NaN
-    expect(html).toContain('联合子系统整图拆解');
+    // Verify CircuitBlocksView stays pure beginner-friendly unit library (no embedded composite tab)
+    expect(html).not.toContain('联合子系统整图拆解');
+  });
+
+  it('renders dedicated CompositeCircuitsView across all 4 study tabs and all 6 SVGs cleanly', () => {
+    for (const tab of ['overview', 'deep', 'design', 'verify'] as const) {
+      const compHtml = renderToStaticMarkup(
+        <CompositeCircuitsView
+          selectedCompositeId="comp-power-tree-24v"
+          masteredComposites={['comp-power-tree-24v']}
+          onSelectComposite={noop}
+          onToggleMastered={noop}
+          onOpenUnitCircuit={noop}
+          onBackToUnitCircuits={noop}
+          initialTab={tab}
+        />
+      );
+      expect(compHtml).toContain('进阶 · 联合整图拆解与独立设计');
+      expect(compHtml).toContain('已吃透 1 / 6 套');
+      expect(compHtml).not.toContain('NaN');
+    }
+
     for (const comp of COMPOSITE_CIRCUITS) {
       const compSvg = renderToStaticMarkup(
         <CompositeSchematic compositeId={comp.id} activeBlockIds={[]} showZones={true} />

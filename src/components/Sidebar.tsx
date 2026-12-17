@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   CircuitBoard,
   Cpu,
+  GitBranch,
   GraduationCap,
   Layers,
   LayoutDashboard,
@@ -18,6 +19,7 @@ import {
 import type { NavSection, UserProgress } from '../types';
 import { LESSONS } from '../data/curriculum';
 import { CIRCUIT_BLOCKS } from '../data/circuitBlocks';
+import { COMPOSITE_CIRCUITS } from '../data/compositeCircuits';
 import { PROJECTS } from '../data/projects';
 import { QUIZ_QUESTIONS } from '../data/quiz';
 
@@ -45,6 +47,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const masteredCircuitsCount = CIRCUIT_BLOCKS.filter((b) =>
     (progress.masteredCircuits ?? []).includes(b.id)
   ).length;
+  const masteredCompositesCount = COMPOSITE_CIRCUITS.filter((c) =>
+    (progress.masteredComposites ?? []).includes(c.id)
+  ).length;
   const totalProjectChecks = PROJECTS.reduce((sum, p) => sum + p.checklist.length, 0);
   const completedChecksCount = PROJECTS.reduce((sum, p) => {
     const validIds = new Set(p.checklist.map((item) => item.id));
@@ -53,8 +58,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   }, 0);
 
   const overallPercent = Math.round(
-    ((completedLessonsCount + masteredCircuitsCount + completedChecksCount) /
-      (totalLessons + CIRCUIT_BLOCKS.length + totalProjectChecks)) *
+    ((completedLessonsCount + masteredCircuitsCount + masteredCompositesCount + completedChecksCount) /
+      (totalLessons + CIRCUIT_BLOCKS.length + COMPOSITE_CIRCUITS.length + totalProjectChecks)) *
       100
   );
 
@@ -78,9 +83,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
     },
     {
       id: 'circuits',
-      label: '核心电路与合图',
+      label: '核心电路',
       icon: <CircuitBoard size={17} />,
-      badge: `${masteredCircuitsCount}/${CIRCUIT_BLOCKS.length}+6`,
+      badge: `${masteredCircuitsCount}/${CIRCUIT_BLOCKS.length}`,
+    },
+    {
+      id: 'composite',
+      label: '进阶整图与设计',
+      icon: <GitBranch size={17} />,
+      badge: `${masteredCompositesCount}/${COMPOSITE_CIRCUITS.length} 进阶`,
     },
     {
       id: 'projects',
@@ -217,7 +228,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             style={{ fontSize: '11px', opacity: 0.75, paddingTop: '2px' }}
           >
             <span>离线 PWA 就绪</span>
-            <span>v29</span>
+            <span>v30</span>
           </div>
         </div>
       </aside>

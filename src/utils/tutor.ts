@@ -1,6 +1,8 @@
-import type { CheatCategory, CircuitBlockId, NavSection } from '../types';
+import type { CheatCategory, CircuitBlockId, CompositeCircuitId, NavSection } from '../types';
 import { LESSONS, STAGES } from '../data/curriculum';
 import { CIRCUIT_BLOCKS } from '../data/circuitBlocks';
+import { COMPOSITE_CIRCUITS } from '../data/compositeCircuits';
+import { COMPOSITE_DESIGN_GUIDES } from '../data/compositeDesignGuides';
 import { PROJECTS } from '../data/projects';
 import { ALLEGRO_CHEATS, DRC_ERRORS, ORCAD_CHEATS } from '../data/cheatsheet';
 import { BRINGUP_GUIDES } from '../data/bringup';
@@ -30,6 +32,7 @@ export interface StudyContext {
   section: NavSection;
   lessonId: string;
   circuitBlockId: CircuitBlockId | null;
+  compositeCircuitId?: CompositeCircuitId;
   projectId: string;
   quizQuestionId?: string | null;
   cheatsheetTab?: CheatCategory;
@@ -156,6 +159,34 @@ export function saveTutorConfig(cfg: TutorConfig): void {
 }
 
 export function resolveStudyContext(ctx: StudyContext): ResolvedStudyContext {
+  if (ctx.section === 'composite') {
+    const comp =
+      (ctx.compositeCircuitId
+        ? COMPOSITE_CIRCUITS.find((c) => c.id === ctx.compositeCircuitId)
+        : null) ?? COMPOSITE_CIRCUITS[0];
+    const guide = COMPOSITE_DESIGN_GUIDES[comp.id];
+    const summaryLines = [
+      `【当前进阶整图】${comp.code} ${comp.title}（${comp.domain} / ${comp.sheetName}）`,
+      `【独立设计目标】${guide.designGoal}`,
+      `【子模块组成】${comp.subBlocks.map((b) => `${b.tag} ${b.title}（${b.refdes.join(', ')}）：${b.role}`).join('；')}`,
+      `【架构取舍要点】${guide.architectureWhy.map((a) => `${a.naiveIdea} -> 不可行原因：${a.whyItFails}`).join('；')}`,
+      `【核心器件清单】${guide.componentMatrix.map((p) => `${p.refDes}(${p.name})：${p.whyHere} | 删掉后果：${p.ifRemoved}`).join('；')}`,
+      `【交界处隐藏坑】${comp.interfaceTraps.map((t) => `${t.boundary}[${t.glueParts}]：${t.ifIgnored}`).join('；')}`,
+      `【从零设计步骤】${guide.designFromScratch.map((s) => `${s.stepTitle}（约束：${s.keyConstraint}）`).join('；')}`,
+    ];
+    return {
+      title: `${comp.code} · ${comp.domain}`,
+      badge: '进阶整图 · 独立设计',
+      summaryText: summaryLines.join('\n'),
+      quickPrompts: [
+        '透彻拆解这张整图各模块之间的联锁与信号因果链',
+        '如果我从空白 OrCAD 原理图独立画这张图，最先定哪 3 个关键参数？',
+        '这套架构为什么不能画得更简单？省掉关键模块会怎么翻车？',
+        '模块交界处最容易踩坑的胶水器件是哪几颗？',
+      ],
+    };
+  }
+
   if (ctx.section === 'circuits') {
     const block =
       (ctx.circuitBlockId ? CIRCUIT_BLOCKS.find((b) => b.id === ctx.circuitBlockId) : null) ??
@@ -420,6 +451,53 @@ export function answerOfflineQuestion(question: string, ctx: StudyContext): stri
     'bringup', 'bring-up', '位操作', '波特率', '乱码', 'hal', '测板',
   ];
   const matchedTerms = knownTerms.filter((t) => qLower.includes(t));
+
+  // 0. Check context-specific quick intents when viewing an Advanced Composite Schematic
+  if (ctx.section === 'composite') {
+    const comp =
+      (ctx.compositeCircuitId
+        ? COMPOSITE_CIRCUITS.find((c) => c.id === ctx.compositeCircuitId)
+        : null) ?? COMPOSITE_CIRCUITS[0];
+    const guide = COMPOSITE_DESIGN_GUIDES[comp.id];
+    const matchedPart = guide.componentMatrix.find((p) =>
+      p.refDes
+        .toLowerCase()
+        .split(/[\s/,]+/)
+        .some((tok) => tok.length >= 2 && qLower.includes(tok))
+    );
+    if (matchedPart) {
+      return [
+        `📌 ${comp.code} 核心器件 · ${matchedPart.refDes}（${matchedPart.name}）`,
+        `🧩 为什么必须放在这里：\n${matchedPart.whyHere}`,
+        `📐 独立选型必抓参数：\n${matchedPart.keySpec}`,
+        `⚠️ 删掉会怎样：\n${matchedPart.ifRemoved}`,
+        `🔧 参数替错会怎样：\n${matchedPart.ifWrongPart}`,
+      ].join('\n\n');
+    }
+    if (/从零|独立设计|空白|选型|步骤|怎么画/.test(q)) {
+      return [
+        `📌 ${comp.code} 从零独立设计路径：\n${guide.designGoal}`,
+        ...guide.designFromScratch.map(
+          (s) => `${s.stepTitle}\n- 先定指标：${s.specToConfirm}\n- 核心约束：${s.keyConstraint}\n- 避坑：${s.commonMistake}`
+        ),
+      ].join('\n\n');
+    }
+    if (/交界|胶水|踩坑|隐藏坑/.test(q)) {
+      return [
+        `⚠️ ${comp.code} 模块交界处必避隐藏坑：`,
+        ...comp.interfaceTraps.map(
+          (t, i) => `${i + 1}. ${t.boundary}（${t.glueParts}）\n   原因：${t.whyNeeded}\n   后果：${t.ifIgnored}`
+        ),
+      ].join('\n\n');
+    }
+    if (/简单|架构|为什么这样|联锁|原理|讲透/.test(q)) {
+      return [
+        `📌 ${comp.code} · ${comp.title}\n${comp.summary}`,
+        `🔍 架构取舍（为什么不能更简单）：\n${guide.architectureWhy.map((a, i) => `${i + 1}. ${a.naiveIdea}\n   → ${a.whyItFails}`).join('\n')}`,
+        `🧩 拆出的子模块：\n${comp.subBlocks.map((b) => `- ${b.tag} ${b.title}：${b.role}`).join('\n')}`,
+      ].join('\n\n');
+    }
+  }
 
   // 1. Check context-specific quick intents when viewing a Core Circuit
   if (ctx.section === 'circuits') {

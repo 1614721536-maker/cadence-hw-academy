@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   CircuitBoard,
   Download,
+  GitBranch,
   GraduationCap,
   Layers,
   RotateCcw,
@@ -16,6 +17,7 @@ import {
 import type { NavSection, UserProgress } from '../types';
 import { LESSONS, STAGES } from '../data/curriculum';
 import { CIRCUIT_BLOCKS } from '../data/circuitBlocks';
+import { COMPOSITE_CIRCUITS } from '../data/compositeCircuits';
 import { PROJECTS } from '../data/projects';
 import { QUIZ_QUESTIONS } from '../data/quiz';
 import { exportProgressJson, parseProgressBackup } from '../utils/storage';
@@ -50,6 +52,10 @@ export const Dashboard: React.FC<DashboardProps> = ({
 
   const masteredCircuitSet = new Set(progress.masteredCircuits ?? []);
   const masteredCircuitsCount = CIRCUIT_BLOCKS.filter((b) => masteredCircuitSet.has(b.id)).length;
+  const masteredCompositeSet = new Set(progress.masteredComposites ?? []);
+  const masteredCompositesCount = COMPOSITE_CIRCUITS.filter((c) =>
+    masteredCompositeSet.has(c.id)
+  ).length;
 
   const totalProjectChecks = PROJECTS.reduce((sum, p) => sum + p.checklist.length, 0);
   const completedProjectChecks = PROJECTS.reduce((sum, p) => {
@@ -150,6 +156,10 @@ export const Dashboard: React.FC<DashboardProps> = ({
             <CircuitBoard size={15} />
             <span>{CIRCUIT_BLOCKS.length} 套核心电路大全</span>
           </button>
+          <button type="button" className="btn" onClick={() => onNavigate('composite')}>
+            <GitBranch size={15} className="text-green" />
+            <span>进阶整图与设计 ({COMPOSITE_CIRCUITS.length})</span>
+          </button>
           <button type="button" className="btn" onClick={() => onNavigate('calculators')}>
             <Calculator size={15} />
             <span>硬件计算器</span>
@@ -178,7 +188,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
             />
           </div>
           <div className="kpi-sub">
-            {STAGES.length} 大阶段 · 核心电路已掌握 {masteredCircuitsCount}/{CIRCUIT_BLOCKS.length} 套
+            {STAGES.length} 大阶段 · 核心电路 {masteredCircuitsCount}/{CIRCUIT_BLOCKS.length} · 进阶整图 {masteredCompositesCount}/{COMPOSITE_CIRCUITS.length}
           </div>
         </div>
 

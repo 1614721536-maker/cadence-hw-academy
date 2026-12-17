@@ -1,25 +1,44 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Activity,
   AlertTriangle,
+  ArrowLeft,
   ArrowRight,
+  BookOpen,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  CircuitBoard,
+  Compass,
+  Cpu,
   Eye,
   EyeOff,
   GitBranch,
+  HelpCircle,
   Layers,
+  Lightbulb,
   MessageCircleQuestion,
   Pin,
   PinOff,
+  Scale,
   Wrench,
 } from 'lucide-react';
 import type { CircuitBlockId, CompositeCircuitId, CompositeFlowTrace } from '../types';
 import { COMPOSITE_CIRCUITS } from '../data/compositeCircuits';
+import { COMPOSITE_DESIGN_GUIDES } from '../data/compositeDesignGuides';
 import { CompositeSchematic } from './diagrams/CompositeSchematics';
+
+export type CompositeStudyTab = 'overview' | 'deep' | 'design' | 'verify';
 
 interface CompositeCircuitsViewProps {
   selectedCompositeId: CompositeCircuitId;
+  masteredComposites?: string[];
   onSelectComposite: (id: CompositeCircuitId) => void;
+  onToggleMastered?: (id: CompositeCircuitId) => void;
   onOpenUnitCircuit: (id: CircuitBlockId) => void;
+  onBackToUnitCircuits?: () => void;
   onAskTutor?: (prompt: string) => void;
+  initialTab?: CompositeStudyTab;
 }
 
 const TRACE_BADGE: Record<CompositeFlowTrace['kind'], { label: string; cls: string }> = {
@@ -31,19 +50,39 @@ const TRACE_BADGE: Record<CompositeFlowTrace['kind'], { label: string; cls: stri
 
 export const CompositeCircuitsView: React.FC<CompositeCircuitsViewProps> = ({
   selectedCompositeId,
+  masteredComposites = [],
   onSelectComposite,
+  onToggleMastered,
   onOpenUnitCircuit,
+  onBackToUnitCircuits,
   onAskTutor,
+  initialTab = 'overview',
 }) => {
   const [showZones, setShowZones] = useState(true);
   const [stickyDock, setStickyDock] = useState(true);
   const [focusedBlockId, setFocusedBlockId] = useState<string | null>(null);
   const [activeTraceId, setActiveTraceId] = useState<string | null>(null);
+  const [studyTab, setStudyTab] = useState<CompositeStudyTab>(initialTab);
+  const [shownHints, setShownHints] = useState<Record<number, boolean>>({});
+  const [shownAnswers, setShownAnswers] = useState<Record<number, boolean>>({});
+
+  useEffect(() => {
+    setFocusedBlockId(null);
+    setActiveTraceId(null);
+    setShownHints({});
+    setShownAnswers({});
+  }, [selectedCompositeId]);
 
   const active = useMemo(
     () => COMPOSITE_CIRCUITS.find((c) => c.id === selectedCompositeId) ?? COMPOSITE_CIRCUITS[0],
     [selectedCompositeId]
   );
+
+  const guide = COMPOSITE_DESIGN_GUIDES[active.id];
+
+  const masteredSet = useMemo(() => new Set(masteredComposites), [masteredComposites]);
+  const masteredCount = COMPOSITE_CIRCUITS.filter((c) => masteredSet.has(c.id)).length;
+  const isMastered = masteredSet.has(active.id);
 
   const activeTrace = useMemo(
     () => (activeTraceId ? active.traces.find((t) => t.id === activeTraceId) ?? null : null),
@@ -63,8 +102,7 @@ export const CompositeCircuitsView: React.FC<CompositeCircuitsViewProps> = ({
 
   const handleSwitchComposite = (id: CompositeCircuitId) => {
     onSelectComposite(id);
-    setFocusedBlockId(null);
-    setActiveTraceId(null);
+    setStudyTab('overview');
   };
 
   const handleToggleBlock = (blockId: string) => {
@@ -79,11 +117,37 @@ export const CompositeCircuitsView: React.FC<CompositeCircuitsViewProps> = ({
 
   return (
     <div className="stack-lg">
-      {/* Banner explaining how to use integrated schematics */}
+      {/* Dedicated Top-Level Page Header */}
+      <div className="page-header">
+        <div>
+          <h1 className="page-title">
+            进阶 · 联合整图拆解与独立设计（{COMPOSITE_CIRCUITS.length} 套工程整图）
+          </h1>
+          <p className="page-subtitle">
+            专为“单模块能看懂、一合起来就发懵”与“想独立画板成为硬件工程师”打造：架构取舍 → 全工况原理 → 逐器件手册 → 从零设计 6 步法 → PCB 死线法则
+          </p>
+        </div>
+        <div className="flex-row flex-wrap">
+          {onBackToUnitCircuits && (
+            <button type="button" className="btn btn-sm" onClick={onBackToUnitCircuits}>
+              <ArrowLeft size={14} />
+              <span>返回新手 50 套核心电路</span>
+            </button>
+          )}
+          <span className="badge badge-green mono">
+            已吃透 {masteredCount} / {COMPOSITE_CIRCUITS.length} 套
+          </span>
+        </div>
+      </div>
+
+      {/* Study Roadmap Banner */}
       <div className="callout callout-accent">
-        <strong style={{ color: 'var(--accent)' }}>为什么专门练「合图拆解」？</strong>
+        <strong style={{ color: 'var(--accent)' }}>进阶学习四步法（建议按下方 4 个标签页顺序吃透）：</strong>
         <span>
-          真实工程板卡不是孤立的 4 颗器件，而是 5～7 个基础电路通过<strong>时序联锁、反馈拉偏、电平跟踪、分地汇合与保护钳位</strong>拼在一起。先点<strong>「盲看练眼力」</strong>藏掉虚线框，试着自己把整张图切块，再点下方子模块或链路按钮透视高亮！
+          <strong>① 拆图与架构取舍</strong>（先点“盲看练眼力”自己切块，再懂为什么不能更简单）→{' '}
+          <strong>② 全工况与逐器件精讲</strong>（顺着上电/稳态/瞬态/故障推演，吃透每颗器件）→{' '}
+          <strong>③ 从零独立设计</strong>（拿到空白 OrCAD 页的 6 步选型定参法 + PCB 法则）→{' '}
+          <strong>④ 交界坑·排障·自检</strong>（闭卷答出 3 道审图题即算真正过关）。
         </span>
       </div>
 
@@ -91,6 +155,7 @@ export const CompositeCircuitsView: React.FC<CompositeCircuitsViewProps> = ({
       <div className="grid-3">
         {COMPOSITE_CIRCUITS.map((comp) => {
           const isSelected = comp.id === active.id;
+          const compMastered = masteredSet.has(comp.id);
           return (
             <button
               key={comp.id}
@@ -101,9 +166,19 @@ export const CompositeCircuitsView: React.FC<CompositeCircuitsViewProps> = ({
               }`}
               style={{ textAlign: 'left', gap: '6px' }}
             >
-              <div className="flex-between">
+              <div className="flex-between" style={{ gap: '6px' }}>
                 <span className="badge badge-accent mono">{comp.code}</span>
-                <span className="badge badge-green mono">{comp.combinedCount} 模块合体</span>
+                <div className="flex-row" style={{ gap: '4px' }}>
+                  {compMastered && (
+                    <span className="badge badge-green" style={{ fontSize: '11px' }}>
+                      <CheckCircle2 size={11} />
+                      已吃透
+                    </span>
+                  )}
+                  <span className="badge mono" style={{ fontSize: '11px' }}>
+                    {comp.combinedCount} 模块
+                  </span>
+                </div>
               </div>
               <div style={{ fontWeight: 700, fontSize: '13.5px', color: 'var(--text)', lineHeight: 1.45 }}>
                 {comp.domain}
@@ -120,11 +195,24 @@ export const CompositeCircuitsView: React.FC<CompositeCircuitsViewProps> = ({
       <div className="card stack-sm">
         <div className="flex-between flex-wrap" style={{ gap: '8px' }}>
           <div className="flex-row flex-wrap" style={{ gap: '6px' }}>
-            <span className="badge badge-accent mono">{active.code} · {active.sheetName}</span>
+            <span className="badge badge-accent mono">
+              {active.code} · {active.sheetName}
+            </span>
             <span className="badge badge-amber">{active.difficulty}</span>
             <span className="badge">{active.combinedCount} 个单元电路联合</span>
+            <span className="badge badge-green">{guide.componentMatrix.length} 颗核心器件精讲</span>
           </div>
           <div className="flex-row flex-wrap" style={{ gap: '8px' }}>
+            {onToggleMastered && (
+              <button
+                type="button"
+                className={`btn btn-sm ${isMastered ? 'btn-success' : ''}`}
+                onClick={() => onToggleMastered(active.id)}
+              >
+                <CheckCircle2 size={14} />
+                <span>{isMastered ? '已吃透（点击取消）' : '标记为已吃透'}</span>
+              </button>
+            )}
             <button
               type="button"
               className={`btn btn-sm ${!showZones ? 'btn-primary' : ''}`}
@@ -147,12 +235,12 @@ export const CompositeCircuitsView: React.FC<CompositeCircuitsViewProps> = ({
                 className="btn btn-sm btn-primary"
                 onClick={() =>
                   onAskTutor(
-                    `我正在看联合整图【${active.title}】，请不要代入一堆数字，直接把这 ${active.combinedCount} 个模块是怎么衔接联锁的、模块交界处的胶水器件起什么作用、以及任一模块故障会如何连锁传导彻底讲透`
+                    `我正在学习进阶整图【${active.title}】，请聚焦底层工作原理与独立设计思路（不要硬塞算术代入），把这 ${active.combinedCount} 个模块如何衔接联锁、模块交界处的胶水器件为什么不能省、以及我自己从零画这张图时最关键的 3 个设计决策讲透。`
                   )
                 }
               >
                 <MessageCircleQuestion size={14} />
-                <span>问 AI：讲透整图联锁原理</span>
+                <span>问 AI：讲透整图与设计</span>
               </button>
             )}
           </div>
@@ -168,7 +256,7 @@ export const CompositeCircuitsView: React.FC<CompositeCircuitsViewProps> = ({
         className={stickyDock ? 'card stack-sm schematic-sticky-dock' : 'card stack-sm'}
         data-testid="composite-schematic-dock"
       >
-        {/* Fixed-height status bar (zero layout shift) */}
+        {/* Fixed-height status bar (zero hover/click layout shift) */}
         <div
           className="flex-between"
           style={{
@@ -188,7 +276,9 @@ export const CompositeCircuitsView: React.FC<CompositeCircuitsViewProps> = ({
             {activeTrace ? (
               <>
                 <strong className="text-accent">正在追踪链路：</strong>
-                <span>{activeTrace.label}（{activeTrace.summary}）</span>
+                <span>
+                  {activeTrace.label}（{activeTrace.summary}）
+                </span>
               </>
             ) : focusedBlock ? (
               <>
@@ -249,7 +339,7 @@ export const CompositeCircuitsView: React.FC<CompositeCircuitsViewProps> = ({
         </div>
       </div>
 
-      {/* Active Trace Breakdown (when user picks a trace) */}
+      {/* Active Trace Breakdown (visible across all tabs when a trace is selected) */}
       {activeTrace && (
         <div className="card stack-md" style={{ borderColor: 'var(--accent)' }}>
           <div className="flex-between flex-wrap" style={{ gap: '8px' }}>
@@ -288,148 +378,495 @@ export const CompositeCircuitsView: React.FC<CompositeCircuitsViewProps> = ({
         </div>
       )}
 
-      {/* How a Senior Engineer Slices This Dense Sheet */}
-      <div className="card stack-md">
-        <h3 className="card-title text-green">
-          <Eye size={16} />
-          <span>老工程师拿到这张陌生整图，怎么一步步切块看懂？</span>
-        </h3>
-        <div className="step-list">
-          {active.blindReadStrategy.map((step, idx) => (
-            <div key={`${active.id}-br-${idx}`} className="step-item">
-              <span
-                className="step-num"
-                style={{
-                  background: 'var(--green-soft)',
-                  borderColor: 'var(--green)',
-                  color: 'var(--green)',
-                }}
-              >
-                {idx + 1}
-              </span>
-              <div style={{ fontSize: '13.5px', lineHeight: 1.75 }}>{step}</div>
-            </div>
-          ))}
-        </div>
+      {/* 4 Deep Study Tabs */}
+      <div className="tabs" role="tablist" aria-label="进阶整图学习视角">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={studyTab === 'overview'}
+          className={`tab-btn ${studyTab === 'overview' ? 'active' : ''}`}
+          onClick={() => setStudyTab('overview')}
+        >
+          <Layers size={15} />
+          <span>① 拆图与架构取舍</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={studyTab === 'deep'}
+          className={`tab-btn ${studyTab === 'deep' ? 'active' : ''}`}
+          onClick={() => setStudyTab('deep')}
+        >
+          <Activity size={15} />
+          <span>② 全工况与逐器件精讲 ({guide.componentMatrix.length})</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={studyTab === 'design'}
+          className={`tab-btn ${studyTab === 'design' ? 'active' : ''}`}
+          onClick={() => setStudyTab('design')}
+        >
+          <Compass size={15} />
+          <span>③ 从零独立设计 ({guide.designFromScratch.length} 步)</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={studyTab === 'verify'}
+          className={`tab-btn ${studyTab === 'verify' ? 'active' : ''}`}
+          onClick={() => setStudyTab('verify')}
+        >
+          <Wrench size={15} />
+          <span>④ 交界坑·排障·自检</span>
+        </button>
       </div>
 
-      {/* Sub-Blocks Interactive Breakdown */}
-      <div className="card stack-md">
-        <h3 className="card-title text-accent">
-          <Layers size={16} />
-          <span>整图拆出的 {active.subBlocks.length} 个子模块（点卡片透视上方对应区域）</span>
-        </h3>
-        <div className="grid-2">
-          {active.subBlocks.map((blk) => {
-            const isSel = activeBlockIds.includes(blk.id);
-            return (
-              <div
-                key={blk.id}
-                role="button"
-                tabIndex={0}
-                className={`card-elevated card-part-interactive stack-sm${
-                  isSel ? ' card-part-selected' : ''
-                }`}
-                style={{ gap: '8px', justifyContent: 'space-between' }}
-                onClick={() => handleToggleBlock(blk.id)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    handleToggleBlock(blk.id);
-                  }
-                }}
-              >
-                <div className="stack-sm" style={{ gap: '6px' }}>
-                  <div className="flex-between flex-wrap" style={{ gap: '6px' }}>
-                    <span className="badge badge-accent mono">{blk.tag}</span>
-                    <span style={{ fontWeight: 700, fontSize: '14px', color: 'var(--text)' }}>
-                      {blk.title}
-                    </span>
+      {/* TAB 1: Blind-Read Strategy + Sub-Blocks + Architecture Trade-offs */}
+      {studyTab === 'overview' && (
+        <div className="stack-lg">
+          <div className="card stack-md">
+            <h3 className="card-title text-green">
+              <Eye size={16} />
+              <span>老工程师拿到这张陌生整图，怎么一步步切块看懂？</span>
+            </h3>
+            <div className="step-list">
+              {active.blindReadStrategy.map((step, idx) => (
+                <div key={`${active.id}-br-${idx}`} className="step-item">
+                  <span
+                    className="step-num"
+                    style={{
+                      background: 'var(--green-soft)',
+                      borderColor: 'var(--green)',
+                      color: 'var(--green)',
+                    }}
+                  >
+                    {idx + 1}
+                  </span>
+                  <div style={{ fontSize: '13.5px', lineHeight: 1.75 }}>{step}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="card stack-md">
+            <h3 className="card-title text-accent">
+              <Layers size={16} />
+              <span>整图拆出的 {active.subBlocks.length} 个子模块（点卡片透视上方对应区域）</span>
+            </h3>
+            <div className="grid-2">
+              {active.subBlocks.map((blk) => {
+                const isSel = activeBlockIds.includes(blk.id);
+                return (
+                  <div
+                    key={blk.id}
+                    role="button"
+                    tabIndex={0}
+                    className={`card-elevated card-part-interactive stack-sm${
+                      isSel ? ' card-part-selected' : ''
+                    }`}
+                    style={{ gap: '8px', justifyContent: 'space-between' }}
+                    onClick={() => handleToggleBlock(blk.id)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        handleToggleBlock(blk.id);
+                      }
+                    }}
+                  >
+                    <div className="stack-sm" style={{ gap: '6px' }}>
+                      <div className="flex-between flex-wrap" style={{ gap: '6px' }}>
+                        <span className="badge badge-accent mono">{blk.tag}</span>
+                        <span style={{ fontWeight: 700, fontSize: '14px', color: 'var(--text)' }}>
+                          {blk.title}
+                        </span>
+                      </div>
+                      <div className="flex-row flex-wrap" style={{ gap: '4px' }}>
+                        {blk.refdes.map((r) => (
+                          <span key={r} className="badge mono" style={{ fontSize: '11px' }}>
+                            {r}
+                          </span>
+                        ))}
+                      </div>
+                      <div style={{ fontSize: '13px', lineHeight: 1.65 }}>
+                        <strong className="text-green">职责：</strong>
+                        {blk.role}
+                      </div>
+                      <div style={{ fontSize: '13px', lineHeight: 1.7, color: 'var(--muted)' }}>
+                        <strong style={{ color: 'var(--text)' }}>在整图里的联动原理：</strong>
+                        {blk.principle}
+                      </div>
+                    </div>
+                    <div className="flex-row flex-wrap" style={{ justifyContent: 'flex-end', gap: '6px' }}>
+                      {onAskTutor && (
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-ghost"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onAskTutor(
+                              `在进阶整图【${active.code}】中，请深度拆解子模块【${blk.tag} ${blk.title}】（器件：${blk.refdes.join('、')}）的底层工作原理，以及它和前后级模块是如何互相牵制的。`
+                            );
+                          }}
+                        >
+                          <MessageCircleQuestion size={13} />
+                          <span>问 AI</span>
+                        </button>
+                      )}
+                      {blk.linkedCircuitId && (
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (blk.linkedCircuitId) onOpenUnitCircuit(blk.linkedCircuitId);
+                          }}
+                        >
+                          <span>去单看单元电路</span>
+                          <ArrowRight size={13} />
+                        </button>
+                      )}
+                    </div>
                   </div>
-                  <div className="flex-row flex-wrap" style={{ gap: '4px' }}>
-                    {blk.refdes.map((r) => (
-                      <span key={r} className="badge mono" style={{ fontSize: '11px' }}>
-                        {r}
-                      </span>
-                    ))}
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="card stack-md">
+            <h3 className="card-title text-amber">
+              <Scale size={16} />
+              <span>架构取舍：为什么必须这样搭？换个更简单的方案为什么会翻车？</span>
+            </h3>
+            <div className="stack-md">
+              {guide.architectureWhy.map((item, idx) => (
+                <div
+                  key={`${active.id}-arch-${idx}`}
+                  className="card-elevated stack-sm"
+                  style={{ gap: '8px', borderLeft: '3px solid var(--amber)' }}
+                >
+                  <div style={{ fontWeight: 700, fontSize: '14.5px', color: 'var(--text)' }}>
+                    {idx + 1}. {item.naiveIdea}
                   </div>
-                  <div style={{ fontSize: '13px', lineHeight: 1.65 }}>
-                    <strong className="text-green">职责：</strong>
-                    {blk.role}
+                  <div style={{ fontSize: '13.5px', lineHeight: 1.7 }}>
+                    <strong className="text-red">为什么会翻车：</strong>
+                    {item.whyItFails}
                   </div>
-                  <div style={{ fontSize: '13px', lineHeight: 1.65, color: 'var(--muted)' }}>
-                    <strong style={{ color: 'var(--text)' }}>在整图里的联动原理：</strong>
-                    {blk.principle}
+                  <div style={{ fontSize: '13.5px', lineHeight: 1.7 }}>
+                    <strong className="text-green">本整图如何解决：</strong>
+                    {item.howThisSolvesIt}
                   </div>
                 </div>
-                {blk.linkedCircuitId && (
-                  <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-                    <button
-                      type="button"
-                      className="btn btn-sm"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        if (blk.linkedCircuitId) onOpenUnitCircuit(blk.linkedCircuitId);
-                      }}
-                    >
-                      <span>单看对应单元电路</span>
-                      <ArrowRight size={13} />
-                    </button>
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Cross-Module Interface Traps */}
-      <div className="card stack-md" style={{ borderColor: 'rgba(239, 68, 68, 0.4)' }}>
-        <h3 className="card-title text-red">
-          <AlertTriangle size={16} />
-          <span>模块交界处隐藏坑（单学单元电路看不到，合起来必踩！）</span>
-        </h3>
-        <div className="table-wrap">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th style={{ width: '24%' }}>交界位置</th>
-                <th style={{ width: '20%' }}>关键胶水器件</th>
-                <th>为什么合起来必须有它</th>
-                <th>忽略 / 画错后果</th>
-              </tr>
-            </thead>
-            <tbody>
-              {active.interfaceTraps.map((trap) => (
-                <tr key={trap.boundary}>
-                  <td style={{ fontWeight: 700 }}>{trap.boundary}</td>
-                  <td className="mono" style={{ color: 'var(--accent)', fontWeight: 600 }}>
-                    {trap.glueParts}
-                  </td>
-                  <td style={{ lineHeight: 1.6 }}>{trap.whyNeeded}</td>
-                  <td className="text-red" style={{ lineHeight: 1.6 }}>{trap.ifIgnored}</td>
-                </tr>
               ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      {/* Cascaded Bench Debug Order */}
-      <div className="card stack-md">
-        <h3 className="card-title text-green">
-          <Wrench size={16} />
-          <span>拿到这块整板，按什么顺序分段排障？</span>
-        </h3>
-        <div className="step-list">
-          {active.debugOrder.map((d, idx) => (
-            <div key={`${active.id}-dbg-${idx}`} className="step-item">
-              <span className="step-num">{idx + 1}</span>
-              <div style={{ fontSize: '13.5px', lineHeight: 1.7 }}>{d}</div>
             </div>
-          ))}
+          </div>
         </div>
-      </div>
+      )}
+
+      {/* TAB 2: Full-State Physics Walkthrough + Per-Component Role Matrix */}
+      {studyTab === 'deep' && (
+        <div className="stack-lg">
+          <div className="card stack-md">
+            <h3 className="card-title text-accent">
+              <Activity size={16} />
+              <span>全工况逐态原理推演（冷态 → 上电 → 稳态 → 瞬态 → 故障/掉电）</span>
+            </h3>
+            <div className="stack-md">
+              {guide.stateWalkthrough.map((st, idx) => (
+                <div key={`${active.id}-st-${idx}`} className="card-elevated stack-sm" style={{ gap: '8px' }}>
+                  <div className="flex-between flex-wrap" style={{ gap: '6px' }}>
+                    <span style={{ fontWeight: 700, fontSize: '14.5px', color: 'var(--accent)' }}>
+                      {st.phase}
+                    </span>
+                    <span className="badge" style={{ fontSize: '11.5px' }}>
+                      触发：{st.trigger}
+                    </span>
+                  </div>
+                  <div className="step-list">
+                    {st.causalChain.map((line, li) => (
+                      <div key={`${active.id}-st-${idx}-l-${li}`} className="step-item">
+                        <span className="step-num">{li + 1}</span>
+                        <div style={{ fontSize: '13.5px', lineHeight: 1.75 }}>{line}</div>
+                      </div>
+                    ))}
+                  </div>
+                  <div
+                    className="mono"
+                    style={{
+                      fontSize: '12px',
+                      padding: '8px 10px',
+                      borderRadius: 'var(--radius-sm)',
+                      background: 'var(--panel)',
+                      border: '1px solid var(--border)',
+                      color: 'var(--green)',
+                    }}
+                  >
+                    关键节点状态：{st.keyNodeState}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="card stack-md">
+            <h3 className="card-title text-green">
+              <Cpu size={16} />
+              <span>逐颗核心器件设计手册（为什么放这 / 抓哪个参数 / 删掉或替错会怎样）</span>
+            </h3>
+            <div className="grid-2">
+              {guide.componentMatrix.map((part) => (
+                <div
+                  key={`${active.id}-part-${part.refDes}`}
+                  className="card-elevated stack-sm"
+                  style={{ gap: '7px', justifyContent: 'space-between' }}
+                >
+                  <div className="stack-sm" style={{ gap: '6px' }}>
+                    <div className="flex-between flex-wrap" style={{ gap: '6px' }}>
+                      <span className="badge badge-accent mono" style={{ fontWeight: 700 }}>
+                        {part.refDes}
+                      </span>
+                      <span style={{ fontWeight: 700, fontSize: '13.5px', color: 'var(--text)' }}>
+                        {part.name}
+                      </span>
+                    </div>
+                    <div style={{ fontSize: '13px', lineHeight: 1.65 }}>
+                      <strong className="text-green">为什么放这：</strong>
+                      {part.whyHere}
+                    </div>
+                    <div style={{ fontSize: '13px', lineHeight: 1.65 }}>
+                      <strong className="text-accent">选型必抓参数：</strong>
+                      {part.keySpec}
+                    </div>
+                    <div style={{ fontSize: '13px', lineHeight: 1.65 }}>
+                      <strong className="text-red">删掉会怎样：</strong>
+                      {part.ifRemoved}
+                    </div>
+                    <div style={{ fontSize: '13px', lineHeight: 1.65, color: 'var(--muted)' }}>
+                      <strong className="text-amber">参数替错会怎样：</strong>
+                      {part.ifWrongPart}
+                    </div>
+                  </div>
+                  {onAskTutor && (
+                    <div style={{ display: 'flex', justifyContent: 'flex-end', paddingTop: '2px' }}>
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={() =>
+                          onAskTutor(
+                            `在进阶整图【${active.code} ${active.domain}】中，如果我把【${part.refDes}（${part.name}）】删掉、开路或选错参数，电路的物理过程会一步步发生什么变化？请透彻讲清因果链条（不要硬塞算术代入）。`
+                          )
+                        }
+                      >
+                        <MessageCircleQuestion size={13} />
+                        <span>问 AI：删掉 {part.refDes} 会怎样？</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 3: Design From Scratch + PCB Layout Rules */}
+      {studyTab === 'design' && (
+        <div className="stack-lg">
+          <div className="callout callout-green">
+            <strong style={{ color: 'var(--green)' }}>本页独立设计达标目标：</strong>
+            <span>{guide.designGoal}</span>
+          </div>
+
+          <div className="card stack-md">
+            <h3 className="card-title text-accent">
+              <Compass size={16} />
+              <span>拿到一张空白 OrCAD 原理图：从零独立设计 {guide.designFromScratch.length} 步法</span>
+            </h3>
+            <div className="stack-md">
+              {guide.designFromScratch.map((ds, idx) => (
+                <div
+                  key={`${active.id}-ds-${idx}`}
+                  className="card-elevated stack-sm"
+                  style={{ gap: '8px', borderLeft: '3px solid var(--accent)' }}
+                >
+                  <div style={{ fontWeight: 700, fontSize: '15px', color: 'var(--text)' }}>
+                    {ds.stepTitle}
+                  </div>
+                  <div style={{ fontSize: '13.5px', lineHeight: 1.7 }}>
+                    <strong className="text-accent">1. 先锁死哪些指标：</strong>
+                    {ds.specToConfirm}
+                  </div>
+                  <div style={{ fontSize: '13.5px', lineHeight: 1.75 }}>
+                    <strong className="text-green">2. 设计原理与工程判据：</strong>
+                    {ds.principleAndRule}
+                  </div>
+                  <div
+                    className="mono"
+                    style={{
+                      fontSize: '12.5px',
+                      padding: '8px 10px',
+                      borderRadius: 'var(--radius-sm)',
+                      background: 'var(--panel)',
+                      border: '1px solid var(--border)',
+                      color: 'var(--accent)',
+                    }}
+                  >
+                    核心约束 / 关系式：{ds.keyConstraint}
+                  </div>
+                  <div style={{ fontSize: '13px', lineHeight: 1.65 }}>
+                    <strong style={{ color: 'var(--text)' }}>
+                      <BookOpen size={13} style={{ display: 'inline', verticalAlign: '-2px', marginRight: '4px' }} />
+                      Datasheet 必查章节与曲线：
+                    </strong>
+                    {ds.datasheetFocus}
+                  </div>
+                  <div style={{ fontSize: '13px', lineHeight: 1.65 }}>
+                    <strong className="text-red">新手最常犯的错：</strong>
+                    {ds.commonMistake}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="card stack-md">
+            <h3 className="card-title text-amber">
+              <CircuitBoard size={16} />
+              <span>Allegro PCB Layout 必须守死的 {guide.pcbLayoutRules.length} 条物理法则</span>
+            </h3>
+            <div className="step-list">
+              {guide.pcbLayoutRules.map((lr, idx) => (
+                <div key={`${active.id}-pcb-${idx}`} className="step-item">
+                  <span
+                    className="step-num"
+                    style={{
+                      background: 'var(--amber-soft)',
+                      borderColor: 'var(--amber)',
+                      color: 'var(--amber)',
+                    }}
+                  >
+                    {idx + 1}
+                  </span>
+                  <div className="stack-sm" style={{ gap: '3px' }}>
+                    <div style={{ fontWeight: 700, fontSize: '13.5px', color: 'var(--text)' }}>
+                      {lr.rule}
+                    </div>
+                    <div className="text-muted" style={{ fontSize: '13px', lineHeight: 1.7 }}>
+                      物理原因：{lr.reason}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 4: Interface Traps + Debug Order + Self-Design Challenges */}
+      {studyTab === 'verify' && (
+        <div className="stack-lg">
+          <div className="card stack-md" style={{ borderColor: 'rgba(239, 68, 68, 0.4)' }}>
+            <h3 className="card-title text-red">
+              <AlertTriangle size={16} />
+              <span>模块交界处隐藏坑（单学单元电路看不到，合起来必踩！）</span>
+            </h3>
+            <div className="table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th style={{ width: '24%' }}>交界位置</th>
+                    <th style={{ width: '20%' }}>关键胶水器件</th>
+                    <th>为什么合起来必须有它</th>
+                    <th>忽略 / 画错后果</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {active.interfaceTraps.map((trap) => (
+                    <tr key={trap.boundary}>
+                      <td style={{ fontWeight: 700 }}>{trap.boundary}</td>
+                      <td className="mono" style={{ color: 'var(--accent)', fontWeight: 600 }}>
+                        {trap.glueParts}
+                      </td>
+                      <td style={{ lineHeight: 1.65 }}>{trap.whyNeeded}</td>
+                      <td className="text-red" style={{ lineHeight: 1.65 }}>
+                        {trap.ifIgnored}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div className="card stack-md">
+            <h3 className="card-title text-green">
+              <Wrench size={16} />
+              <span>拿到这块整板，按什么顺序分段排障？</span>
+            </h3>
+            <div className="step-list">
+              {active.debugOrder.map((d, idx) => (
+                <div key={`${active.id}-dbg-${idx}`} className="step-item">
+                  <span className="step-num">{idx + 1}</span>
+                  <div style={{ fontSize: '13.5px', lineHeight: 1.75 }}>{d}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="card stack-md">
+            <h3 className="card-title text-accent">
+              <HelpCircle size={16} />
+              <span>独立设计审图自检题（不看答案能讲清这 {guide.selfDesignChallenges.length} 题才算真吃透）</span>
+            </h3>
+            <div className="stack-md">
+              {guide.selfDesignChallenges.map((ch, idx) => {
+                const hintOpen = Boolean(shownHints[idx]);
+                const ansOpen = Boolean(shownAnswers[idx]);
+                return (
+                  <div key={`${active.id}-ch-${idx}`} className="card-elevated stack-sm" style={{ gap: '8px' }}>
+                    <div style={{ fontWeight: 700, fontSize: '14px', lineHeight: 1.65, color: 'var(--text)' }}>
+                      <span className="badge badge-accent mono" style={{ marginRight: '8px' }}>
+                        Q{idx + 1}
+                      </span>
+                      {ch.scenario}
+                    </div>
+                    <div className="flex-row flex-wrap" style={{ gap: '8px' }}>
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={() => setShownHints((prev) => ({ ...prev, [idx]: !prev[idx] }))}
+                      >
+                        <Lightbulb size={13} />
+                        <span>{hintOpen ? '收起思路提示' : '看思路提示'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        className={`btn btn-sm ${ansOpen ? 'btn-success' : 'btn-primary'}`}
+                        onClick={() => setShownAnswers((prev) => ({ ...prev, [idx]: !prev[idx] }))}
+                      >
+                        {ansOpen ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+                        <span>{ansOpen ? '收起参考解答' : '展开工程师参考解答'}</span>
+                      </button>
+                    </div>
+                    {hintOpen && (
+                      <div className="callout callout-amber" style={{ fontSize: '13px', padding: '8px 12px' }}>
+                        <strong style={{ color: 'var(--amber)' }}>思路提示：</strong>
+                        <span>{ch.hint}</span>
+                      </div>
+                    )}
+                    {ansOpen && (
+                      <div className="callout callout-green" style={{ fontSize: '13.5px', lineHeight: 1.75, padding: '10px 12px' }}>
+                        <strong style={{ color: 'var(--green)' }}>参考解答：</strong>
+                        <span>{ch.answer}</span>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
