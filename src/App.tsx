@@ -1,6 +1,13 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Cpu, Menu, Search } from 'lucide-react';
-import type { CalcTab, CheatCategory, CircuitBlockId, NavSection, UserProgress } from './types';
+import type {
+  CalcTab,
+  CheatCategory,
+  CircuitBlockId,
+  CompositeCircuitId,
+  NavSection,
+  UserProgress,
+} from './types';
 import { createDefaultProgress, loadProgress, saveProgress } from './utils/storage';
 import { Sidebar } from './components/Sidebar';
 import { SearchModal } from './components/SearchModal';
@@ -21,6 +28,9 @@ export const App: React.FC = () => {
   const [selectedCircuitBlockId, setSelectedCircuitBlockId] = useState<CircuitBlockId | null>(
     'pmos-reverse'
   );
+  const [circuitsViewMode, setCircuitsViewMode] = useState<'unit' | 'composite'>('unit');
+  const [selectedCompositeId, setSelectedCompositeId] =
+    useState<CompositeCircuitId>('comp-power-tree-24v');
   const [selectedProjectId, setSelectedProjectId] = useState<string>('proj-l0');
   const [activeCalcTab, setActiveCalcTab] = useState<CalcTab>('trace');
   const [automationTab, setAutomationTab] = useState<AutomationTab>('auditor');
@@ -198,6 +208,14 @@ export const App: React.FC = () => {
 
   const handleOpenCircuitBlock = useCallback((blockId: CircuitBlockId) => {
     setSelectedCircuitBlockId(blockId);
+    setCircuitsViewMode('unit');
+    setActiveSection('circuits');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
+  const handleOpenCompositeCircuit = useCallback((compositeId: CompositeCircuitId) => {
+    setSelectedCompositeId(compositeId);
+    setCircuitsViewMode('composite');
     setActiveSection('circuits');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
@@ -294,6 +312,8 @@ export const App: React.FC = () => {
               onToggleComplete={handleToggleLessonComplete}
               onUpdateNote={handleUpdateLessonNote}
               onOpenCalculator={handleOpenCalculator}
+              onOpenCircuitBlock={handleOpenCircuitBlock}
+              onOpenCompositeCircuit={handleOpenCompositeCircuit}
               onAskTutor={handleAskTutor}
             />
           )}
@@ -306,6 +326,10 @@ export const App: React.FC = () => {
               onToggleMastered={handleToggleCircuitMastered}
               onOpenCalculator={handleOpenCalculator}
               onAskTutor={handleAskTutor}
+              viewMode={circuitsViewMode}
+              onViewModeChange={setCircuitsViewMode}
+              selectedCompositeId={selectedCompositeId}
+              onSelectComposite={setSelectedCompositeId}
             />
           )}
 
@@ -363,6 +387,7 @@ export const App: React.FC = () => {
         onClose={() => setSearchOpen(false)}
         onOpenLesson={handleOpenLesson}
         onOpenCircuitBlock={handleOpenCircuitBlock}
+        onOpenCompositeCircuit={handleOpenCompositeCircuit}
         onOpenProject={handleOpenProject}
         onOpenCheatsheet={handleOpenCheatsheet}
         onOpenAutomation={handleOpenAutomation}

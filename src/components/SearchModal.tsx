@@ -12,9 +12,10 @@ import {
   Terminal,
   X,
 } from 'lucide-react';
-import type { CheatCategory, CircuitBlockId } from '../types';
+import type { CheatCategory, CircuitBlockId, CompositeCircuitId } from '../types';
 import { LESSONS, STAGES } from '../data/curriculum';
 import { CIRCUIT_BLOCKS } from '../data/circuitBlocks';
+import { COMPOSITE_CIRCUITS } from '../data/compositeCircuits';
 import { PROJECTS } from '../data/projects';
 import { ALLEGRO_CHEATS, DRC_ERRORS, ORCAD_CHEATS } from '../data/cheatsheet';
 import { BRINGUP_GUIDES } from '../data/bringup';
@@ -26,6 +27,7 @@ interface SearchResult {
   kind:
     | 'lesson'
     | 'circuit'
+    | 'composite'
     | 'project'
     | 'selection'
     | 'orcad'
@@ -46,6 +48,7 @@ interface SearchModalProps {
   onClose: () => void;
   onOpenLesson: (lessonId: string) => void;
   onOpenCircuitBlock: (blockId: CircuitBlockId) => void;
+  onOpenCompositeCircuit?: (compositeId: CompositeCircuitId) => void;
   onOpenProject: (projectId: string) => void;
   onOpenCheatsheet: (tab: CheatCategory, query?: string) => void;
   onOpenAutomation?: (tab?: 'auditor' | 'diff' | 'solver' | 'scripts') => void;
@@ -59,6 +62,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
   onClose,
   onOpenLesson,
   onOpenCircuitBlock,
+  onOpenCompositeCircuit,
   onOpenProject,
   onOpenCheatsheet,
   onOpenAutomation,
@@ -133,6 +137,31 @@ export const SearchModal: React.FC<SearchModalProps> = ({
           ...block.howItWorks,
           ...block.formulas.map((f) => `${f.name} ${f.expr} ${f.example}`),
           ...block.keyParts.map((p) => `${p.part} ${p.value} ${p.role}`),
+        ]
+          .join(' ')
+          .toLowerCase(),
+      });
+    }
+
+    for (const comp of COMPOSITE_CIRCUITS) {
+      items.push({
+        result: {
+          id: `composite:${comp.id}`,
+          kind: 'composite',
+          badge: `联合合图 · ${comp.code}`,
+          title: comp.title,
+          subtitle: `${comp.sheetName} · ${comp.combinedCount} 模块合体 — ${comp.subtitle}`,
+          targetId: comp.id,
+        },
+        haystack: [
+          comp.code,
+          comp.sheetName,
+          comp.domain,
+          comp.title,
+          comp.subtitle,
+          comp.summary,
+          ...comp.subBlocks.map((b) => `${b.title} ${b.refdes.join(' ')} ${b.role}`),
+          '合图 联合 整图 拆图',
         ]
           .join(' ')
           .toLowerCase(),
@@ -355,6 +384,9 @@ export const SearchModal: React.FC<SearchModalProps> = ({
       case 'circuit':
         onOpenCircuitBlock(item.targetId as CircuitBlockId);
         break;
+      case 'composite':
+        onOpenCompositeCircuit?.(item.targetId as CompositeCircuitId);
+        break;
       case 'project':
         onOpenProject(item.targetId);
         break;
@@ -400,6 +432,8 @@ export const SearchModal: React.FC<SearchModalProps> = ({
         return <BookOpen size={15} className="text-accent" />;
       case 'circuit':
         return <CircuitBoard size={15} className="text-green" />;
+      case 'composite':
+        return <Layers size={15} className="text-amber" />;
       case 'project':
         return <Layers size={15} className="text-green" />;
       case 'selection':

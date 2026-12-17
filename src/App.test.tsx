@@ -7,6 +7,8 @@ import { App } from './App';
 import { Dashboard } from './components/Dashboard';
 import { CurriculumView } from './components/CurriculumView';
 import { CircuitBlocksView } from './components/CircuitBlocksView';
+import { CompositeSchematic } from './components/diagrams/CompositeSchematics';
+import { COMPOSITE_CIRCUITS } from './data/compositeCircuits';
 import { ProjectsLab } from './components/ProjectsLab';
 import { CheatsheetView } from './components/CheatsheetView';
 import { CalculatorsView } from './components/CalculatorsView';
@@ -92,6 +94,16 @@ describe('UI views and diagrams smoke rendering', () => {
       const svgHtml = renderToStaticMarkup(<CircuitBlockDiagram blockId={id} />);
       expect(svgHtml).toContain('<svg');
       expect(svgHtml).not.toContain('NaN');
+    }
+
+    // Verify all 6 integrated composite multi-module schematics render cleanly with zero NaN
+    expect(html).toContain('联合子系统整图拆解');
+    for (const comp of COMPOSITE_CIRCUITS) {
+      const compSvg = renderToStaticMarkup(
+        <CompositeSchematic compositeId={comp.id} activeBlockIds={[]} showZones={true} />
+      );
+      expect(compSvg).toContain('<svg');
+      expect(compSvg).not.toContain('NaN');
     }
   });
 

@@ -10,6 +10,7 @@ import {
   ChevronRight,
   Cpu,
   GraduationCap,
+  Layers,
   Lightbulb,
   Maximize2,
   MessageCircleQuestion,
@@ -26,9 +27,11 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import type { CalcTab, CircuitBlock, CircuitBlockId } from '../types';
+import type { CalcTab, CircuitBlock, CircuitBlockId, CompositeCircuitId } from '../types';
 import { CIRCUIT_BLOCKS } from '../data/circuitBlocks';
+import { COMPOSITE_CIRCUITS } from '../data/compositeCircuits';
 import { CircuitBlockDiagram } from './diagrams/CircuitBlockDiagrams';
+import { CompositeCircuitsView } from './CompositeCircuitsView';
 import { extractStepHighlightRef } from '../utils/schematicHighlight';
 
 interface CircuitBlocksViewProps {
@@ -38,6 +41,10 @@ interface CircuitBlocksViewProps {
   onToggleMastered: (id: CircuitBlockId) => void;
   onOpenCalculator: (tab: CalcTab) => void;
   onAskTutor?: (prompt: string) => void;
+  viewMode?: 'unit' | 'composite';
+  onViewModeChange?: (mode: 'unit' | 'composite') => void;
+  selectedCompositeId?: CompositeCircuitId;
+  onSelectComposite?: (id: CompositeCircuitId) => void;
 }
 
 const CATEGORIES: ('ALL' | CircuitBlock['category'])[] = [
@@ -72,7 +79,24 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
   onToggleMastered,
   onOpenCalculator,
   onAskTutor,
+  viewMode,
+  onViewModeChange,
+  selectedCompositeId,
+  onSelectComposite,
 }) => {
+  const [internalMode, setInternalMode] = useState<'unit' | 'composite'>('unit');
+  const [internalCompositeId, setInternalCompositeId] =
+    useState<CompositeCircuitId>('comp-power-tree-24v');
+  const activeMode = viewMode ?? internalMode;
+  const setActiveMode = (m: 'unit' | 'composite') => {
+    setInternalMode(m);
+    onViewModeChange?.(m);
+  };
+  const activeCompositeId = selectedCompositeId ?? internalCompositeId;
+  const setActiveCompositeId = (id: CompositeCircuitId) => {
+    setInternalCompositeId(id);
+    onSelectComposite?.(id);
+  };
   const [category, setCategory] = useState<'ALL' | CircuitBlock['category']>('ALL');
   const [difficulty, setDifficulty] = useState<'ALL' | CircuitBlock['difficulty']>('ALL');
   const [onlyUnmastered, setOnlyUnmastered] = useState(false);
@@ -229,28 +253,69 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
           </p>
         </div>
         <div className="flex-row flex-wrap">
-          <button
-            type="button"
-            className={`btn btn-sm ${beginnerMode ? 'btn-success' : ''}`}
-            onClick={() => setBeginnerMode((prev) => !prev)}
-          >
-            <GraduationCap size={14} />
-            <span>{beginnerMode ? '电流路径精讲：已开启' : '开启电流路径精讲'}</span>
-          </button>
-          <button
-            type="button"
-            className="btn btn-sm"
-            onClick={() => setShowList((prev) => !prev)}
-          >
-            {showList ? <PanelLeftClose size={14} /> : <PanelLeftOpen size={14} />}
-            <span>{showList ? '收起目录（全宽看图）' : '展开电路目录'}</span>
-          </button>
+          {activeMode === 'unit' && (
+            <>
+              <button
+                type="button"
+                className={`btn btn-sm ${beginnerMode ? 'btn-success' : ''}`}
+                onClick={() => setBeginnerMode((prev) => !prev)}
+              >
+                <GraduationCap size={14} />
+                <span>{beginnerMode ? '电流路径精讲：已开启' : '开启电流路径精讲'}</span>
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => setShowList((prev) => !prev)}
+              >
+                {showList ? <PanelLeftClose size={14} /> : <PanelLeftOpen size={14} />}
+                <span>{showList ? '收起目录（全宽看图）' : '展开电路目录'}</span>
+              </button>
+            </>
+          )}
           <span className="badge badge-green mono">
             已学懂 {masteredCount} / {CIRCUIT_BLOCKS.length} 套
           </span>
         </div>
       </div>
 
+      {/* Mode Switcher: Isolated Unit Circuits vs Integrated Multi-Module Sheets */}
+      <div className="tabs" role="tablist">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeMode === 'unit'}
+          className={`tab-btn ${activeMode === 'unit' ? 'active' : ''}`}
+          onClick={() => setActiveMode('unit')}
+        >
+          <Cpu size={15} />
+          <span>单元基础电路 ({CIRCUIT_BLOCKS.length})</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeMode === 'composite'}
+          className={`tab-btn ${activeMode === 'composite' ? 'active' : ''}`}
+          onClick={() => setActiveMode('composite')}
+        >
+          <Layers size={15} />
+          <span>联合子系统整图拆解 ({COMPOSITE_CIRCUITS.length} 套合图)</span>
+        </button>
+      </div>
+
+      {activeMode === 'composite' ? (
+        <CompositeCircuitsView
+          selectedCompositeId={activeCompositeId}
+          onSelectComposite={setActiveCompositeId}
+          onOpenUnitCircuit={(id) => {
+            onSelectBlock(id);
+            setActiveMode('unit');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          onAskTutor={onAskTutor}
+        />
+      ) : (
+        <>
       {/* Category & Search Bar */}
       <div className="card stack-sm" style={{ padding: '14px 16px' }}>
         <div className="flex-between flex-wrap">
@@ -1090,6 +1155,8 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
             )}
           </div>
         </div>
+      )}
+        </>
       )}
     </div>
   );

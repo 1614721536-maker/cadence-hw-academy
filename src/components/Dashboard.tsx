@@ -134,7 +134,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
         <div>
           <h1 className="page-title">Cadence 硬件工程师全配套学习平台</h1>
           <p className="page-subtitle">
-            从零上手 OrCAD Capture + Allegro PCB + 50 套核心电路 + 4 级硬件实战，深度融入 SI-V300 工业板卡 Debug 案例
+            从零上手 OrCAD Capture + Allegro PCB + 50 套单元电路 + 6 套联合整图拆解 + 10 大品类器件选型 + 4 级硬件实战
           </p>
         </div>
         <div className="flex-row flex-wrap">

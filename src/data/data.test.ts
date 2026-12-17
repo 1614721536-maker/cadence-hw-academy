@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { STAGES, LESSONS } from './curriculum';
 import { CIRCUIT_BLOCKS } from './circuitBlocks';
+import { COMPOSITE_CIRCUITS } from './compositeCircuits';
+import { LESSON_DEEP_DIVES } from './lessonDeepDives';
 import { PROJECTS } from './projects';
 import { ORCAD_CHEATS, ALLEGRO_CHEATS, ENV_TEMPLATE, DRC_ERRORS } from './cheatsheet';
 import { BRINGUP_GUIDES } from './bringup';
@@ -22,12 +24,48 @@ describe('curriculum data integrity', () => {
   });
 
   it('ensures every lesson has complete structured content', () => {
+    const bannedMetaphors = ['水池', '水库', '溢洪道', '水龙头', '游泳池', '菜市场', '小蹦床', '水管', '水桶', '蓄水池', '交通警察', '补水'];
     for (const lesson of LESSONS) {
       expect(lesson.objectives.length).toBeGreaterThan(0);
       expect(lesson.concepts.length).toBeGreaterThan(0);
       expect(lesson.cadenceSteps.length).toBeGreaterThan(0);
       expect(lesson.pitfalls.length).toBeGreaterThan(0);
       expect(lesson.practiceTask.trim().length).toBeGreaterThan(0);
+      expect(LESSON_DEEP_DIVES[lesson.id], `missing deep dive for ${lesson.id}`).toBeDefined();
+
+      const lessonText = [
+        lesson.summary,
+        ...lesson.concepts.map((c) => [c.body, ...(c.mechanism ?? []), c.whyNotSimple ?? ''].join('\n')),
+      ].join('\n');
+      for (const word of bannedMetaphors) {
+        expect(lessonText, `${lesson.id} contains banned metaphor "${word}"`).not.toContain(word);
+      }
+    }
+  });
+
+  it('has 6 complete integrated composite multi-module circuits with valid sub-block links', () => {
+    expect(COMPOSITE_CIRCUITS).toHaveLength(6);
+    const validUnitIds = new Set(CIRCUIT_BLOCKS.map((b) => b.id));
+    const compIds = new Set(COMPOSITE_CIRCUITS.map((c) => c.id));
+    expect(compIds.size).toBe(6);
+
+    for (const comp of COMPOSITE_CIRCUITS) {
+      expect(comp.subBlocks.length).toBeGreaterThanOrEqual(4);
+      expect(comp.traces.length).toBeGreaterThanOrEqual(2);
+      expect(comp.interfaceTraps.length).toBeGreaterThanOrEqual(2);
+      expect(comp.blindReadStrategy.length).toBeGreaterThanOrEqual(3);
+      expect(comp.debugOrder.length).toBeGreaterThanOrEqual(3);
+      for (const sb of comp.subBlocks) {
+        if (sb.linkedCircuitId) {
+          expect(validUnitIds.has(sb.linkedCircuitId), `${comp.id} -> ${sb.linkedCircuitId}`).toBe(true);
+        }
+      }
+      const sbIds = new Set(comp.subBlocks.map((s) => s.id));
+      for (const tr of comp.traces) {
+        for (const bid of tr.highlightBlockIds) {
+          expect(sbIds.has(bid), `${comp.id} trace ${tr.id} -> ${bid}`).toBe(true);
+        }
+      }
     }
   });
 });

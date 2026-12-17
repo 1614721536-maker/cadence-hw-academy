@@ -76,10 +76,76 @@ export type CircuitBlockId =
   | 'acdc-rectifier-front'
   | 'cap-multiplier-refbuf';
 
+export type CompositeCircuitId =
+  | 'comp-power-tree-24v'
+  | 'comp-mcu-usbc-powerpath'
+  | 'comp-ate-prog-port'
+  | 'comp-halfbridge-ocp-drive'
+  | 'comp-sensor-afe-chain'
+  | 'comp-isolated-comm-ch';
+
+export interface CompositeSubBlock {
+  id: string;
+  tag: string;
+  title: string;
+  refdes: string[];
+  role: string;
+  principle: string;
+  linkedCircuitId?: CircuitBlockId;
+}
+
+export interface CompositeFlowTrace {
+  id: string;
+  label: string;
+  kind: 'power' | 'control' | 'feedback' | 'fault';
+  summary: string;
+  pathChain: string[];
+  highlightBlockIds: string[];
+  steps: string[];
+}
+
+export interface CompositeInterfaceTrap {
+  boundary: string;
+  glueParts: string;
+  whyNeeded: string;
+  ifIgnored: string;
+}
+
+export interface CompositeCircuit {
+  id: CompositeCircuitId;
+  code: string;
+  sheetName: string;
+  domain: string;
+  difficulty: '进阶联调' | '整板实战' | '工业高频';
+  title: string;
+  subtitle: string;
+  summary: string;
+  partCount: number;
+  combinedCount: number;
+  blindReadStrategy: string[];
+  subBlocks: CompositeSubBlock[];
+  traces: CompositeFlowTrace[];
+  interfaceTraps: CompositeInterfaceTrap[];
+  debugOrder: string[];
+}
+
 export interface LessonConcept {
   title: string;
   body: string;
   code?: string;
+  mechanism?: string[];
+  whyNotSimple?: string;
+  inRealSchematic?: string;
+  benchCheck?: string;
+}
+
+export interface LessonDeepDive {
+  coreMechanism: string;
+  keyQuestions: { q: string; a: string }[];
+  inRealBoard: string;
+  benchChecklist: string[];
+  relatedCircuitIds?: CircuitBlockId[];
+  relatedCompositeId?: CompositeCircuitId;
 }
 
 export interface CadenceStep {
@@ -102,6 +168,8 @@ export interface Lesson {
   cadenceSteps: CadenceStep[];
   pitfalls: string[];
   practiceTask: string;
+  relatedCircuitIds?: CircuitBlockId[];
+  relatedCompositeId?: CompositeCircuitId;
 }
 
 export interface Stage {

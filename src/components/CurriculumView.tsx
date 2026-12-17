@@ -10,6 +10,7 @@ import {
   ChevronRight,
   Circle,
   Clock,
+  Layers,
   MessageCircleQuestion,
   NotebookPen,
   PanelLeftClose,
@@ -17,8 +18,11 @@ import {
   Target,
   Wrench,
 } from 'lucide-react';
-import type { CalcTab, UserProgress } from '../types';
+import type { CalcTab, CircuitBlockId, CompositeCircuitId, UserProgress } from '../types';
 import { LESSONS, STAGES } from '../data/curriculum';
+import { CIRCUIT_BLOCKS } from '../data/circuitBlocks';
+import { COMPOSITE_CIRCUITS } from '../data/compositeCircuits';
+import { LESSON_DEEP_DIVES } from '../data/lessonDeepDives';
 import { EngineeringDiagram } from './diagrams/EngineeringDiagrams';
 
 interface CurriculumViewProps {
@@ -28,6 +32,8 @@ interface CurriculumViewProps {
   onToggleComplete: (lessonId: string) => void;
   onUpdateNote: (lessonId: string, note: string) => void;
   onOpenCalculator: (tab: CalcTab) => void;
+  onOpenCircuitBlock?: (blockId: CircuitBlockId) => void;
+  onOpenCompositeCircuit?: (compositeId: CompositeCircuitId) => void;
   onAskTutor?: (prompt: string) => void;
 }
 
@@ -47,6 +53,8 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
   onToggleComplete,
   onUpdateNote,
   onOpenCalculator,
+  onOpenCircuitBlock,
+  onOpenCompositeCircuit,
   onAskTutor,
 }) => {
   const [showToc, setShowToc] = useState(true);
@@ -381,14 +389,136 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
                       </button>
                     )}
                   </div>
-                  <p style={{ fontSize: '13.5px', whiteSpace: 'pre-line', color: 'var(--text)' }}>
+                  <p style={{ fontSize: '13.5px', whiteSpace: 'pre-line', color: 'var(--text)', lineHeight: 1.75 }}>
                     {concept.body}
                   </p>
+                  {concept.mechanism && concept.mechanism.length > 0 && (
+                    <div className="step-list" style={{ marginTop: '4px' }}>
+                      {concept.mechanism.map((m, mIdx) => (
+                        <div key={`${concept.title}-m-${mIdx}`} className="step-item">
+                          <span className="step-num">{mIdx + 1}</span>
+                          <div style={{ fontSize: '13px', lineHeight: 1.75, color: 'var(--text)' }}>
+                            {m}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  {(concept.whyNotSimple || concept.inRealSchematic || concept.benchCheck) && (
+                    <div className="stack-sm" style={{ gap: '6px', marginTop: '4px' }}>
+                      {concept.whyNotSimple && (
+                        <div className="callout callout-red" style={{ fontSize: '12.5px', lineHeight: 1.65 }}>
+                          <strong className="text-red">为什么不能省 / 失效机理：</strong>
+                          <span>{concept.whyNotSimple}</span>
+                        </div>
+                      )}
+                      {concept.inRealSchematic && (
+                        <div className="callout callout-accent" style={{ fontSize: '12.5px', lineHeight: 1.65 }}>
+                          <strong style={{ color: 'var(--accent)' }}>在真实复杂整图里怎么认：</strong>
+                          <span>{concept.inRealSchematic}</span>
+                        </div>
+                      )}
+                      {concept.benchCheck && (
+                        <div className="callout callout-green" style={{ fontSize: '12.5px', lineHeight: 1.65 }}>
+                          <strong className="text-green">实板万用表 / 示波器验证：</strong>
+                          <span>{concept.benchCheck}</span>
+                        </div>
+                      )}
+                    </div>
+                  )}
                   {concept.code && <pre className="code-block">{concept.code}</pre>}
                 </div>
               ))}
             </div>
           </div>
+
+          {/* Structured Lesson Deep-Dive Supplement (all 30 lessons) */}
+          {(() => {
+            const deep = LESSON_DEEP_DIVES[lesson.id];
+            if (!deep) return null;
+            const targetCompositeId = deep.relatedCompositeId ?? lesson.relatedCompositeId;
+            const targetComposite = targetCompositeId
+              ? COMPOSITE_CIRCUITS.find((c) => c.id === targetCompositeId)
+              : null;
+            const relatedUnits = (deep.relatedCircuitIds ?? lesson.relatedCircuitIds ?? [])
+              .map((id) => CIRCUIT_BLOCKS.find((b) => b.id === id))
+              .filter((b): b is NonNullable<typeof b> => Boolean(b));
+            return (
+              <div
+                className="card stack-md"
+                style={{ borderColor: 'rgba(56, 189, 248, 0.4)' }}
+                data-testid="lesson-deep-dive"
+              >
+                <div className="flex-between flex-wrap" style={{ gap: '8px' }}>
+                  <h3 className="card-title text-accent">
+                    <Layers size={16} />
+                    <span>深度原理追问 · 整板实战关联与验收清单</span>
+                  </h3>
+                  <span className="badge badge-accent">吃透底层逻辑</span>
+                </div>
+                <div className="callout callout-accent" style={{ fontSize: '13.5px', lineHeight: 1.7 }}>
+                  <strong style={{ color: 'var(--accent)' }}>本节底层本质：</strong>
+                  <span>{deep.coreMechanism}</span>
+                </div>
+                <div className="stack-sm">
+                  {deep.keyQuestions.map((kq, i) => (
+                    <div key={`${lesson.id}-kq-${i}`} className="card-elevated stack-sm" style={{ gap: '4px' }}>
+                      <div style={{ fontWeight: 700, fontSize: '13.5px', color: 'var(--amber)' }}>
+                        问 {i + 1}：{kq.q}
+                      </div>
+                      <div style={{ fontSize: '13px', lineHeight: 1.7, color: 'var(--text)' }}>
+                        {kq.a}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <div className="grid-2">
+                  <div className="callout callout-green stack-sm" style={{ gap: '4px', fontSize: '12.5px', lineHeight: 1.65 }}>
+                    <strong className="text-green">真板与整图落地：</strong>
+                    <span>{deep.inRealBoard}</span>
+                  </div>
+                  <div className="callout callout-amber stack-sm" style={{ gap: '4px', fontSize: '12.5px', lineHeight: 1.65 }}>
+                    <strong className="text-amber">本节验收自查点：</strong>
+                    <ul style={{ margin: 0, paddingLeft: '16px' }}>
+                      {deep.benchChecklist.map((bc, i) => (
+                        <li key={`${lesson.id}-bc-${i}`}>{bc}</li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+                {(targetComposite || relatedUnits.length > 0) && (
+                  <div className="flex-row flex-wrap" style={{ gap: '8px' }}>
+                    <span className="text-muted" style={{ fontSize: '12px' }}>
+                      直达配套原理图：
+                    </span>
+                    {targetComposite && onOpenCompositeCircuit && (
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-primary"
+                        onClick={() => onOpenCompositeCircuit(targetComposite.id)}
+                      >
+                        <Layers size={13} />
+                        <span>合图实战：{targetComposite.code} {targetComposite.domain}</span>
+                      </button>
+                    )}
+                    {relatedUnits.map(
+                      (u) =>
+                        onOpenCircuitBlock && (
+                          <button
+                            key={u.id}
+                            type="button"
+                            className="btn btn-sm"
+                            onClick={() => onOpenCircuitBlock(u.id)}
+                          >
+                            <span>{u.title.split(/[（(]/)[0]}</span>
+                          </button>
+                        )
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
 
           {/* Cadence Step-by-Step Procedures */}
           <div className="card stack-md">

@@ -78,9 +78,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
     },
     {
       id: 'circuits',
-      label: '核心电路大全',
+      label: '核心电路与合图',
       icon: <CircuitBoard size={17} />,
-      badge: `${masteredCircuitsCount}/${CIRCUIT_BLOCKS.length}`,
+      badge: `${masteredCircuitsCount}/${CIRCUIT_BLOCKS.length}+6`,
     },
     {
       id: 'projects',
@@ -217,7 +217,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             style={{ fontSize: '11px', opacity: 0.75, paddingTop: '2px' }}
           >
             <span>离线 PWA 就绪</span>
-            <span>v28</span>
+            <span>v29</span>
           </div>
         </div>
       </aside>
