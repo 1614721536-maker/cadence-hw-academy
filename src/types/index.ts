@@ -3,6 +3,7 @@ export type NavSection =
   | 'curriculum'
   | 'circuits'
   | 'composite'
+  | 'senior'
   | 'projects'
   | 'cheatsheet'
   | 'calculators'
@@ -183,6 +184,52 @@ export interface CompositeCircuit {
   debugOrder: string[];
 }
 
+export type SeniorTopicId =
+  | 'sr-bode-stability'
+  | 'sr-highspeed-ddr-serdes'
+  | 'sr-pdn-thermal'
+  | 'sr-emc-debug-sop'
+  | 'sr-ems-surge-esd'
+  | 'sr-wcca-reliability';
+
+export interface SeniorEquation {
+  name: string;
+  expr: string;
+  meaning: string;
+  threshold: string;
+}
+
+export interface SeniorDeepSection {
+  title: string;
+  principle: string;
+  bullets: string[];
+  trap: string;
+}
+
+export interface SeniorMatrixTable {
+  title: string;
+  headers: string[];
+  rows: string[][];
+}
+
+export interface SeniorTopic {
+  id: SeniorTopicId;
+  code: string;
+  domain: string;
+  levelTag: string;
+  title: string;
+  subtitle: string;
+  summary: string;
+  whySeniorMatters: string;
+  coreEquations: SeniorEquation[];
+  deepSections: SeniorDeepSection[];
+  decisionMatrix: SeniorMatrixTable;
+  labAndSimWorkflow: { step: string; detail: string }[];
+  reviewChecklist: string[];
+  interviewChallenges: { scenario: string; hint: string; answer: string }[];
+  relatedCompositeIds: CompositeCircuitId[];
+}
+
 export interface LessonConcept {
   title: string;
   body: string;
@@ -198,8 +245,10 @@ export interface LessonDeepDive {
   keyQuestions: { q: string; a: string }[];
   inRealBoard: string;
   benchChecklist: string[];
+  seniorInsight?: string;
   relatedCircuitIds?: CircuitBlockId[];
   relatedCompositeId?: CompositeCircuitId;
+  relatedSeniorTopicId?: SeniorTopicId;
 }
 
 export interface CadenceStep {
@@ -376,6 +425,7 @@ export interface UserProgress {
   completedLessons: string[];
   masteredCircuits?: string[];
   masteredComposites?: string[];
+  masteredSeniorTopics?: string[];
   lessonNotes: Record<string, string>;
   projectChecks: Record<string, string[]>;
   quizHistory: {

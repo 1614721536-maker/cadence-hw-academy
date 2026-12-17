@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  Award,
   BookOpen,
   Calculator,
   CheckCircle2,
@@ -20,6 +21,7 @@ import type { NavSection, UserProgress } from '../types';
 import { LESSONS } from '../data/curriculum';
 import { CIRCUIT_BLOCKS } from '../data/circuitBlocks';
 import { COMPOSITE_CIRCUITS } from '../data/compositeCircuits';
+import { SENIOR_TOPICS } from '../data/seniorTopics';
 import { PROJECTS } from '../data/projects';
 import { QUIZ_QUESTIONS } from '../data/quiz';
 
@@ -50,6 +52,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const masteredCompositesCount = COMPOSITE_CIRCUITS.filter((c) =>
     (progress.masteredComposites ?? []).includes(c.id)
   ).length;
+  const masteredSeniorCount = SENIOR_TOPICS.filter((t) =>
+    (progress.masteredSeniorTopics ?? []).includes(t.id)
+  ).length;
   const totalProjectChecks = PROJECTS.reduce((sum, p) => sum + p.checklist.length, 0);
   const completedChecksCount = PROJECTS.reduce((sum, p) => {
     const validIds = new Set(p.checklist.map((item) => item.id));
@@ -58,8 +63,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
   }, 0);
 
   const overallPercent = Math.round(
-    ((completedLessonsCount + masteredCircuitsCount + masteredCompositesCount + completedChecksCount) /
-      (totalLessons + CIRCUIT_BLOCKS.length + COMPOSITE_CIRCUITS.length + totalProjectChecks)) *
+    ((completedLessonsCount +
+      masteredCircuitsCount +
+      masteredCompositesCount +
+      masteredSeniorCount +
+      completedChecksCount) /
+      (totalLessons +
+        CIRCUIT_BLOCKS.length +
+        COMPOSITE_CIRCUITS.length +
+        SENIOR_TOPICS.length +
+        totalProjectChecks)) *
       100
   );
 
@@ -92,6 +105,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
       label: '进阶整图与设计',
       icon: <GitBranch size={17} />,
       badge: `${masteredCompositesCount}/${COMPOSITE_CIRCUITS.length} 进阶`,
+    },
+    {
+      id: 'senior',
+      label: '高级专题与整改',
+      icon: <Award size={17} />,
+      badge: `${masteredSeniorCount}/${SENIOR_TOPICS.length} 高级`,
     },
     {
       id: 'projects',
@@ -228,7 +247,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             style={{ fontSize: '11px', opacity: 0.75, paddingTop: '2px' }}
           >
             <span>离线 PWA 就绪</span>
-            <span>v32</span>
+            <span>v33</span>
           </div>
         </div>
       </aside>

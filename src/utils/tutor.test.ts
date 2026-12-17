@@ -233,4 +233,44 @@ describe('hardware tutor engine', () => {
     expect(spiritoReply).toContain('SYS-09');
     expect(spiritoReply).not.toContain('**');
   });
+
+  it('resolves and answers senior engineering topic questions offline without markdown leaks', () => {
+    const seniorCtx = {
+      section: 'senior' as const,
+      lessonId: 's0-1',
+      circuitBlockId: null,
+      seniorTopicId: 'sr-bode-stability' as const,
+      projectId: 'proj-l0',
+    };
+    const resolved = resolveStudyContext(seniorCtx);
+    expect(resolved.badge).toContain('高级专题');
+    expect(resolved.summaryText).toContain('SR-01');
+    expect(resolved.quickPrompts.length).toBeGreaterThanOrEqual(4);
+
+    const eqReply = answerOfflineQuestion('这些核心公式和工程红线在实际审图与调试中怎么落地？', seniorCtx);
+    expect(eqReply).toContain('核心定量公式');
+    expect(eqReply).not.toContain('**');
+    expect(eqReply).not.toContain('`');
+
+    const sopReply = answerOfflineQuestion('在实验室或仿真里按什么 SOP 一步步定位与验证本专题？', seniorCtx);
+    expect(sopReply).toContain('实测与仿真 SOP');
+    expect(sopReply).not.toContain('**');
+
+    const dashCtx = {
+      section: 'dashboard' as const,
+      lessonId: 's0-1',
+      circuitBlockId: null,
+      projectId: 'proj-l0',
+    };
+    const bodeReply = answerOfflineQuestion('Bode 图 RHPZ 相位裕度', dashCtx);
+    expect(bodeReply).toContain('SR-01');
+    expect(bodeReply).not.toContain('**');
+
+    const wccaReply = answerOfflineQuestion('WCCA 最坏情况 DFMEA', dashCtx);
+    expect(wccaReply).toContain('SR-06');
+    expect(wccaReply).not.toContain('**');
+
+    const deratingReply = answerOfflineQuestion('WCCA 降额', dashCtx);
+    expect(deratingReply).toContain('SR-06');
+  });
 });

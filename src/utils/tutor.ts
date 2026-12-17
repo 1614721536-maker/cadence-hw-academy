@@ -1,8 +1,15 @@
-import type { CheatCategory, CircuitBlockId, CompositeCircuitId, NavSection } from '../types';
+import type {
+  CheatCategory,
+  CircuitBlockId,
+  CompositeCircuitId,
+  NavSection,
+  SeniorTopicId,
+} from '../types';
 import { LESSONS, STAGES } from '../data/curriculum';
 import { CIRCUIT_BLOCKS } from '../data/circuitBlocks';
 import { COMPOSITE_CIRCUITS } from '../data/compositeCircuits';
 import { COMPOSITE_DESIGN_GUIDES } from '../data/compositeDesignGuides';
+import { SENIOR_TOPICS } from '../data/seniorTopics';
 import { PROJECTS } from '../data/projects';
 import { ALLEGRO_CHEATS, DRC_ERRORS, ORCAD_CHEATS } from '../data/cheatsheet';
 import { BRINGUP_GUIDES } from '../data/bringup';
@@ -33,6 +40,7 @@ export interface StudyContext {
   lessonId: string;
   circuitBlockId: CircuitBlockId | null;
   compositeCircuitId?: CompositeCircuitId;
+  seniorTopicId?: SeniorTopicId;
   projectId: string;
   quizQuestionId?: string | null;
   cheatsheetTab?: CheatCategory;
@@ -159,6 +167,33 @@ export function saveTutorConfig(cfg: TutorConfig): void {
 }
 
 export function resolveStudyContext(ctx: StudyContext): ResolvedStudyContext {
+  if (ctx.section === 'senior') {
+    const topic =
+      (ctx.seniorTopicId ? SENIOR_TOPICS.find((t) => t.id === ctx.seniorTopicId) : null) ??
+      SENIOR_TOPICS[0];
+    const summaryLines = [
+      `【当前高级专题】${topic.code} ${topic.title}（${topic.domain} / ${topic.levelTag}）`,
+      `【专题概要】${topic.summary}`,
+      `【为什么是高级工程师分水岭】${topic.whySeniorMatters}`,
+      `【核心定量公式与红线】${topic.coreEquations.map((e) => `${e.name}: ${e.expr}（红线：${e.threshold}；含义：${e.meaning}）`).join('；')}`,
+      `【核心底层机理】${topic.deepSections.map((s) => `${s.title}：${s.principle}｜常见误区：${s.trap}`).join('；')}`,
+      `【工程决策矩阵】${topic.decisionMatrix.title}：${topic.decisionMatrix.rows.map((r) => r.join(' | ')).join('；')}`,
+      `【实测与仿真 SOP】${topic.labAndSimWorkflow.map((w) => `${w.step}：${w.detail}`).join('；')}`,
+      `【量产签字自查清单】${topic.reviewChecklist.join('；')}`,
+    ];
+    return {
+      title: `${topic.code} · ${topic.domain}`,
+      badge: '高级专题 · 架构与整改',
+      summaryText: summaryLines.join('\n'),
+      quickPrompts: [
+        '从物理本质透彻拆解本专题最核心的机理与因果链',
+        '这些核心公式和工程红线在实际审图与调试中怎么落地？',
+        '在实验室或仿真里按什么 SOP 一步步定位与验证本专题？',
+        '本专题最容易踩雷的 3 个量产签字审查项是什么？',
+      ],
+    };
+  }
+
   if (ctx.section === 'composite') {
     const comp =
       (ctx.compositeCircuitId
@@ -357,7 +392,7 @@ export function resolveStudyContext(ctx: StudyContext): ResolvedStudyContext {
     title: 'Cadence 硬件学习平台全站知识',
     badge: '全局问答',
     summaryText:
-      '用户正在浏览 Cadence 硬件工程师学习平台（包含阶段 0-6 共 30 节课程、50 套核心电路、12 套进阶整图与设计、10 大品类器件选型、4 级实战项目、68 条速查/DRC 与 6 合 1 计算器）。',
+      '用户正在浏览 Cadence 硬件工程师学习平台（包含阶段 0-6 共 30 节课程、50 套核心电路、12 套进阶整图与设计、6 篇高级专题与整改、10 大品类器件选型、4 级实战项目、68 条速查/DRC 与 6 合 1 计算器）。',
     quickPrompts: [
       '从原理透彻对比 LDO 和 Buck 降压的选型边界',
       '为什么 I2C 必须接上拉电阻？阻值过大/过小会怎样？',
@@ -458,6 +493,10 @@ function answerOfflineQuestionRaw(question: string, ctx: StudyContext): string {
     'spirito', 'soa', 'bob smith', 'rcd', 'photomos', 'sm712', 'epr', 'usb-pd',
     'cmti', 'tiw', 'wdt', 'or-ing', 'lan8720', 'tlv431', 'rhpz', '漏感', '爬电',
     '打嗝', '窗口比较器', '理想二极管', '四开关', '双向光耦', '施密特', '积分饱和',
+    'bode', '波特图', '相位裕度', '增益裕度', 'fly-by', 'odt', 'ddr', 'ddr3', 'ddr4',
+    'serdes', 'pdn', '目标阻抗', '反谐振', 'wcca', 'dfmea', '8d', 'eft', 'surge',
+    '浪涌', 's参数', '背钻', 'backdrill', '热阻', '斜坡补偿', '近场探头',
+    'write leveling', 'vtt', 'rgmii', '降额', '安规', '蒙特卡洛', '暗室', '整改',
   ];
   const matchedTerms = knownTerms.filter((t) => {
     if (/^[a-z0-9_+-]+$/.test(t)) {
@@ -466,6 +505,72 @@ function answerOfflineQuestionRaw(question: string, ctx: StudyContext): string {
     }
     return qLower.includes(t);
   });
+
+  // 0a. Check context-specific quick intents when viewing a Senior Engineering Topic
+  if (ctx.section === 'senior') {
+    const topic =
+      (ctx.seniorTopicId ? SENIOR_TOPICS.find((t) => t.id === ctx.seniorTopicId) : null) ??
+      SENIOR_TOPICS[0];
+    const topicTextLower = [
+      topic.code,
+      topic.domain,
+      topic.title,
+      topic.summary,
+      ...topic.coreEquations.map((e) => `${e.name} ${e.expr}`),
+      ...topic.deepSections.map((s) => s.title),
+    ]
+      .join(' ')
+      .toLowerCase();
+    const asksOtherTopic =
+      matchedTerms.length > 0 &&
+      !matchedTerms.some((t) => topicTextLower.includes(t)) &&
+      !/这(个|篇|套|里|些|专题)|本专题|当前/.test(q);
+
+    if (!asksOtherTopic) {
+      if (/公式|红线|方程|阈值|计算|定量|裕度/.test(q)) {
+        return [
+          `📌 【${topic.code} 核心定量公式与工程红线】`,
+          ...topic.coreEquations.map(
+            (e, i) => `${i + 1}. ${e.name}：${e.expr}\n   • 物理含义：${e.meaning}\n   • 硬红线：${e.threshold}`
+          ),
+        ].join('\n\n');
+      }
+      if (/矩阵|选型|对比|怎么选|取舍|方案/.test(q)) {
+        return [
+          `📌 【${topic.code} 决策矩阵 · ${topic.decisionMatrix.title}】`,
+          `表头：${topic.decisionMatrix.headers.join(' ｜ ')}`,
+          ...topic.decisionMatrix.rows.map((r, i) => `${i + 1}. ${r.join(' ｜ ')}`),
+        ].join('\n\n');
+      }
+      if (/sop|步骤|仿真|实测|实验室|暗室|验证|排查|定位|怎么测|流程/i.test(q)) {
+        return [
+          `📌 【${topic.code} 实测与仿真 SOP】`,
+          ...topic.labAndSimWorkflow.map((w, i) => `${i + 1}. ${w.step}\n   ${w.detail}`),
+        ].join('\n\n');
+      }
+      if (/签字|清单|checklist|审查|踩雷|量产|门禁/i.test(q)) {
+        return [
+          `📌 【${topic.code} 量产签字前必查清单】`,
+          ...topic.reviewChecklist.map((item, i) => `${i + 1}. ${item}`),
+        ].join('\n\n');
+      }
+      if (/面试|追问|自检|挑战|题/.test(q)) {
+        return [
+          `📌 【${topic.code} 高级自检与追问】`,
+          ...topic.interviewChallenges.map(
+            (c, i) => `${i + 1}. 场景：${c.scenario}\n   • 提示：${c.hint}\n   • 拆解：${c.answer}`
+          ),
+        ].join('\n\n');
+      }
+      if (/本专题|这个专题|当前|原理|机理|本质|总结|分水岭|因果/.test(q)) {
+        return [
+          `📌 【${topic.code} · ${topic.title}】\n${topic.summary}`,
+          `🎯 为什么是高级工程师分水岭：\n${topic.whySeniorMatters}`,
+          `🔍 核心底层机理：\n${topic.deepSections.map((s, i) => `${i + 1}. ${s.title}：${s.principle}`).join('\n')}`,
+        ].join('\n\n');
+      }
+    }
+  }
 
   // 0. Check context-specific quick intents when viewing an Advanced Composite Schematic
   if (ctx.section === 'composite') {
@@ -736,6 +841,31 @@ function answerOfflineQuestionRaw(question: string, ctx: StudyContext): string {
     return bestDrc.text;
   }
 
+  // Search 6 Senior Engineering Topics
+  let bestSenior: { score: number; topic: (typeof SENIOR_TOPICS)[number] } | null = null;
+  for (const t of SENIOR_TOPICS) {
+    const s = scoreText(
+      [
+        t.code,
+        t.domain,
+        t.title,
+        t.subtitle,
+        t.summary,
+        t.whySeniorMatters,
+        ...t.coreEquations.map((e) => `${e.name} ${e.expr} ${e.meaning} ${e.threshold}`),
+        ...t.deepSections.map((ds) => `${ds.title} ${ds.principle} ${ds.bullets.join(' ')} ${ds.trap}`),
+        t.decisionMatrix.title,
+        ...t.decisionMatrix.rows.map((r) => r.join(' ')),
+        ...t.labAndSimWorkflow.map((w) => `${w.step} ${w.detail}`),
+        ...t.reviewChecklist,
+      ].join(' '),
+      `${t.code} ${t.domain} ${t.title}`
+    );
+    if (s > (bestSenior?.score ?? 0)) {
+      bestSenior = { score: s, topic: t };
+    }
+  }
+
   // Search 12 Advanced Composite Schematics & Deep Design Guides
   let bestComposite: { score: number; comp: (typeof COMPOSITE_CIRCUITS)[number] } | null = null;
   for (const comp of COMPOSITE_CIRCUITS) {
@@ -838,7 +968,8 @@ function answerOfflineQuestionRaw(question: string, ctx: StudyContext): string {
     bestBringup.score >= 4 &&
     (ctx.cheatsheetTab === 'bringup' ||
       (bestBringup.score > (bestCircuit?.score ?? 0) &&
-        bestBringup.score > (bestComposite?.score ?? 0)) ||
+        bestBringup.score > (bestComposite?.score ?? 0) &&
+        bestBringup.score > (bestSenior?.score ?? 0)) ||
       /volatile|位操作|st-link|stlink|cpol|cpha|cubemx|boot0|vcap|hal_|bring-?up|乱码|波特率|左移|软件锅|硬件锅/i.test(
         q
       ))
@@ -878,6 +1009,7 @@ function answerOfflineQuestionRaw(question: string, ctx: StudyContext): string {
     bestSelection.score >= 4 &&
     (ctx.cheatsheetTab === 'selection' ||
       (bestSelection.score >= (bestComposite?.score ?? 0) &&
+        bestSelection.score > (bestSenior?.score ?? 0) &&
         /选型|怎么选|挑料|降额|料号|封装|dc bias|偏压|isat|irms|vrwm/i.test(q)))
   ) {
     const g = bestSelection.guide;
@@ -887,6 +1019,22 @@ function answerOfflineQuestionRaw(question: string, ctx: StudyContext): string {
       `📏 必看降额红线：\n${g.keySpecs.slice(0, 3).map((k) => `• ${k.param}：${k.deratingFloor}`).join('\n')}`,
       `🛒 推荐现货黄金料号：\n${g.goldenParts.slice(0, 3).map((p) => `• ${p.scenario} → ${p.partNumber}（${p.pkg}）`).join('\n')}`,
       `🔧 实板验收：${g.benchVerify}`,
+    ].join('\n\n');
+  }
+
+  if (
+    bestSenior &&
+    bestSenior.score >= 4 &&
+    bestSenior.score >= (bestComposite?.score ?? 0) &&
+    bestSenior.score > (bestCircuit?.score ?? 0) &&
+    bestSenior.score >= (bestLesson?.score ?? 0)
+  ) {
+    const t = bestSenior.topic;
+    return [
+      `📌 【高级专题 · ${t.code} ${t.domain}】\n${t.summary}`,
+      `🎯 核心工程红线：\n${t.coreEquations.slice(0, 2).map((e) => `• ${e.name}：${e.expr}（${e.threshold}）`).join('\n')}`,
+      `🔍 关键机理要点：\n${t.deepSections.slice(0, 2).map((s, i) => `${i + 1}. ${s.title}：${s.principle}`).join('\n')}`,
+      `💡 建议切到左侧「高级专题与整改」打开 ${t.code}，查看完整图解、决策矩阵、实测 SOP 与量产签字清单。`,
     ].join('\n\n');
   }
 

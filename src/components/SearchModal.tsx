@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  Award,
   BookOpen,
   CircuitBoard,
   Cpu,
@@ -12,11 +13,12 @@ import {
   Terminal,
   X,
 } from 'lucide-react';
-import type { CheatCategory, CircuitBlockId, CompositeCircuitId } from '../types';
+import type { CheatCategory, CircuitBlockId, CompositeCircuitId, SeniorTopicId } from '../types';
 import { LESSONS, STAGES } from '../data/curriculum';
 import { CIRCUIT_BLOCKS } from '../data/circuitBlocks';
 import { COMPOSITE_CIRCUITS } from '../data/compositeCircuits';
 import { COMPOSITE_DESIGN_GUIDES } from '../data/compositeDesignGuides';
+import { SENIOR_TOPICS } from '../data/seniorTopics';
 import { PROJECTS } from '../data/projects';
 import { ALLEGRO_CHEATS, DRC_ERRORS, ORCAD_CHEATS } from '../data/cheatsheet';
 import { BRINGUP_GUIDES } from '../data/bringup';
@@ -29,6 +31,7 @@ interface SearchResult {
     | 'lesson'
     | 'circuit'
     | 'composite'
+    | 'senior'
     | 'project'
     | 'selection'
     | 'orcad'
@@ -50,6 +53,7 @@ interface SearchModalProps {
   onOpenLesson: (lessonId: string) => void;
   onOpenCircuitBlock: (blockId: CircuitBlockId) => void;
   onOpenCompositeCircuit?: (compositeId: CompositeCircuitId) => void;
+  onOpenSeniorTopic?: (topicId: SeniorTopicId) => void;
   onOpenProject: (projectId: string) => void;
   onOpenCheatsheet: (tab: CheatCategory, query?: string) => void;
   onOpenAutomation?: (tab?: 'auditor' | 'diff' | 'solver' | 'scripts') => void;
@@ -64,6 +68,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
   onOpenLesson,
   onOpenCircuitBlock,
   onOpenCompositeCircuit,
+  onOpenSeniorTopic,
   onOpenProject,
   onOpenCheatsheet,
   onOpenAutomation,
@@ -169,6 +174,37 @@ export const SearchModal: React.FC<SearchModalProps> = ({
           ...guide.designFromScratch.map((s) => `${s.stepTitle} ${s.keyConstraint}`),
           ...guide.pcbLayoutRules.map((r) => r.rule),
           '进阶 合图 联合 整图 拆图 独立设计',
+        ]
+          .join(' ')
+          .toLowerCase(),
+      });
+    }
+
+    for (const topic of SENIOR_TOPICS) {
+      items.push({
+        result: {
+          id: `senior:${topic.id}`,
+          kind: 'senior',
+          badge: `高级专题 · ${topic.code}`,
+          title: topic.title,
+          subtitle: `${topic.domain} · ${topic.levelTag} — ${topic.subtitle}`,
+          targetId: topic.id,
+        },
+        haystack: [
+          topic.code,
+          topic.domain,
+          topic.levelTag,
+          topic.title,
+          topic.subtitle,
+          topic.summary,
+          topic.whySeniorMatters,
+          ...topic.coreEquations.map((e) => `${e.name} ${e.expr} ${e.meaning} ${e.threshold}`),
+          ...topic.deepSections.map((ds) => `${ds.title} ${ds.principle} ${ds.bullets.join(' ')} ${ds.trap}`),
+          topic.decisionMatrix.title,
+          ...topic.decisionMatrix.rows.map((r) => r.join(' ')),
+          ...topic.labAndSimWorkflow.map((w) => `${w.step} ${w.detail}`),
+          ...topic.reviewChecklist,
+          '高级 专题 整改 bode rhpz ddr pdn emc ems wcca dfmea 8d',
         ]
           .join(' ')
           .toLowerCase(),
@@ -394,6 +430,9 @@ export const SearchModal: React.FC<SearchModalProps> = ({
       case 'composite':
         onOpenCompositeCircuit?.(item.targetId as CompositeCircuitId);
         break;
+      case 'senior':
+        onOpenSeniorTopic?.(item.targetId as SeniorTopicId);
+        break;
       case 'project':
         onOpenProject(item.targetId);
         break;
@@ -441,6 +480,8 @@ export const SearchModal: React.FC<SearchModalProps> = ({
         return <CircuitBoard size={15} className="text-green" />;
       case 'composite':
         return <Layers size={15} className="text-amber" />;
+      case 'senior':
+        return <Award size={15} className="text-amber" />;
       case 'project':
         return <Layers size={15} className="text-green" />;
       case 'selection':
@@ -559,7 +600,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
           }}
         >
           <span>
-            共检索 {LESSONS.length} 节课程 · {CIRCUIT_BLOCKS.length} 套核心电路 · {PROJECTS.length} 个实战项目 · {QUIZ_QUESTIONS.length} 道工程题
+            共检索 {LESSONS.length} 节课程 · {CIRCUIT_BLOCKS.length} 套核心电路 · {COMPOSITE_CIRCUITS.length} 套进阶整图 · {SENIOR_TOPICS.length} 篇高级专题 · {PROJECTS.length} 个实战项目 · {QUIZ_QUESTIONS.length} 道工程题
           </span>
           <span className="flex-row" style={{ gap: '6px' }}>
             <span className="kbd">↑↓</span>

@@ -3,6 +3,7 @@ import { STAGES, LESSONS } from './curriculum';
 import { CIRCUIT_BLOCKS } from './circuitBlocks';
 import { COMPOSITE_CIRCUITS } from './compositeCircuits';
 import { COMPOSITE_DESIGN_GUIDES } from './compositeDesignGuides';
+import { SENIOR_TOPICS } from './seniorTopics';
 import { LESSON_DEEP_DIVES } from './lessonDeepDives';
 import { PROJECTS } from './projects';
 import { ORCAD_CHEATS, ALLEGRO_CHEATS, ENV_TEMPLATE, DRC_ERRORS } from './cheatsheet';
@@ -33,6 +34,10 @@ describe('curriculum data integrity', () => {
       expect(lesson.pitfalls.length).toBeGreaterThan(0);
       expect(lesson.practiceTask.trim().length).toBeGreaterThan(0);
       expect(LESSON_DEEP_DIVES[lesson.id], `missing deep dive for ${lesson.id}`).toBeDefined();
+      expect(
+        LESSON_DEEP_DIVES[lesson.id].keyQuestions.length,
+        `${lesson.id} should have at least 2 deep-dive keyQuestions`
+      ).toBeGreaterThanOrEqual(2);
 
       const lessonText = [
         lesson.summary,
@@ -147,9 +152,10 @@ describe('circuit blocks data integrity', () => {
       }
     }
 
-    const globalBanned = ['水池', '水库', '溢洪道', '水龙头', '游泳池', '菜市场', '小蹦床', '水桶', '蓄水池', '储水', '补水'];
+    const globalBanned = ['水池', '水库', '溢洪道', '水龙头', '游泳池', '菜市场', '小蹦床', '水桶', '蓄水池', '储水', '补水', '泄洪'];
     const extraBundles: [string, unknown][] = [
       ['LESSON_DEEP_DIVES', LESSON_DEEP_DIVES],
+      ['SENIOR_TOPICS', SENIOR_TOPICS],
       ['QUIZ_QUESTIONS', QUIZ_QUESTIONS],
       ['COMPONENT_SELECTION_GUIDES', COMPONENT_SELECTION_GUIDES],
       ['BRINGUP_GUIDES', BRINGUP_GUIDES],
@@ -158,6 +164,35 @@ describe('circuit blocks data integrity', () => {
       const serialized = JSON.stringify(data);
       for (const word of globalBanned) {
         expect(serialized, `${label} contains banned metaphor "${word}"`).not.toContain(word);
+      }
+    }
+  });
+
+  it('has 6 complete senior engineering topics with valid composite links and equations', () => {
+    expect(SENIOR_TOPICS).toHaveLength(6);
+    const ids = new Set(SENIOR_TOPICS.map((t) => t.id));
+    expect(ids.size).toBe(6);
+    const validCompIds = new Set(COMPOSITE_CIRCUITS.map((c) => c.id));
+    const validSeniorIds = new Set(SENIOR_TOPICS.map((t) => t.id));
+
+    for (const topic of SENIOR_TOPICS) {
+      expect(topic.coreEquations.length).toBeGreaterThanOrEqual(4);
+      expect(topic.deepSections.length).toBeGreaterThanOrEqual(4);
+      expect(topic.decisionMatrix.rows.length).toBeGreaterThanOrEqual(4);
+      expect(topic.labAndSimWorkflow.length).toBeGreaterThanOrEqual(4);
+      expect(topic.reviewChecklist.length).toBeGreaterThanOrEqual(6);
+      expect(topic.interviewChallenges.length).toBeGreaterThanOrEqual(3);
+      for (const cid of topic.relatedCompositeIds) {
+        expect(validCompIds.has(cid), `${topic.id} -> ${cid}`).toBe(true);
+      }
+    }
+
+    for (const [lessonId, deep] of Object.entries(LESSON_DEEP_DIVES)) {
+      if (deep.relatedSeniorTopicId) {
+        expect(
+          validSeniorIds.has(deep.relatedSeniorTopicId),
+          `${lessonId} -> ${deep.relatedSeniorTopicId}`
+        ).toBe(true);
       }
     }
   });

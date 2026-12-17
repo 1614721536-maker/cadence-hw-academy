@@ -212,6 +212,20 @@ describe('exportProgressJson', () => {
       'comp-sensor-afe-chain',
     ]);
   });
+
+  it('preserves and deduplicates optional masteredSeniorTopics in backup files', () => {
+    const sample = {
+      ...makeSampleProgress(),
+      masteredSeniorTopics: ['sr-bode-stability', 'sr-wcca-reliability', 'sr-bode-stability'],
+    };
+    const parsed = parseProgressBackup(exportProgressJson(sample));
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.data.masteredSeniorTopics).toEqual([
+      'sr-bode-stability',
+      'sr-wcca-reliability',
+    ]);
+  });
 });
 
 describe('parseProgressBackup', () => {

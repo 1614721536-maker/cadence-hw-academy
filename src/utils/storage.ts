@@ -62,6 +62,7 @@ export function createDefaultProgress(): UserProgress {
     completedLessons: [],
     masteredCircuits: [],
     masteredComposites: [],
+    masteredSeniorTopics: [],
     lessonNotes: {},
     projectChecks: {},
     quizHistory: {
@@ -118,6 +119,15 @@ export function parseProgressBackup(rawText: string): BackupParseResult {
       return { ok: false, error: '备份数据无效：masteredComposites（已吃透进阶整图）必须为字符串数组' };
     }
     masteredComposites = parsedComposites;
+  }
+
+  let masteredSeniorTopics: string[] | undefined;
+  if (parsed.masteredSeniorTopics !== undefined) {
+    const parsedSenior = parseUniqueStringArray(parsed.masteredSeniorTopics);
+    if (parsedSenior === null) {
+      return { ok: false, error: '备份数据无效：masteredSeniorTopics（已吃透高级专题）必须为字符串数组' };
+    }
+    masteredSeniorTopics = parsedSenior;
   }
 
   if (!isPlainObject(parsed.lessonNotes)) {
@@ -194,6 +204,7 @@ export function parseProgressBackup(rawText: string): BackupParseResult {
       completedLessons,
       ...(masteredCircuits !== undefined ? { masteredCircuits } : {}),
       ...(masteredComposites !== undefined ? { masteredComposites } : {}),
+      ...(masteredSeniorTopics !== undefined ? { masteredSeniorTopics } : {}),
       lessonNotes,
       projectChecks,
       quizHistory: {

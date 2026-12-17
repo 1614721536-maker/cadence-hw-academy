@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
 import {
   ArrowRight,
+  Award,
   BookOpen,
   Calculator,
   CheckCircle2,
@@ -18,6 +19,7 @@ import type { NavSection, UserProgress } from '../types';
 import { LESSONS, STAGES } from '../data/curriculum';
 import { CIRCUIT_BLOCKS } from '../data/circuitBlocks';
 import { COMPOSITE_CIRCUITS } from '../data/compositeCircuits';
+import { SENIOR_TOPICS } from '../data/seniorTopics';
 import { PROJECTS } from '../data/projects';
 import { QUIZ_QUESTIONS } from '../data/quiz';
 import { exportProgressJson, parseProgressBackup } from '../utils/storage';
@@ -56,6 +58,8 @@ export const Dashboard: React.FC<DashboardProps> = ({
   const masteredCompositesCount = COMPOSITE_CIRCUITS.filter((c) =>
     masteredCompositeSet.has(c.id)
   ).length;
+  const masteredSeniorSet = new Set(progress.masteredSeniorTopics ?? []);
+  const masteredSeniorCount = SENIOR_TOPICS.filter((t) => masteredSeniorSet.has(t.id)).length;
 
   const totalProjectChecks = PROJECTS.reduce((sum, p) => sum + p.checklist.length, 0);
   const completedProjectChecks = PROJECTS.reduce((sum, p) => {
@@ -140,7 +144,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
         <div>
           <h1 className="page-title">Cadence 硬件工程师全配套学习平台</h1>
           <p className="page-subtitle">
-            从零上手 OrCAD Capture + Allegro PCB + {CIRCUIT_BLOCKS.length} 套单元电路 + {COMPOSITE_CIRCUITS.length} 套进阶整图与设计 + 10 大品类器件选型 + 4 级硬件实战
+            从零上手 OrCAD Capture + Allegro PCB + {CIRCUIT_BLOCKS.length} 套单元电路 + {COMPOSITE_CIRCUITS.length} 套进阶整图与设计 + {SENIOR_TOPICS.length} 篇高级专题 + 10 大品类器件选型 + 4 级硬件实战
           </p>
         </div>
         <div className="flex-row flex-wrap">
@@ -159,6 +163,10 @@ export const Dashboard: React.FC<DashboardProps> = ({
           <button type="button" className="btn" onClick={() => onNavigate('composite')}>
             <GitBranch size={15} className="text-green" />
             <span>进阶整图与设计 ({COMPOSITE_CIRCUITS.length})</span>
+          </button>
+          <button type="button" className="btn" onClick={() => onNavigate('senior')}>
+            <Award size={15} className="text-amber" />
+            <span>高级专题与整改 ({SENIOR_TOPICS.length})</span>
           </button>
           <button type="button" className="btn" onClick={() => onNavigate('calculators')}>
             <Calculator size={15} />
@@ -188,7 +196,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
             />
           </div>
           <div className="kpi-sub">
-            {STAGES.length} 大阶段 · 核心电路 {masteredCircuitsCount}/{CIRCUIT_BLOCKS.length} · 进阶整图 {masteredCompositesCount}/{COMPOSITE_CIRCUITS.length}
+            {STAGES.length} 大阶段 · 核心电路 {masteredCircuitsCount}/{CIRCUIT_BLOCKS.length} · 进阶整图 {masteredCompositesCount}/{COMPOSITE_CIRCUITS.length} · 高级 {masteredSeniorCount}/{SENIOR_TOPICS.length}
           </div>
         </div>
 

@@ -6,6 +6,7 @@ import type {
   CircuitBlockId,
   CompositeCircuitId,
   NavSection,
+  SeniorTopicId,
   UserProgress,
 } from './types';
 import { createDefaultProgress, loadProgress, saveProgress } from './utils/storage';
@@ -15,6 +16,7 @@ import { Dashboard } from './components/Dashboard';
 import { CurriculumView } from './components/CurriculumView';
 import { CircuitBlocksView } from './components/CircuitBlocksView';
 import { CompositeCircuitsView } from './components/CompositeCircuitsView';
+import { SeniorTopicsView } from './components/SeniorTopicsView';
 import { ProjectsLab } from './components/ProjectsLab';
 import { CheatsheetView } from './components/CheatsheetView';
 import { CalculatorsView } from './components/CalculatorsView';
@@ -31,6 +33,8 @@ export const App: React.FC = () => {
   );
   const [selectedCompositeId, setSelectedCompositeId] =
     useState<CompositeCircuitId>('comp-power-tree-24v');
+  const [selectedSeniorTopicId, setSelectedSeniorTopicId] =
+    useState<SeniorTopicId>('sr-bode-stability');
   const [selectedProjectId, setSelectedProjectId] = useState<string>('proj-l0');
   const [activeCalcTab, setActiveCalcTab] = useState<CalcTab>('trace');
   const [automationTab, setAutomationTab] = useState<AutomationTab>('auditor');
@@ -120,6 +124,22 @@ export const App: React.FC = () => {
           masteredComposites: exists
             ? current.filter((id) => id !== compositeId)
             : [...current, compositeId],
+        };
+      });
+    },
+    [updateProgress]
+  );
+
+  const handleToggleSeniorMastered = useCallback(
+    (topicId: SeniorTopicId) => {
+      updateProgress((prev) => {
+        const current = prev.masteredSeniorTopics ?? [];
+        const exists = current.includes(topicId);
+        return {
+          ...prev,
+          masteredSeniorTopics: exists
+            ? current.filter((id) => id !== topicId)
+            : [...current, topicId],
         };
       });
     },
@@ -234,6 +254,12 @@ export const App: React.FC = () => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
 
+  const handleOpenSeniorTopic = useCallback((topicId: SeniorTopicId) => {
+    setSelectedSeniorTopicId(topicId);
+    setActiveSection('senior');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
   const handleOpenCalculator = useCallback((tab: CalcTab) => {
     setActiveCalcTab(tab);
     setActiveSection('calculators');
@@ -328,6 +354,7 @@ export const App: React.FC = () => {
               onOpenCalculator={handleOpenCalculator}
               onOpenCircuitBlock={handleOpenCircuitBlock}
               onOpenCompositeCircuit={handleOpenCompositeCircuit}
+              onOpenSeniorTopic={handleOpenSeniorTopic}
               onAskTutor={handleAskTutor}
             />
           )}
@@ -352,6 +379,18 @@ export const App: React.FC = () => {
               onToggleMastered={handleToggleCompositeMastered}
               onOpenUnitCircuit={handleOpenCircuitBlock}
               onBackToUnitCircuits={() => handleNavigate('circuits')}
+              onAskTutor={handleAskTutor}
+            />
+          )}
+
+          {activeSection === 'senior' && (
+            <SeniorTopicsView
+              selectedTopicId={selectedSeniorTopicId}
+              masteredTopics={progress.masteredSeniorTopics ?? []}
+              onSelectTopic={setSelectedSeniorTopicId}
+              onToggleMastered={handleToggleSeniorMastered}
+              onOpenCompositeCircuit={handleOpenCompositeCircuit}
+              onBackToComposite={() => handleNavigate('composite')}
               onAskTutor={handleAskTutor}
             />
           )}
@@ -411,6 +450,7 @@ export const App: React.FC = () => {
         onOpenLesson={handleOpenLesson}
         onOpenCircuitBlock={handleOpenCircuitBlock}
         onOpenCompositeCircuit={handleOpenCompositeCircuit}
+        onOpenSeniorTopic={handleOpenSeniorTopic}
         onOpenProject={handleOpenProject}
         onOpenCheatsheet={handleOpenCheatsheet}
         onOpenAutomation={handleOpenAutomation}
@@ -423,6 +463,7 @@ export const App: React.FC = () => {
           lessonId: selectedLessonId,
           circuitBlockId: selectedCircuitBlockId,
           compositeCircuitId: selectedCompositeId,
+          seniorTopicId: selectedSeniorTopicId,
           projectId: selectedProjectId,
           quizQuestionId: activeQuizQuestionId,
           cheatsheetTab,

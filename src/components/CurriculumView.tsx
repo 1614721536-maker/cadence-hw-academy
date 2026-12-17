@@ -18,10 +18,11 @@ import {
   Target,
   Wrench,
 } from 'lucide-react';
-import type { CalcTab, CircuitBlockId, CompositeCircuitId, UserProgress } from '../types';
+import type { CalcTab, CircuitBlockId, CompositeCircuitId, SeniorTopicId, UserProgress } from '../types';
 import { LESSONS, STAGES } from '../data/curriculum';
 import { CIRCUIT_BLOCKS } from '../data/circuitBlocks';
 import { COMPOSITE_CIRCUITS } from '../data/compositeCircuits';
+import { SENIOR_TOPICS } from '../data/seniorTopics';
 import { LESSON_DEEP_DIVES } from '../data/lessonDeepDives';
 import { EngineeringDiagram } from './diagrams/EngineeringDiagrams';
 import { RichText } from './RichText';
@@ -35,6 +36,7 @@ interface CurriculumViewProps {
   onOpenCalculator: (tab: CalcTab) => void;
   onOpenCircuitBlock?: (blockId: CircuitBlockId) => void;
   onOpenCompositeCircuit?: (compositeId: CompositeCircuitId) => void;
+  onOpenSeniorTopic?: (topicId: SeniorTopicId) => void;
   onAskTutor?: (prompt: string) => void;
 }
 
@@ -56,6 +58,7 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
   onOpenCalculator,
   onOpenCircuitBlock,
   onOpenCompositeCircuit,
+  onOpenSeniorTopic,
   onAskTutor,
 }) => {
   const [showToc, setShowToc] = useState(true);
@@ -444,6 +447,9 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
             const relatedUnits = (deep.relatedCircuitIds ?? lesson.relatedCircuitIds ?? [])
               .map((id) => CIRCUIT_BLOCKS.find((b) => b.id === id))
               .filter((b): b is NonNullable<typeof b> => Boolean(b));
+            const targetSenior = deep.relatedSeniorTopicId
+              ? SENIOR_TOPICS.find((t) => t.id === deep.relatedSeniorTopicId)
+              : undefined;
             return (
               <div
                 className="card stack-md"
@@ -487,11 +493,27 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
                     </ul>
                   </div>
                 </div>
-                {(targetComposite || relatedUnits.length > 0) && (
+                {deep.seniorInsight && (
+                  <div className="callout callout-amber" style={{ fontSize: '13px', lineHeight: 1.7 }}>
+                    <strong className="text-amber">高级工程师视角：</strong>
+                    <span><RichText text={deep.seniorInsight} /></span>
+                  </div>
+                )}
+                {(targetSenior || targetComposite || relatedUnits.length > 0) && (
                   <div className="flex-row flex-wrap" style={{ gap: '8px' }}>
                     <span className="text-muted" style={{ fontSize: '12px' }}>
-                      直达配套原理图：
+                      直达配套图解与专题：
                     </span>
+                    {targetSenior && onOpenSeniorTopic && (
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-success"
+                        onClick={() => onOpenSeniorTopic(targetSenior.id)}
+                      >
+                        <Layers size={13} />
+                        <span>高级专题：{targetSenior.code} {targetSenior.domain}</span>
+                      </button>
+                    )}
                     {targetComposite && onOpenCompositeCircuit && (
                       <button
                         type="button"

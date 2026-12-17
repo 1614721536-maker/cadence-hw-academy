@@ -8,8 +8,11 @@ import { Dashboard } from './components/Dashboard';
 import { CurriculumView } from './components/CurriculumView';
 import { CircuitBlocksView } from './components/CircuitBlocksView';
 import { CompositeCircuitsView } from './components/CompositeCircuitsView';
+import { SeniorTopicsView } from './components/SeniorTopicsView';
+import { RichText } from './components/RichText';
 import { CompositeSchematic } from './components/diagrams/CompositeSchematics';
 import { COMPOSITE_CIRCUITS } from './data/compositeCircuits';
+import { SENIOR_TOPICS } from './data/seniorTopics';
 import { ProjectsLab } from './components/ProjectsLab';
 import { CheatsheetView } from './components/CheatsheetView';
 import { CalculatorsView } from './components/CalculatorsView';
@@ -31,8 +34,10 @@ describe('UI views and diagrams smoke rendering', () => {
     expect(html).toContain('系统课程进度');
     expect(html).toContain('核心电路大全');
     expect(html).toContain('进阶整图与设计');
+    expect(html).toContain('高级专题与整改');
     expect(html).toContain('0/50');
     expect(html).toContain('0/12 进阶');
+    expect(html).toContain('0/6 高级');
     expect(html).toContain('哪里不懂问我');
     expect(html).not.toContain('NaN');
   });
@@ -162,6 +167,60 @@ describe('UI views and diagrams smoke rendering', () => {
       );
       expect(rendered, `circuit ${block.id} leaked raw **`).not.toContain('**');
       expect(rendered, `circuit ${block.id} leaked raw backtick`).not.toContain('`');
+    }
+  });
+
+  it('renders SeniorTopicsView across all 6 topics and 3 tabs cleanly without raw markdown leaks', () => {
+    expect(SENIOR_TOPICS).toHaveLength(6);
+    for (const topic of SENIOR_TOPICS) {
+      for (const tab of ['theory', 'sop', 'signoff'] as const) {
+        const rendered = renderToStaticMarkup(
+          <SeniorTopicsView
+            selectedTopicId={topic.id}
+            masteredTopics={['sr-bode-stability']}
+            onSelectTopic={noop}
+            onToggleMastered={noop}
+            onOpenCompositeCircuit={noop}
+            onBackToComposite={noop}
+            onAskTutor={noop}
+            initialTab={tab}
+          />
+        );
+        expect(rendered, `${topic.id} (${tab}) missing SVG`).toContain('<svg');
+        expect(rendered, `${topic.id} (${tab}) contains NaN`).not.toContain('NaN');
+        expect(rendered, `${topic.id} (${tab}) leaked raw **`).not.toContain('**');
+        expect(rendered, `${topic.id} (${tab}) leaked raw backtick`).not.toContain('`');
+      }
+      // Also verify collapsed interview hints/answers render cleanly via RichText (including nested **`code`**)
+      for (const ch of topic.interviewChallenges) {
+        const qaHtml = renderToStaticMarkup(
+          <>
+            <RichText text={ch.hint} />
+            <RichText text={ch.answer} />
+          </>
+        );
+        expect(qaHtml, `${topic.id} Q&A leaked raw **`).not.toContain('**');
+        expect(qaHtml, `${topic.id} Q&A leaked raw backtick`).not.toContain('`');
+      }
+    }
+
+    // Verify enriched lesson deep-dive renders senior insight and link cleanly without markdown leaks
+    for (const lessonId of ['s4-1', 's6-4']) {
+      const lessonHtml = renderToStaticMarkup(
+        <CurriculumView
+          selectedLessonId={lessonId}
+          progress={createDefaultProgress()}
+          onSelectLesson={noop}
+          onToggleComplete={noop}
+          onUpdateNote={noop}
+          onOpenCalculator={noop}
+          onOpenSeniorTopic={noop}
+        />
+      );
+      expect(lessonHtml, `${lessonId} missing senior insight`).toContain('高级工程师视角');
+      expect(lessonHtml, `${lessonId} missing senior topic jump button`).toContain('高级专题：');
+      expect(lessonHtml, `${lessonId} leaked raw **`).not.toContain('**');
+      expect(lessonHtml, `${lessonId} leaked raw backtick`).not.toContain('`');
     }
   });
 
