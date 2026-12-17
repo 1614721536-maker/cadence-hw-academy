@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cadence-hw-academy-v33';
+const CACHE_NAME = 'cadence-hw-academy-v34';
 const PRECACHE_URLS = [
   './',
   './index.html',
@@ -53,7 +53,7 @@ self.addEventListener('fetch', (event) => {
         caches.match(event.request).then((cached) => {
           if (cached) return cached;
           if (event.request.mode === 'navigate') {
-            return caches.match('./index.html') || caches.match('./');
+            return caches.match('./index.html').then((fallback) => fallback || caches.match('./'));
           }
           return new Response('离线缓存尚未就绪，请在联网状态下重新打开一次页面。', {
             status: 503,
