@@ -16,6 +16,7 @@ import type { CheatCategory, CircuitBlockId, CompositeCircuitId } from '../types
 import { LESSONS, STAGES } from '../data/curriculum';
 import { CIRCUIT_BLOCKS } from '../data/circuitBlocks';
 import { COMPOSITE_CIRCUITS } from '../data/compositeCircuits';
+import { COMPOSITE_DESIGN_GUIDES } from '../data/compositeDesignGuides';
 import { PROJECTS } from '../data/projects';
 import { ALLEGRO_CHEATS, DRC_ERRORS, ORCAD_CHEATS } from '../data/cheatsheet';
 import { BRINGUP_GUIDES } from '../data/bringup';
@@ -144,11 +145,12 @@ export const SearchModal: React.FC<SearchModalProps> = ({
     }
 
     for (const comp of COMPOSITE_CIRCUITS) {
+      const guide = COMPOSITE_DESIGN_GUIDES[comp.id];
       items.push({
         result: {
           id: `composite:${comp.id}`,
           kind: 'composite',
-          badge: `联合合图 · ${comp.code}`,
+          badge: `进阶整图 · ${comp.code}`,
           title: comp.title,
           subtitle: `${comp.sheetName} · ${comp.combinedCount} 模块合体 — ${comp.subtitle}`,
           targetId: comp.id,
@@ -161,7 +163,12 @@ export const SearchModal: React.FC<SearchModalProps> = ({
           comp.subtitle,
           comp.summary,
           ...comp.subBlocks.map((b) => `${b.title} ${b.refdes.join(' ')} ${b.role}`),
-          '合图 联合 整图 拆图',
+          guide.designGoal,
+          ...guide.architectureWhy.map((a) => `${a.naiveIdea} ${a.whyItFails}`),
+          ...guide.componentMatrix.map((p) => `${p.refDes} ${p.name} ${p.keySpec}`),
+          ...guide.designFromScratch.map((s) => `${s.stepTitle} ${s.keyConstraint}`),
+          ...guide.pcbLayoutRules.map((r) => r.rule),
+          '进阶 合图 联合 整图 拆图 独立设计',
         ]
           .join(' ')
           .toLowerCase(),

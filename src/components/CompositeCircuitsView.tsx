@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
@@ -17,16 +17,22 @@ import {
   HelpCircle,
   Layers,
   Lightbulb,
+  Maximize2,
   MessageCircleQuestion,
   Pin,
   PinOff,
+  RotateCcw,
   Scale,
   Wrench,
+  X,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 import type { CircuitBlockId, CompositeCircuitId, CompositeFlowTrace } from '../types';
 import { COMPOSITE_CIRCUITS } from '../data/compositeCircuits';
 import { COMPOSITE_DESIGN_GUIDES } from '../data/compositeDesignGuides';
 import { CompositeSchematic } from './diagrams/CompositeSchematics';
+import { RichText } from './RichText';
 
 export type CompositeStudyTab = 'overview' | 'deep' | 'design' | 'verify';
 
@@ -48,6 +54,8 @@ const TRACE_BADGE: Record<CompositeFlowTrace['kind'], { label: string; cls: stri
   fault: { label: '故障传播', cls: 'badge-red' },
 };
 
+const clampZoom = (s: number) => Math.min(3.5, Math.max(0.5, Math.round(s * 100) / 100));
+
 export const CompositeCircuitsView: React.FC<CompositeCircuitsViewProps> = ({
   selectedCompositeId,
   masteredComposites = [],
@@ -58,6 +66,7 @@ export const CompositeCircuitsView: React.FC<CompositeCircuitsViewProps> = ({
   onAskTutor,
   initialTab = 'overview',
 }) => {
+  const [showDirectory, setShowDirectory] = useState(true);
   const [showZones, setShowZones] = useState(true);
   const [stickyDock, setStickyDock] = useState(true);
   const [focusedBlockId, setFocusedBlockId] = useState<string | null>(null);
@@ -66,17 +75,75 @@ export const CompositeCircuitsView: React.FC<CompositeCircuitsViewProps> = ({
   const [shownHints, setShownHints] = useState<Record<number, boolean>>({});
   const [shownAnswers, setShownAnswers] = useState<Record<number, boolean>>({});
 
+  // Fullscreen pan & wheel-zoom modal state
+  const [zoomOpen, setZoomOpen] = useState(false);
+  const [zoomScale, setZoomScale] = useState(1);
+  const [zoomPan, setZoomPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [isPanning, setIsPanning] = useState(false);
+  const panStateRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    originX: number;
+    originY: number;
+  } | null>(null);
+  const zoomStageRef = useRef<HTMLDivElement>(null);
+
+  const resetZoomView = () => {
+    setZoomScale(1);
+    setZoomPan({ x: 0, y: 0 });
+  };
+
   useEffect(() => {
     setFocusedBlockId(null);
     setActiveTraceId(null);
     setShownHints({});
     setShownAnswers({});
+    setZoomOpen(false);
   }, [selectedCompositeId]);
 
-  const active = useMemo(
-    () => COMPOSITE_CIRCUITS.find((c) => c.id === selectedCompositeId) ?? COMPOSITE_CIRCUITS[0],
-    [selectedCompositeId]
-  );
+  useEffect(() => {
+    if (zoomOpen) {
+      resetZoomView();
+    }
+  }, [zoomOpen]);
+
+  useEffect(() => {
+    const el = zoomStageRef.current;
+    if (!zoomOpen || !el) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const delta = e.deltaY < 0 ? 0.18 : -0.18;
+      setZoomScale((prev) => clampZoom(prev + delta));
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setZoomOpen(false);
+      } else if (e.key === '+' || e.key === '=') {
+        setZoomScale((prev) => clampZoom(prev + 0.25));
+      } else if (e.key === '-') {
+        setZoomScale((prev) => clampZoom(prev - 0.25));
+      } else if (e.key === '0') {
+        resetZoomView();
+      }
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      el.removeEventListener('wheel', onWheel);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [zoomOpen]);
+
+  const activeIndex = useMemo(() => {
+    const idx = COMPOSITE_CIRCUITS.findIndex((c) => c.id === selectedCompositeId);
+    return idx >= 0 ? idx : 0;
+  }, [selectedCompositeId]);
+
+  const active = COMPOSITE_CIRCUITS[activeIndex];
+  const prevComposite = activeIndex > 0 ? COMPOSITE_CIRCUITS[activeIndex - 1] : null;
+  const nextComposite =
+    activeIndex < COMPOSITE_CIRCUITS.length - 1 ? COMPOSITE_CIRCUITS[activeIndex + 1] : null;
 
   const guide = COMPOSITE_DESIGN_GUIDES[active.id];
 
@@ -100,9 +167,12 @@ export const CompositeCircuitsView: React.FC<CompositeCircuitsViewProps> = ({
     [active, focusedBlockId]
   );
 
-  const handleSwitchComposite = (id: CompositeCircuitId) => {
+  const handleSwitchComposite = (id: CompositeCircuitId, scrollTop = false) => {
     onSelectComposite(id);
     setStudyTab('overview');
+    if (scrollTop && typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
   };
 
   const handleToggleBlock = (blockId: string) => {
@@ -128,6 +198,18 @@ export const CompositeCircuitsView: React.FC<CompositeCircuitsViewProps> = ({
           </p>
         </div>
         <div className="flex-row flex-wrap">
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() => setShowDirectory((prev) => !prev)}
+          >
+            {showDirectory ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+            <span>
+              {showDirectory
+                ? `收起 ${COMPOSITE_CIRCUITS.length} 套目录`
+                : `展开全部 ${COMPOSITE_CIRCUITS.length} 套目录`}
+            </span>
+          </button>
           {onBackToUnitCircuits && (
             <button type="button" className="btn btn-sm" onClick={onBackToUnitCircuits}>
               <ArrowLeft size={14} />
@@ -151,45 +233,47 @@ export const CompositeCircuitsView: React.FC<CompositeCircuitsViewProps> = ({
         </span>
       </div>
 
-      {/* 6 Integrated Sheet Selector Grid */}
-      <div className="grid-3">
-        {COMPOSITE_CIRCUITS.map((comp) => {
-          const isSelected = comp.id === active.id;
-          const compMastered = masteredSet.has(comp.id);
-          return (
-            <button
-              key={comp.id}
-              type="button"
-              onClick={() => handleSwitchComposite(comp.id)}
-              className={`card-elevated card-part-interactive stack-sm${
-                isSelected ? ' card-part-selected' : ''
-              }`}
-              style={{ textAlign: 'left', gap: '6px' }}
-            >
-              <div className="flex-between" style={{ gap: '6px' }}>
-                <span className="badge badge-accent mono">{comp.code}</span>
-                <div className="flex-row" style={{ gap: '4px' }}>
-                  {compMastered && (
-                    <span className="badge badge-green" style={{ fontSize: '11px' }}>
-                      <CheckCircle2 size={11} />
-                      已吃透
+      {/* Collapsible 12 Integrated Sheet Selector Grid */}
+      {showDirectory && (
+        <div className="grid-3">
+          {COMPOSITE_CIRCUITS.map((comp) => {
+            const isSelected = comp.id === active.id;
+            const compMastered = masteredSet.has(comp.id);
+            return (
+              <button
+                key={comp.id}
+                type="button"
+                onClick={() => handleSwitchComposite(comp.id)}
+                className={`card-elevated card-part-interactive stack-sm${
+                  isSelected ? ' card-part-selected' : ''
+                }`}
+                style={{ textAlign: 'left', gap: '5px', padding: '12px 14px' }}
+              >
+                <div className="flex-between" style={{ gap: '6px' }}>
+                  <span className="badge badge-accent mono">{comp.code}</span>
+                  <div className="flex-row" style={{ gap: '4px' }}>
+                    {compMastered && (
+                      <span className="badge badge-green" style={{ fontSize: '11px' }}>
+                        <CheckCircle2 size={11} />
+                        已吃透
+                      </span>
+                    )}
+                    <span className="badge mono" style={{ fontSize: '11px' }}>
+                      {comp.combinedCount} 模块
                     </span>
-                  )}
-                  <span className="badge mono" style={{ fontSize: '11px' }}>
-                    {comp.combinedCount} 模块
-                  </span>
+                  </div>
                 </div>
-              </div>
-              <div style={{ fontWeight: 700, fontSize: '13.5px', color: 'var(--text)', lineHeight: 1.45 }}>
-                {comp.domain}
-              </div>
-              <div className="text-muted mono" style={{ fontSize: '11.5px' }}>
-                {comp.sheetName} · ~{comp.partCount} 器件
-              </div>
-            </button>
-          );
-        })}
-      </div>
+                <div style={{ fontWeight: 700, fontSize: '13.5px', color: 'var(--text)', lineHeight: 1.4 }}>
+                  {comp.domain}
+                </div>
+                <div className="text-muted mono" style={{ fontSize: '11px' }}>
+                  {comp.sheetName} · ~{comp.partCount} 器件
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {/* Active Sheet Header */}
       <div className="card stack-sm">
@@ -229,6 +313,10 @@ export const CompositeCircuitsView: React.FC<CompositeCircuitsViewProps> = ({
               {stickyDock ? <Pin size={14} /> : <PinOff size={14} />}
               <span>{stickyDock ? '整图吸顶对照：开' : '开启整图吸顶'}</span>
             </button>
+            <button type="button" className="btn btn-sm" onClick={() => setZoomOpen(true)}>
+              <Maximize2 size={14} />
+              <span>全屏放大看图</span>
+            </button>
             {onAskTutor && (
               <button
                 type="button"
@@ -247,7 +335,7 @@ export const CompositeCircuitsView: React.FC<CompositeCircuitsViewProps> = ({
         </div>
         <h2 style={{ fontSize: '19px', fontWeight: 700, paddingTop: '2px' }}>{active.title}</h2>
         <p className="text-muted" style={{ fontSize: '13.5px', lineHeight: 1.65 }}>
-          {active.summary}
+          <RichText text={active.summary} />
         </p>
       </div>
 
@@ -289,7 +377,7 @@ export const CompositeCircuitsView: React.FC<CompositeCircuitsViewProps> = ({
               </>
             ) : (
               <span className="text-muted">
-                全景视角：直接点击图上任意模块区域，或点下方链路按钮透视高亮
+                全景视角：直接点击图上任意模块区域，或点下方链路按钮透视高亮（文字太小可点「全屏放大看图」）
               </span>
             )}
           </span>
@@ -371,7 +459,9 @@ export const CompositeCircuitsView: React.FC<CompositeCircuitsViewProps> = ({
             {activeTrace.steps.map((st, idx) => (
               <div key={`${activeTrace.id}-s-${idx}`} className="step-item">
                 <span className="step-num">{idx + 1}</span>
-                <div style={{ fontSize: '13.5px', lineHeight: 1.7 }}>{st}</div>
+                <div style={{ fontSize: '13.5px', lineHeight: 1.7 }}>
+                  <RichText text={st} />
+                </div>
               </div>
             ))}
           </div>
@@ -443,7 +533,9 @@ export const CompositeCircuitsView: React.FC<CompositeCircuitsViewProps> = ({
                   >
                     {idx + 1}
                   </span>
-                  <div style={{ fontSize: '13.5px', lineHeight: 1.75 }}>{step}</div>
+                  <div style={{ fontSize: '13.5px', lineHeight: 1.75 }}>
+                    <RichText text={step} />
+                  </div>
                 </div>
               ))}
             </div>
@@ -490,11 +582,11 @@ export const CompositeCircuitsView: React.FC<CompositeCircuitsViewProps> = ({
                       </div>
                       <div style={{ fontSize: '13px', lineHeight: 1.65 }}>
                         <strong className="text-green">职责：</strong>
-                        {blk.role}
+                        <RichText text={blk.role} />
                       </div>
                       <div style={{ fontSize: '13px', lineHeight: 1.7, color: 'var(--muted)' }}>
                         <strong style={{ color: 'var(--text)' }}>在整图里的联动原理：</strong>
-                        {blk.principle}
+                        <RichText text={blk.principle} />
                       </div>
                     </div>
                     <div className="flex-row flex-wrap" style={{ justifyContent: 'flex-end', gap: '6px' }}>
@@ -546,19 +638,26 @@ export const CompositeCircuitsView: React.FC<CompositeCircuitsViewProps> = ({
                   style={{ gap: '8px', borderLeft: '3px solid var(--amber)' }}
                 >
                   <div style={{ fontWeight: 700, fontSize: '14.5px', color: 'var(--text)' }}>
-                    {idx + 1}. {item.naiveIdea}
+                    {idx + 1}. <RichText text={item.naiveIdea} />
                   </div>
                   <div style={{ fontSize: '13.5px', lineHeight: 1.7 }}>
                     <strong className="text-red">为什么会翻车：</strong>
-                    {item.whyItFails}
+                    <RichText text={item.whyItFails} />
                   </div>
                   <div style={{ fontSize: '13.5px', lineHeight: 1.7 }}>
                     <strong className="text-green">本整图如何解决：</strong>
-                    {item.howThisSolvesIt}
+                    <RichText text={item.howThisSolvesIt} />
                   </div>
                 </div>
               ))}
             </div>
+          </div>
+
+          <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+            <button type="button" className="btn btn-primary" onClick={() => setStudyTab('deep')}>
+              <span>下一步：② 全工况与逐器件精讲</span>
+              <ArrowRight size={14} />
+            </button>
           </div>
         </div>
       )}
@@ -579,14 +678,16 @@ export const CompositeCircuitsView: React.FC<CompositeCircuitsViewProps> = ({
                       {st.phase}
                     </span>
                     <span className="badge" style={{ fontSize: '11.5px' }}>
-                      触发：{st.trigger}
+                      触发：<RichText text={st.trigger} />
                     </span>
                   </div>
                   <div className="step-list">
                     {st.causalChain.map((line, li) => (
                       <div key={`${active.id}-st-${idx}-l-${li}`} className="step-item">
                         <span className="step-num">{li + 1}</span>
-                        <div style={{ fontSize: '13.5px', lineHeight: 1.75 }}>{line}</div>
+                        <div style={{ fontSize: '13.5px', lineHeight: 1.75 }}>
+                          <RichText text={line} />
+                        </div>
                       </div>
                     ))}
                   </div>
@@ -601,7 +702,7 @@ export const CompositeCircuitsView: React.FC<CompositeCircuitsViewProps> = ({
                       color: 'var(--green)',
                     }}
                   >
-                    关键节点状态：{st.keyNodeState}
+                    关键节点状态：<RichText text={st.keyNodeState} />
                   </div>
                 </div>
               ))}
@@ -631,19 +732,19 @@ export const CompositeCircuitsView: React.FC<CompositeCircuitsViewProps> = ({
                     </div>
                     <div style={{ fontSize: '13px', lineHeight: 1.65 }}>
                       <strong className="text-green">为什么放这：</strong>
-                      {part.whyHere}
+                      <RichText text={part.whyHere} />
                     </div>
                     <div style={{ fontSize: '13px', lineHeight: 1.65 }}>
                       <strong className="text-accent">选型必抓参数：</strong>
-                      {part.keySpec}
+                      <RichText text={part.keySpec} />
                     </div>
                     <div style={{ fontSize: '13px', lineHeight: 1.65 }}>
                       <strong className="text-red">删掉会怎样：</strong>
-                      {part.ifRemoved}
+                      <RichText text={part.ifRemoved} />
                     </div>
                     <div style={{ fontSize: '13px', lineHeight: 1.65, color: 'var(--muted)' }}>
                       <strong className="text-amber">参数替错会怎样：</strong>
-                      {part.ifWrongPart}
+                      <RichText text={part.ifWrongPart} />
                     </div>
                   </div>
                   {onAskTutor && (
@@ -666,6 +767,13 @@ export const CompositeCircuitsView: React.FC<CompositeCircuitsViewProps> = ({
               ))}
             </div>
           </div>
+
+          <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+            <button type="button" className="btn btn-primary" onClick={() => setStudyTab('design')}>
+              <span>下一步：③ 从零独立设计</span>
+              <ArrowRight size={14} />
+            </button>
+          </div>
         </div>
       )}
 
@@ -674,7 +782,7 @@ export const CompositeCircuitsView: React.FC<CompositeCircuitsViewProps> = ({
         <div className="stack-lg">
           <div className="callout callout-green">
             <strong style={{ color: 'var(--green)' }}>本页独立设计达标目标：</strong>
-            <span>{guide.designGoal}</span>
+            <span><RichText text={guide.designGoal} /></span>
           </div>
 
           <div className="card stack-md">
@@ -690,15 +798,15 @@ export const CompositeCircuitsView: React.FC<CompositeCircuitsViewProps> = ({
                   style={{ gap: '8px', borderLeft: '3px solid var(--accent)' }}
                 >
                   <div style={{ fontWeight: 700, fontSize: '15px', color: 'var(--text)' }}>
-                    {ds.stepTitle}
+                    <RichText text={ds.stepTitle} />
                   </div>
                   <div style={{ fontSize: '13.5px', lineHeight: 1.7 }}>
                     <strong className="text-accent">1. 先锁死哪些指标：</strong>
-                    {ds.specToConfirm}
+                    <RichText text={ds.specToConfirm} />
                   </div>
                   <div style={{ fontSize: '13.5px', lineHeight: 1.75 }}>
                     <strong className="text-green">2. 设计原理与工程判据：</strong>
-                    {ds.principleAndRule}
+                    <RichText text={ds.principleAndRule} />
                   </div>
                   <div
                     className="mono"
@@ -711,18 +819,18 @@ export const CompositeCircuitsView: React.FC<CompositeCircuitsViewProps> = ({
                       color: 'var(--accent)',
                     }}
                   >
-                    核心约束 / 关系式：{ds.keyConstraint}
+                    核心约束 / 关系式：<RichText text={ds.keyConstraint} />
                   </div>
                   <div style={{ fontSize: '13px', lineHeight: 1.65 }}>
                     <strong style={{ color: 'var(--text)' }}>
                       <BookOpen size={13} style={{ display: 'inline', verticalAlign: '-2px', marginRight: '4px' }} />
                       Datasheet 必查章节与曲线：
                     </strong>
-                    {ds.datasheetFocus}
+                    <RichText text={ds.datasheetFocus} />
                   </div>
                   <div style={{ fontSize: '13px', lineHeight: 1.65 }}>
                     <strong className="text-red">新手最常犯的错：</strong>
-                    {ds.commonMistake}
+                    <RichText text={ds.commonMistake} />
                   </div>
                 </div>
               ))}
@@ -749,15 +857,22 @@ export const CompositeCircuitsView: React.FC<CompositeCircuitsViewProps> = ({
                   </span>
                   <div className="stack-sm" style={{ gap: '3px' }}>
                     <div style={{ fontWeight: 700, fontSize: '13.5px', color: 'var(--text)' }}>
-                      {lr.rule}
+                      <RichText text={lr.rule} />
                     </div>
                     <div className="text-muted" style={{ fontSize: '13px', lineHeight: 1.7 }}>
-                      物理原因：{lr.reason}
+                      物理原因：<RichText text={lr.reason} />
                     </div>
                   </div>
                 </div>
               ))}
             </div>
+          </div>
+
+          <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+            <button type="button" className="btn btn-primary" onClick={() => setStudyTab('verify')}>
+              <span>下一步：④ 交界坑·排障·自检</span>
+              <ArrowRight size={14} />
+            </button>
           </div>
         </div>
       )}
@@ -783,13 +898,13 @@ export const CompositeCircuitsView: React.FC<CompositeCircuitsViewProps> = ({
                 <tbody>
                   {active.interfaceTraps.map((trap) => (
                     <tr key={trap.boundary}>
-                      <td style={{ fontWeight: 700 }}>{trap.boundary}</td>
+                      <td style={{ fontWeight: 700 }}><RichText text={trap.boundary} /></td>
                       <td className="mono" style={{ color: 'var(--accent)', fontWeight: 600 }}>
-                        {trap.glueParts}
+                        <RichText text={trap.glueParts} />
                       </td>
-                      <td style={{ lineHeight: 1.65 }}>{trap.whyNeeded}</td>
+                      <td style={{ lineHeight: 1.65 }}><RichText text={trap.whyNeeded} /></td>
                       <td className="text-red" style={{ lineHeight: 1.65 }}>
-                        {trap.ifIgnored}
+                        <RichText text={trap.ifIgnored} />
                       </td>
                     </tr>
                   ))}
@@ -807,7 +922,9 @@ export const CompositeCircuitsView: React.FC<CompositeCircuitsViewProps> = ({
               {active.debugOrder.map((d, idx) => (
                 <div key={`${active.id}-dbg-${idx}`} className="step-item">
                   <span className="step-num">{idx + 1}</span>
-                  <div style={{ fontSize: '13.5px', lineHeight: 1.75 }}>{d}</div>
+                  <div style={{ fontSize: '13.5px', lineHeight: 1.75 }}>
+                    <RichText text={d} />
+                  </div>
                 </div>
               ))}
             </div>
@@ -828,7 +945,7 @@ export const CompositeCircuitsView: React.FC<CompositeCircuitsViewProps> = ({
                       <span className="badge badge-accent mono" style={{ marginRight: '8px' }}>
                         Q{idx + 1}
                       </span>
-                      {ch.scenario}
+                      <RichText text={ch.scenario} />
                     </div>
                     <div className="flex-row flex-wrap" style={{ gap: '8px' }}>
                       <button
@@ -851,18 +968,172 @@ export const CompositeCircuitsView: React.FC<CompositeCircuitsViewProps> = ({
                     {hintOpen && (
                       <div className="callout callout-amber" style={{ fontSize: '13px', padding: '8px 12px' }}>
                         <strong style={{ color: 'var(--amber)' }}>思路提示：</strong>
-                        <span>{ch.hint}</span>
+                        <span><RichText text={ch.hint} /></span>
                       </div>
                     )}
                     {ansOpen && (
                       <div className="callout callout-green" style={{ fontSize: '13.5px', lineHeight: 1.75, padding: '10px 12px' }}>
                         <strong style={{ color: 'var(--green)' }}>参考解答：</strong>
-                        <span>{ch.answer}</span>
+                        <span><RichText text={ch.answer} /></span>
                       </div>
                     )}
                   </div>
                 );
               })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Prev / Next Composite Sheet Navigation */}
+      <div className="flex-between flex-wrap" style={{ gap: '8px' }}>
+        <button
+          type="button"
+          className="btn"
+          disabled={!prevComposite}
+          onClick={() => prevComposite && handleSwitchComposite(prevComposite.id, true)}
+        >
+          <ArrowLeft size={15} />
+          <span>
+            {prevComposite ? `上一套：${prevComposite.code} ${prevComposite.domain}` : '已是第一套'}
+          </span>
+        </button>
+        <button
+          type="button"
+          className="btn btn-primary"
+          disabled={!nextComposite}
+          onClick={() => nextComposite && handleSwitchComposite(nextComposite.id, true)}
+        >
+          <span>
+            {nextComposite ? `下一套：${nextComposite.code} ${nextComposite.domain}` : '已是最后一套'}
+          </span>
+          <ArrowRight size={15} />
+        </button>
+      </div>
+
+      {/* Fullscreen Interactive Pan & Wheel-Zoom Modal */}
+      {zoomOpen && (
+        <div
+          className="modal-backdrop"
+          style={{ padding: '3vh 16px' }}
+          role="dialog"
+          aria-modal="true"
+          aria-label="进阶整图全屏放大查看"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setZoomOpen(false);
+          }}
+        >
+          <div className="modal-dialog" style={{ maxWidth: '1320px', maxHeight: '94vh', height: '90vh' }}>
+            <div className="modal-search-header flex-wrap" style={{ justifyContent: 'space-between', gap: '10px' }}>
+              <div className="flex-row flex-wrap" style={{ gap: '8px', minWidth: 0 }}>
+                <span className="badge badge-accent mono">{active.code}</span>
+                <div style={{ fontWeight: 700, fontSize: '15px' }}>{active.domain}</div>
+                <span className="badge">滚轮缩放 · 按住拖拽 · 双击复位</span>
+              </div>
+              <div className="flex-row flex-wrap" style={{ gap: '6px' }}>
+                <button
+                  type="button"
+                  className={`btn btn-sm ${!showZones ? 'btn-primary' : ''}`}
+                  onClick={() => setShowZones((prev) => !prev)}
+                >
+                  {showZones ? <EyeOff size={14} /> : <Eye size={14} />}
+                  <span>{showZones ? '隐藏分区框' : '显示分区框'}</span>
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => setZoomScale((s) => clampZoom(s - 0.25))}
+                  aria-label="缩小整图"
+                >
+                  <ZoomOut size={14} />
+                </button>
+                <button type="button" className="btn btn-sm mono" onClick={resetZoomView}>
+                  {Math.round(zoomScale * 100)}%
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => setZoomScale((s) => clampZoom(s + 0.25))}
+                  aria-label="放大整图"
+                >
+                  <ZoomIn size={14} />
+                </button>
+                <button type="button" className="btn btn-sm" onClick={resetZoomView}>
+                  <RotateCcw size={14} />
+                  <span>复位</span>
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-primary"
+                  onClick={() => setZoomOpen(false)}
+                  aria-label="关闭放大视图"
+                >
+                  <X size={15} />
+                  <span>关闭</span>
+                </button>
+              </div>
+            </div>
+
+            <div
+              ref={zoomStageRef}
+              className={`schematic-zoom-stage${isPanning ? ' panning' : ''}`}
+              onDoubleClick={resetZoomView}
+              onPointerDown={(e) => {
+                if (e.pointerType === 'mouse' && e.button !== 0) return;
+                e.preventDefault();
+                panStateRef.current = {
+                  pointerId: e.pointerId,
+                  startX: e.clientX,
+                  startY: e.clientY,
+                  originX: zoomPan.x,
+                  originY: zoomPan.y,
+                };
+                setIsPanning(true);
+                try {
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                } catch {
+                  // Ignore environments without pointer capture
+                }
+              }}
+              onPointerMove={(e) => {
+                const st = panStateRef.current;
+                if (!st || st.pointerId !== e.pointerId) return;
+                setZoomPan({
+                  x: Math.round(st.originX + (e.clientX - st.startX)),
+                  y: Math.round(st.originY + (e.clientY - st.startY)),
+                });
+              }}
+              onPointerUp={(e) => {
+                const st = panStateRef.current;
+                if (!st || st.pointerId !== e.pointerId) return;
+                try {
+                  if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                    e.currentTarget.releasePointerCapture(e.pointerId);
+                  }
+                } catch {
+                  // Ignore
+                }
+                panStateRef.current = null;
+                setIsPanning(false);
+              }}
+              onPointerCancel={() => {
+                panStateRef.current = null;
+                setIsPanning(false);
+              }}
+            >
+              <div
+                className="schematic-zoom-canvas"
+                style={{
+                  maxWidth: '1200px',
+                  transform: `translate(${zoomPan.x}px, ${zoomPan.y}px) scale(${zoomScale})`,
+                }}
+              >
+                <CompositeSchematic
+                  compositeId={active.id}
+                  activeBlockIds={activeBlockIds}
+                  showZones={showZones}
+                />
+              </div>
             </div>
           </div>
         </div>

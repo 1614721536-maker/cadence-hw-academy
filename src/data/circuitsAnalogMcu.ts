@@ -76,7 +76,7 @@ export const ANALOG_AND_MCU_CIRCUITS: CircuitBlock[] = [
     ],
     keyParts: [
       { part: 'R1 / R2 (分压网络)', value: '100kΩ 1% / 12.1kΩ 1% (0603/0805)', role: '把高压安全缩放到 ADC 0~3.0V 区间' },
-      { part: 'R_F / C_F (抗混叠滤波)', value: '1kΩ + 10nF C0G/NP0', role: '滤除开关噪声并作为 ADC 采样电荷水池' },
+      { part: 'R_F / C_F (抗混叠滤波)', value: '1kΩ + 10nF C0G/NP0', role: '滤除开关噪声并作为 ADC 采样瞬间局部电荷缓冲' },
       { part: 'D1 (双肖特基钳位)', value: 'BAT54S (SOT-23 双串联)', role: '将异常过压/负压安全泄放至 3.3V_ANA 与 GND' },
     ],
     ifWrong: [

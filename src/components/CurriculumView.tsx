@@ -24,6 +24,7 @@ import { CIRCUIT_BLOCKS } from '../data/circuitBlocks';
 import { COMPOSITE_CIRCUITS } from '../data/compositeCircuits';
 import { LESSON_DEEP_DIVES } from '../data/lessonDeepDives';
 import { EngineeringDiagram } from './diagrams/EngineeringDiagrams';
+import { RichText } from './RichText';
 
 interface CurriculumViewProps {
   selectedLessonId: string;
@@ -339,7 +340,7 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
             <div className="stack-sm">
               <h2 style={{ fontSize: '20px', fontWeight: 700 }}>{lesson.title}</h2>
               <p className="text-muted" style={{ fontSize: '13.5px' }}>
-                {lesson.summary}
+                <RichText text={lesson.summary} />
               </p>
             </div>
 
@@ -458,16 +459,16 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
                 </div>
                 <div className="callout callout-accent" style={{ fontSize: '13.5px', lineHeight: 1.7 }}>
                   <strong style={{ color: 'var(--accent)' }}>本节底层本质：</strong>
-                  <span>{deep.coreMechanism}</span>
+                  <span><RichText text={deep.coreMechanism} /></span>
                 </div>
                 <div className="stack-sm">
                   {deep.keyQuestions.map((kq, i) => (
                     <div key={`${lesson.id}-kq-${i}`} className="card-elevated stack-sm" style={{ gap: '4px' }}>
                       <div style={{ fontWeight: 700, fontSize: '13.5px', color: 'var(--amber)' }}>
-                        问 {i + 1}：{kq.q}
+                        问 {i + 1}：<RichText text={kq.q} />
                       </div>
                       <div style={{ fontSize: '13px', lineHeight: 1.7, color: 'var(--text)' }}>
-                        {kq.a}
+                        <RichText text={kq.a} />
                       </div>
                     </div>
                   ))}
@@ -475,13 +476,13 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
                 <div className="grid-2">
                   <div className="callout callout-green stack-sm" style={{ gap: '4px', fontSize: '12.5px', lineHeight: 1.65 }}>
                     <strong className="text-green">真板与整图落地：</strong>
-                    <span>{deep.inRealBoard}</span>
+                    <span><RichText text={deep.inRealBoard} /></span>
                   </div>
                   <div className="callout callout-amber stack-sm" style={{ gap: '4px', fontSize: '12.5px', lineHeight: 1.65 }}>
                     <strong className="text-amber">本节验收自查点：</strong>
                     <ul style={{ margin: 0, paddingLeft: '16px' }}>
                       {deep.benchChecklist.map((bc, i) => (
-                        <li key={`${lesson.id}-bc-${i}`}>{bc}</li>
+                        <li key={`${lesson.id}-bc-${i}`}><RichText text={bc} /></li>
                       ))}
                     </ul>
                   </div>
@@ -498,7 +499,7 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
                         onClick={() => onOpenCompositeCircuit(targetComposite.id)}
                       >
                         <Layers size={13} />
-                        <span>合图实战：{targetComposite.code} {targetComposite.domain}</span>
+                        <span>进阶整图：{targetComposite.code} {targetComposite.domain}</span>
                       </button>
                     )}
                     {relatedUnits.map(

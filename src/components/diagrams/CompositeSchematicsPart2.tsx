@@ -22,7 +22,7 @@ import {
   WARN,
   WIRE,
 } from './SchematicPrimitives';
-import { ZoneBox } from './CompositeSchematics';
+import { ZoneBox } from './CompositeZoneBox';
 
 type Part2CompositeId =
   | 'comp-plc-dido-isolated'
@@ -184,14 +184,17 @@ export const CompositeSchematicPart2: React.FC<Part2Props> = ({
             <ZoneBox show={showZones} x={778} y={198} w={186} h={168} label="E · 触点 RC 灭弧 & 端口" color={PWR} active={isActive('blk-do-snub')} />
             <line x1={794} y1={252} x2={826} y2={252} stroke={PWR} strokeWidth={2.2} />
             <line x1={826} y1={252} x2={858} y2={236} stroke={PWR} strokeWidth={2.2} />
-            <line x1={862} y1={252} x2={910} y2={252} stroke={PWR} strokeWidth={2.2} />
+            <line x1={862} y1={252} x2={870} y2={252} stroke={PWR} strokeWidth={2.2} />
+            <rect x={870} y={246} width={22} height={12} rx={2} fill={PANEL} stroke={WARN} strokeWidth={1.4} />
+            <text x={881} y={241} textAnchor="middle" fill={WARN} fontSize={7.5} fontFamily="var(--font-mono)" fontWeight={700}>F1</text>
+            <line x1={892} y1={252} x2={910} y2={252} stroke={PWR} strokeWidth={2.2} />
             <Dot x={808} y={252} color={PWR} />
-            <Dot x={896} y={252} color={PWR} />
-            <path d="M 808 252 L 808 296 L 814 296" fill="none" stroke={SIG} strokeWidth={1.5} />
-            <ResH cx={836} cy={296} refDes="R_SN" labelBelow={true} color={SIG} />
-            <line x1={858} y1={296} x2={862} y2={296} stroke={SIG} strokeWidth={1.5} />
-            <CapH cx={878} cy={296} refDes="C_SN" color={GND_COL} />
-            <path d="M 894 296 L 896 296 L 896 252" fill="none" stroke={SIG} strokeWidth={1.5} />
+            <Dot x={900} y={252} color={PWR} />
+            <path d="M 808 252 L 808 292 L 814 292" fill="none" stroke={SIG} strokeWidth={1.5} />
+            <ResH cx={836} cy={292} refDes="R_SN" labelBelow={false} color={SIG} />
+            <line x1={858} y1={292} x2={862} y2={292} stroke={SIG} strokeWidth={1.5} />
+            <CapH cx={878} cy={292} refDes="C_SN" color={GND_COL} />
+            <path d="M 894 292 L 900 292 L 900 252" fill="none" stroke={SIG} strokeWidth={1.5} />
             <text x={844} y={338} textAnchor="middle" fill={MUTED} fontSize={7.8} fontFamily="var(--font-mono)">F1 + RC (X2) 灭弧</text>
             <rect x={910} y={230} width={44} height={96} rx={6} fill={ELEV} stroke={PWR} strokeWidth={2} />
             <text x={932} y={274} textAnchor="middle" fill={WIRE} fontSize={10} fontFamily="var(--font-mono)" fontWeight={700}>J2</text>
@@ -259,7 +262,7 @@ export const CompositeSchematicPart2: React.FC<Part2Props> = ({
 
           {/* Sense tap from V_BUS_SAFE down to Window Comparator */}
           <Dot x={908} y={108} color={SIG} />
-          <path d="M 908 108 L 908 202 L 62 202 L 62 232" fill="none" stroke={SIG} strokeWidth={1.5} strokeDasharray="5 3" />
+          <path d="M 908 108 L 908 202 L 62 202 L 62 228" fill="none" stroke={SIG} strokeWidth={1.5} strokeDasharray="5 3" />
 
           {/* Module C: OV/UV Window Comparator */}
           <g {...gProps('blk-win')}>
@@ -722,8 +725,8 @@ export const CompositeSchematicPart2: React.FC<Part2Props> = ({
             <line x1={526} y1={250} x2={526} y2={260} stroke={GND_COL} strokeWidth={1.5} />
             <line x1={590} y1={250} x2={624} y2={250} stroke={GND_COL} strokeWidth={1.5} />
             <line x1={624} y1={250} x2={624} y2={260} stroke={GND_COL} strokeWidth={1.5} />
-            <Gnd x={526} y={260} />
-            <Gnd x={624} y={260} />
+            <Gnd x={526} y={260} label="PGND" color={WARN} />
+            <Gnd x={624} y={260} label="SGND" color={GND_COL} />
           </g>
 
           {/* Module E: Secondary Rectifier + pi Filter */}

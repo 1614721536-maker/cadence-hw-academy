@@ -67,7 +67,7 @@ export const LESSON_DEEP_DIVES: Record<string, LessonDeepDive> = {
       { q: 'Absolute Maximum Ratings 和 Recommended Operating Conditions 差在哪？', a: '前者是“一旦触碰就可能永久损坏”的破坏红线；后者才是保证手册所有电气指标成立的正常工作区。设计必须基于后者并再留余量。' },
       { q: '为什么官方 EVM 评估板原理图比网上的个人开源图靠谱得多？', a: 'EVM 经过原厂应用工程师完整温漂、纹波、瞬态与 EMC 实测验证，BOM 精确到电容材质与电感型号，是最权威的抄图基准。' },
     ],
-    inRealBoard: '读完本节强烈建议立刻切到「联合子系统整图拆解」，开启「盲看练眼力」用五步拆图法亲手练习 6 套合图！',
+    inRealBoard: '读完本节强烈建议立刻切到左侧「进阶整图与设计」板块，开启「盲看练眼力」用五步拆图法亲手练习 12 套真实工程整图！',
     benchChecklist: ['逐脚核对 NC / DNC / EPAD 归属', '确认封装俯视图与仰视图未镜像', '核对所有未用配置脚均已明确上拉或下拉'],
     relatedCompositeId: 'comp-power-tree-24v',
   },
@@ -182,6 +182,7 @@ export const LESSON_DEEP_DIVES: Record<string, LessonDeepDive> = {
     inRealBoard: '3W 原则（相邻高速线中心距 ≥ 3 倍线宽）能把线间串扰能量大幅压低，尤其适用于时钟线与复位线。',
     benchChecklist: ['高速线绝不跨参考平面分割缝', '关键信号换层处紧贴伴随回流地孔', '发送端紧贴预留源端串联阻尼电阻'],
     relatedCircuitIds: ['highspeed-termination'],
+    relatedCompositeId: 'comp-eth-rmii-qspi',
   },
   's4-2': {
     coreMechanism: '差分对靠两根等长紧耦合走线传输反相信号，外界共模干扰同时耦合到两线上并在接收端相减抵消；但一切优势都建立在 P/N 全程对称且下方参考平面连续的前提上。',
@@ -191,6 +192,7 @@ export const LESSON_DEEP_DIVES: Record<string, LessonDeepDive> = {
     inRealBoard: '差分线尽量少打孔，必须换层时 P/N 两孔严格对称且两侧各打一颗伴随地孔。',
     benchChecklist: ['核对 USB 90Ω / 以太网 100Ω 线宽线距', 'ESD 保护管直通摆放在差分线上无长残桩', '变压器/隔离器下方全层挖空净空'],
     relatedCircuitIds: ['ethernet-rmii-phy'],
+    relatedCompositeId: 'comp-eth-rmii-qspi',
   },
   's4-3': {
     coreMechanism: '电源完整性（PI）的两大核心是“最小化高频开关热环路（降 EMI 与 SW 过冲）”和“为大电流与反馈采样提供低阻抗独立通路（降压降与串扰）”。',
@@ -200,17 +202,17 @@ export const LESSON_DEEP_DIVES: Record<string, LessonDeepDive> = {
     inRealBoard: '对照 SYS-01 联合电源树，记住 PGND 与 AGND 绝不混走大电流，在大电容地端单点汇合。',
     benchChecklist: ['CIN 紧贴 Buck VIN/PGND', 'SW 节点面积紧凑且远离 FB/模拟线', 'FB 反馈与电流采样均从焊盘后端/内侧 Kelvin 拉出'],
     relatedCircuitIds: ['buck-basic', 'current-sense-highside'],
-    relatedCompositeId: 'comp-power-tree-24v',
+    relatedCompositeId: 'comp-usbpdbuckboost-wide',
   },
   's4-4': {
     coreMechanism: '模数混合与隔离设计的核心是“物理分区 + 清晰地域边界”：不要把数字地和模拟地随意切得支离破碎（反而逼着跨缝走线辐射），而是把模拟与数字器件分区摆放、各自回流互不踩脚；唯独跨安规高压隔离带才必须全层彻底断开。',
     keyQuestions: [
       { q: '什么时候该用“统一完整地 + 严格分区”，什么时候必须“彻底割地开槽”？', a: '板内共地系统的模数混合（ADC + MCU）优先完整地平面 + 严格分区布局；真正存在高压差或安规耐压要求的原副边隔离（如 ISO7741 / RS485 / AC-DC）必须全层彻底割地净空！' },
     ],
-    inRealBoard: '高阻节点（如 TIA 跨阻放大器反相端、仪表放大器输入端）周围可绕设等电位保护环（Guard Ring）截走板面漏电流。',
+    inRealBoard: '高阻节点（如 TIA 跨阻放大器反相端、仪表放大器输入端）周围可绕设等电位保护环（Guard Ring）截走板面漏电流；离线市电 AC-DC 隔离参见 SYS-12 强电爬电规范。',
     benchChecklist: ['隔离带下方全层（含丝印与内层铜）彻底净空', '接口 TVS 紧贴插座入口先拦后进', 'EMC 滤波器输入与输出走线严禁平行贴近防“翻墙”'],
     relatedCircuitIds: ['emc-common-mode', 'tia-photodiode'],
-    relatedCompositeId: 'comp-isolated-comm-ch',
+    relatedCompositeId: 'comp-acdc-flyback-iso',
   },
   's5-1': {
     coreMechanism: '仿真不是为了替代真实焊板，而是在投板前低成本验证“环路会不会振荡、滤波截止频点对不对、最恶劣工况下器件瞬态电流/电压会不会爆表”。',
@@ -219,6 +221,7 @@ export const LESSON_DEEP_DIVES: Record<string, LessonDeepDive> = {
     ],
     inRealBoard: '记住给仿真元件加上真实寄生参数（电容 ESR、电感 DCR、运放真实模型），理想模型永远不会告诉你它会自激！',
     benchChecklist: ['瞬态仿真核对启动峰值与过冲', '交流扫描核对滤波器 -3dB 点与平坦度', '用真实器件 SPICE 模型验证运放稳定性'],
+    relatedCompositeId: 'comp-precision-ccs-eload',
   },
   's5-2': {
     coreMechanism: '投板前终检遵循“四零门禁”：零未布通网络（Unrouted）、零 DRC 报错、零孤立死铜（Islands）与零丝印压焊盘/重叠。',
@@ -251,6 +254,7 @@ export const LESSON_DEEP_DIVES: Record<string, LessonDeepDive> = {
     ],
     inRealBoard: '严格按“断电镜检极性 → 冷态量全板电源轨对地阻值 → 限流源逐级上电 → 测温查各轨电压与上电时序”四步执行。',
     benchChecklist: ['强光/显微镜扫视极性器件与密脚连锡', '记录所有电源轨冷态对地阻值（建立良品指纹）', '先设极低限流值试通电，再逐步放开并接入 0Ω 后级跳线'],
+    relatedCompositeId: 'comp-redundancy-efuse-wdt',
   },
   's6-2': {
     coreMechanism: '工具决定了你能看到的真相：万用表二极管档看半导体结与短路，示波器 10X + 短地弹簧看真实高速边沿与纹波，逻辑分析仪/示波器协议解码看数字通信帧。',
@@ -259,6 +263,7 @@ export const LESSON_DEEP_DIVES: Record<string, LessonDeepDive> = {
     ],
     inRealBoard: '测高压原边或半桥高边 SW 节点时严禁直接夹普通接地示波器探头，必须用高压差分探头或给被测板加隔离变压器。',
     benchChecklist: ['测纹波：AC 耦合 + 20MHz 限宽 + 短接地弹簧', '测晶振：必须 10X 档点测 OSC_OUT', '测双隔离域：绝不同时夹原边地与副边地'],
+    relatedCompositeId: 'comp-acdc-flyback-iso',
   },
   's6-3': {
     coreMechanism: '多路报警/联锁链（如 TB_PG 线或/线与）的本质是“把 N 个独立模块的故障信号汇总成一根公共总线上报主控或硬关断执行器”——一旦总线异常，必须用“二分法断开 + 逐点量压降”隔离出真正拉偏总线的那一颗节点。',
@@ -267,13 +272,14 @@ export const LESSON_DEEP_DIVES: Record<string, LessonDeepDive> = {
     ],
     inRealBoard: '区分常开（NO）与常闭（NC）光耦继电器的失效安全语义：常闭型在掉电或故障时呈现闭合，上电正常时断开；画反或贴反会导致整条链逻辑完全颠倒。',
     benchChecklist: ['先查公共上拉电阻电压与对地阻值', '逐路核对光耦输入 LED 侧导通压降', '确认常开/常闭型号与设计逻辑一致'],
+    relatedCompositeId: 'comp-plc-dido-isolated',
   },
   's6-4': {
     coreMechanism: '复杂 ATE/工业整板排障靠的是“原理图切块 + 欧姆定律定量反推 + 良品板指纹对比”：绝不盲目换大芯片，而是用实测电压沿着电阻网络反算每一条支路的真实电流，用证据锁死故障器件。',
     keyQuestions: [
       { q: '当现场遇到一块完全没见过的故障工业板，最稳妥的排障起手式是什么？', a: '① 找同型号良品板建立冷态二极管档/阻值指纹基线；② 优先查双电源域入口与联锁报警链（如 TB_PG）；③ 对异常支路按串联电阻两端压差反算电流，判断是上游供不上电还是下游漏电短路拖垮！' },
     ],
-    inRealBoard: '本课复盘思路同样适用于平台内置的 6 套联合子系统合图与本地 Python 套件中的 `golden_board_diff.py` 良品板指纹比对器。',
+    inRealBoard: '本课复盘思路同样适用于平台内置的 12 套进阶整图与本地 Python 套件中的 `golden_board_diff.py` 良品板指纹比对器。',
     benchChecklist: ['先建立双电源域与联锁链冷态基线', '量异常支路串联电阻两端压差判断电流方向与大小', '换件前先确认外围限流/钳位/电源正常，防止烧毁新件'],
     relatedCompositeId: 'comp-ate-prog-port',
   },

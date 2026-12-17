@@ -357,10 +357,10 @@ export function resolveStudyContext(ctx: StudyContext): ResolvedStudyContext {
     title: 'Cadence 硬件学习平台全站知识',
     badge: '全局问答',
     summaryText:
-      '用户正在浏览 Cadence 硬件工程师学习平台（包含阶段 0-6 共 30 节课程、50 套核心电路、4 级实战项目、68 条速查/DRC 与 6 合 1 计算器）。',
+      '用户正在浏览 Cadence 硬件工程师学习平台（包含阶段 0-6 共 30 节课程、50 套核心电路、12 套进阶整图与设计、10 大品类器件选型、4 级实战项目、68 条速查/DRC 与 6 合 1 计算器）。',
     quickPrompts: [
-      'LDO 和 Buck 降压带功耗算例对比选型',
-      '为什么 I2C 必须接上拉电阻？阻值怎么算？',
+      '从原理透彻对比 LDO 和 Buck 降压的选型边界',
+      '为什么 I2C 必须接上拉电阻？阻值过大/过小会怎样？',
       'ALG0036 网表报错怎么一步步排查？',
       '新板首次上电怎么用万用表防烧板？',
     ],
@@ -416,6 +416,12 @@ export function cleanTutorReplyText(raw: string): string {
  * Pure offline knowledge-base assistant: works 100% locally with ZERO API key or network.
  */
 export function answerOfflineQuestion(question: string, ctx: StudyContext): string {
+  return answerOfflineQuestionRaw(question, ctx)
+    .replace(/\*\*([^*\n]+)\*\*/g, '$1')
+    .replace(/`([^`\n]+)`/g, '$1');
+}
+
+function answerOfflineQuestionRaw(question: string, ctx: StudyContext): string {
   const q = question.trim();
   const qLower = q.toLowerCase();
 
@@ -430,8 +436,8 @@ export function answerOfflineQuestion(question: string, ctx: StudyContext): stri
 
   if (/零基础|怎么学|路线|合格.*硬件工程师|学习顺序/.test(q)) {
     return [
-      '📌 一句话路线：先懂电路直觉 → 刷熟常用电路 → 从小板照画 → 练熟 Cadence。',
-      '🔍 按这 4 步走最不迷路：\n1. 先看「系统课程」阶段 0（6 节）：弄懂电压电流、电阻电容和 5 大接口。\n2. 再看「核心电路」标「基础必备」的电路，开着「零基础白话模式」记住作用和选值。\n3. 去「实战工坊」从 Level 0（最简单的串口小板）照着画第一块板子。\n4. 最后顺着阶段 1-6 练熟 OrCAD/Allegro 建库、布线和上电排错。',
+      '📌 一句话路线：夯实底层原理 → 吃透单模块 → 打通联合整图 → 独立画板与实战 Debug。',
+      '🔍 按这 5 步走最不迷路：\n1. 先看「系统课程」阶段 0（6 节）：吃透阻容感、MOSFET、电源树、MCU 最小系统与 5 大接口。\n2. 再看「核心电路」标「基础必备」的 50 套单元电路，开着「电流路径精讲」掌握每个器件的作用与删件后果。\n3. 进入「进阶整图与设计」板块（12 套），按「拆图取舍 → 全工况逐器件 → 从零独立设计 → 交界坑自检」打通多模块联锁。\n4. 去「4 级实战工坊」从 Level 0（热身小板）亲手在 OrCAD/Allegro 画出并打样你的第一块真板。\n5. 同步顺着阶段 1-6 掌握建库、高速布线、DFM 审图（14 规则自动审图器）与上电排障。',
       '💡 就记这一句：别等把所有书背完再画板，先照着 Level 0 画出第一块小板，进步最快！',
     ].join('\n\n');
   }
@@ -449,8 +455,17 @@ export function answerOfflineQuestion(question: string, ctx: StudyContext): stri
     '开漏', '推挽', '肖特基', '稳压管', '自举', '仪表放大', '看门狗', '继电器', '共模',
     'volatile', 'st-link', 'stlink', 'cpol', 'cpha', 'cubemx', 'boot0', 'vcap',
     'bringup', 'bring-up', '位操作', '波特率', '乱码', 'hal', '测板',
+    'spirito', 'soa', 'bob smith', 'rcd', 'photomos', 'sm712', 'epr', 'usb-pd',
+    'cmti', 'tiw', 'wdt', 'or-ing', 'lan8720', 'tlv431', 'rhpz', '漏感', '爬电',
+    '打嗝', '窗口比较器', '理想二极管', '四开关', '双向光耦', '施密特', '积分饱和',
   ];
-  const matchedTerms = knownTerms.filter((t) => qLower.includes(t));
+  const matchedTerms = knownTerms.filter((t) => {
+    if (/^[a-z0-9_+-]+$/.test(t)) {
+      const escaped = t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      return new RegExp(`(?:^|[^a-z0-9_])${escaped}(?:$|[^a-z0-9_])`).test(qLower);
+    }
+    return qLower.includes(t);
+  });
 
   // 0. Check context-specific quick intents when viewing an Advanced Composite Schematic
   if (ctx.section === 'composite') {
@@ -463,7 +478,11 @@ export function answerOfflineQuestion(question: string, ctx: StudyContext): stri
       p.refDes
         .toLowerCase()
         .split(/[\s/,]+/)
-        .some((tok) => tok.length >= 2 && qLower.includes(tok))
+        .some((tok) => {
+          if (tok.length < 2) return false;
+          const escaped = tok.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+          return new RegExp(`(?:^|[^a-z0-9_])${escaped}(?:$|[^a-z0-9_])`).test(qLower);
+        })
     );
     if (matchedPart) {
       return [
@@ -622,7 +641,7 @@ export function answerOfflineQuestion(question: string, ctx: StudyContext): stri
           .join('\n\n')}`;
       }
       if (/核心电路|看哪套/.test(q)) {
-        return `💡 学完 ${lesson.code} 建议去左侧「核心电路」点「基础必备」筛出入门电路（电源先看 LDO/Buck，单片机先看去耦/复位/晶振，接口先看 I2C/USB-C），开着白话模式对着图看最省力！`;
+        return `💡 学完 ${lesson.code} 建议去左侧「核心电路」点「基础必备」筛出入门电路（电源先看 LDO/Buck，单片机先看去耦/复位/晶振，接口先看 I2C/USB-C），开着「电流路径精讲」对着图看最省力！`;
       }
       return [
         `📌 一句话看懂【${lesson.code} ${lesson.title}】：\n${lesson.summary}`,
@@ -717,6 +736,29 @@ export function answerOfflineQuestion(question: string, ctx: StudyContext): stri
     return bestDrc.text;
   }
 
+  // Search 12 Advanced Composite Schematics & Deep Design Guides
+  let bestComposite: { score: number; comp: (typeof COMPOSITE_CIRCUITS)[number] } | null = null;
+  for (const comp of COMPOSITE_CIRCUITS) {
+    const g = COMPOSITE_DESIGN_GUIDES[comp.id];
+    const s = scoreText(
+      [
+        comp.code,
+        comp.sheetName,
+        comp.domain,
+        comp.title,
+        comp.summary,
+        ...comp.subBlocks.map((b) => `${b.title} ${b.role} ${b.refdes.join(' ')}`),
+        ...g.architectureWhy.map((a) => `${a.naiveIdea} ${a.whyItFails}`),
+        ...g.componentMatrix.map((p) => `${p.refDes} ${p.name} ${p.whyHere}`),
+        ...g.designFromScratch.map((st) => `${st.stepTitle} ${st.keyConstraint}`),
+      ].join(' '),
+      `${comp.code} ${comp.domain} ${comp.title}`
+    );
+    if (s > (bestComposite?.score ?? 0)) {
+      bestComposite = { score: s, comp };
+    }
+  }
+
   // Search 50 Core Circuits
   let bestCircuit: { score: number; block: (typeof CIRCUIT_BLOCKS)[number] } | null = null;
   for (const b of CIRCUIT_BLOCKS) {
@@ -795,7 +837,8 @@ export function answerOfflineQuestion(question: string, ctx: StudyContext): stri
     bestBringup &&
     bestBringup.score >= 4 &&
     (ctx.cheatsheetTab === 'bringup' ||
-      bestBringup.score > (bestCircuit?.score ?? 0) ||
+      (bestBringup.score > (bestCircuit?.score ?? 0) &&
+        bestBringup.score > (bestComposite?.score ?? 0)) ||
       /volatile|位操作|st-link|stlink|cpol|cpha|cubemx|boot0|vcap|hal_|bring-?up|乱码|波特率|左移|软件锅|硬件锅/i.test(
         q
       ))
@@ -833,7 +876,9 @@ export function answerOfflineQuestion(question: string, ctx: StudyContext): stri
   if (
     bestSelection &&
     bestSelection.score >= 4 &&
-    (ctx.cheatsheetTab === 'selection' || /选型|怎么选|挑料|降额|料号|封装|dc bias|偏压|isat|irms|vrwm/i.test(q))
+    (ctx.cheatsheetTab === 'selection' ||
+      (bestSelection.score >= (bestComposite?.score ?? 0) &&
+        /选型|怎么选|挑料|降额|料号|封装|dc bias|偏压|isat|irms|vrwm/i.test(q)))
   ) {
     const g = bestSelection.guide;
     return [
@@ -842,6 +887,22 @@ export function answerOfflineQuestion(question: string, ctx: StudyContext): stri
       `📏 必看降额红线：\n${g.keySpecs.slice(0, 3).map((k) => `• ${k.param}：${k.deratingFloor}`).join('\n')}`,
       `🛒 推荐现货黄金料号：\n${g.goldenParts.slice(0, 3).map((p) => `• ${p.scenario} → ${p.partNumber}（${p.pkg}）`).join('\n')}`,
       `🔧 实板验收：${g.benchVerify}`,
+    ].join('\n\n');
+  }
+
+  if (
+    bestComposite &&
+    bestComposite.score >= 4 &&
+    bestComposite.score > (bestCircuit?.score ?? 0) &&
+    bestComposite.score >= (bestLesson?.score ?? 0)
+  ) {
+    const c = bestComposite.comp;
+    const g = COMPOSITE_DESIGN_GUIDES[c.id];
+    return [
+      `📌 【进阶整图 · ${c.code} ${c.domain}】\n${c.summary}`,
+      `🎯 独立设计目标：${g.designGoal}`,
+      `🔍 架构关键取舍：\n${g.architectureWhy.slice(0, 2).map((a, i) => `${i + 1}. ${a.naiveIdea}\n   → ${a.whyItFails}`).join('\n')}`,
+      `💡 建议切到左侧「进阶整图与设计」打开 ${c.code}，查看完整交互整图与 4 层独立设计精讲。`,
     ].join('\n\n');
   }
 

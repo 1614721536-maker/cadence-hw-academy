@@ -134,6 +134,34 @@ describe('UI views and diagrams smoke rendering', () => {
           `data-subblock="${sb.id}"`
         );
       }
+      // Verify zero raw ** or ` markdown syntax leaks into rendered HTML across all 4 study tabs
+      for (const tab of ['overview', 'deep', 'design', 'verify'] as const) {
+        const rendered = renderToStaticMarkup(
+          <CompositeCircuitsView
+            selectedCompositeId={comp.id}
+            onSelectComposite={noop}
+            onOpenUnitCircuit={noop}
+            initialTab={tab}
+          />
+        );
+        expect(rendered, `${comp.id} (${tab}) leaked raw **`).not.toContain('**');
+        expect(rendered, `${comp.id} (${tab}) leaked raw backtick`).not.toContain('`');
+      }
+    }
+
+    // Verify zero raw ** or ` leaks in CircuitBlocksView across all 50 unit circuits
+    for (const block of CIRCUIT_BLOCKS) {
+      const rendered = renderToStaticMarkup(
+        <CircuitBlocksView
+          selectedBlockId={block.id}
+          masteredCircuits={[]}
+          onSelectBlock={noop}
+          onToggleMastered={noop}
+          onOpenCalculator={noop}
+        />
+      );
+      expect(rendered, `circuit ${block.id} leaked raw **`).not.toContain('**');
+      expect(rendered, `circuit ${block.id} leaked raw backtick`).not.toContain('`');
     }
   });
 

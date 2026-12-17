@@ -126,15 +126,38 @@ describe('circuit blocks data integrity', () => {
       expect(block.ifWrong.length).toBeGreaterThan(0);
       expect(block.orcadTip.trim().length).toBeGreaterThan(0);
 
-      // Enforce hardcore engineering style: zero shallow water/trampoline/market metaphors
-      const bannedMetaphors = ['水池', '水库', '溢洪道', '水龙头', '游泳池', '菜市场', '小蹦床', '水管', '水桶', '蓄水池'];
-      const guideText = [
-        block.beginnerGuide?.plainRole ?? '',
-        block.beginnerGuide?.analogy ?? '',
-        ...(block.beginnerGuide?.stepByStep ?? []),
-      ].join('\n');
+      // Enforce hardcore engineering style across ALL fields (not only beginnerGuide)
+      const bannedMetaphors = [
+        '水池',
+        '水库',
+        '溢洪道',
+        '水龙头',
+        '游泳池',
+        '菜市场',
+        '小蹦床',
+        '水管',
+        '水桶',
+        '蓄水池',
+        '储水',
+        '补水',
+      ];
+      const fullBlockText = JSON.stringify(block);
       for (const word of bannedMetaphors) {
-        expect(guideText, `${block.id} contains banned metaphor "${word}"`).not.toContain(word);
+        expect(fullBlockText, `${block.id} contains banned metaphor "${word}"`).not.toContain(word);
+      }
+    }
+
+    const globalBanned = ['水池', '水库', '溢洪道', '水龙头', '游泳池', '菜市场', '小蹦床', '水桶', '蓄水池', '储水', '补水'];
+    const extraBundles: [string, unknown][] = [
+      ['LESSON_DEEP_DIVES', LESSON_DEEP_DIVES],
+      ['QUIZ_QUESTIONS', QUIZ_QUESTIONS],
+      ['COMPONENT_SELECTION_GUIDES', COMPONENT_SELECTION_GUIDES],
+      ['BRINGUP_GUIDES', BRINGUP_GUIDES],
+    ];
+    for (const [label, data] of extraBundles) {
+      const serialized = JSON.stringify(data);
+      for (const word of globalBanned) {
+        expect(serialized, `${label} contains banned metaphor "${word}"`).not.toContain(word);
       }
     }
   });

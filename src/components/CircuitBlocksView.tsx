@@ -30,6 +30,7 @@ import {
 import type { CalcTab, CircuitBlock, CircuitBlockId } from '../types';
 import { CIRCUIT_BLOCKS } from '../data/circuitBlocks';
 import { CircuitBlockDiagram } from './diagrams/CircuitBlockDiagrams';
+import { RichText } from './RichText';
 import { extractStepHighlightRef } from '../utils/schematicHighlight';
 
 interface CircuitBlocksViewProps {
@@ -464,7 +465,7 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
             <div className="stack-sm">
               <h2 style={{ fontSize: '20px', fontWeight: 700 }}>{activeBlock.title}</h2>
               <p className="text-muted" style={{ fontSize: '13.5px' }}>
-                {activeBlock.summary}
+                <RichText text={activeBlock.summary} />
               </p>
             </div>
 
@@ -681,7 +682,7 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
                     🎯 核心作用（没有它会怎样？）
                   </div>
                   <p style={{ fontSize: '13.5px', lineHeight: 1.7 }}>
-                    {activeBlock.beginnerGuide.plainRole}
+                    <RichText text={activeBlock.beginnerGuide.plainRole} />
                   </p>
                 </div>
 
@@ -690,7 +691,7 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
                     ⚡ 核心物理机制与关键节点电压速览
                   </div>
                   <p style={{ fontSize: '13.5px', lineHeight: 1.7 }}>
-                    {activeBlock.beginnerGuide.analogy}
+                    <RichText text={activeBlock.beginnerGuide.analogy} />
                   </p>
                 </div>
               </div>
@@ -735,7 +736,9 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
                           {idx + 1}
                         </span>
                         <div className="stack-sm" style={{ gap: '6px', flex: 1 }}>
-                          <div style={{ fontSize: '13.5px', lineHeight: 1.75 }}>{step}</div>
+                          <div style={{ fontSize: '13.5px', lineHeight: 1.75 }}>
+                            <RichText text={step} />
+                          </div>
                           {stepRef && stepRef.matchedLabels.length > 0 && (
                             <div className="flex-row flex-wrap" style={{ gap: '6px' }}>
                               <span className="text-muted" style={{ fontSize: '11.5px' }}>
@@ -846,7 +849,9 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
                         }}
                       >
                         <span className="step-num">{idx + 1}</span>
-                        <div style={{ fontSize: '13.5px', lineHeight: 1.65 }}>{step}</div>
+                        <div style={{ fontSize: '13.5px', lineHeight: 1.65 }}>
+                          <RichText text={step} />
+                        </div>
                       </div>
                     );
                   })}
@@ -890,7 +895,7 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
               <ul style={{ margin: 0, paddingLeft: '18px' }} className="stack-sm">
                 {activeBlock.designSpecs.map((spec) => (
                   <li key={spec} style={{ fontSize: '13px' }}>
-                    {spec}
+                    <RichText text={spec} />
                   </li>
                 ))}
               </ul>
@@ -907,7 +912,7 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
               <ul style={{ margin: 0, paddingLeft: '18px' }} className="stack-sm">
                 {activeBlock.ifWrong.map((w) => (
                   <li key={w} style={{ fontSize: '13px' }}>
-                    {w}
+                    <RichText text={w} />
                   </li>
                 ))}
               </ul>
@@ -918,7 +923,9 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
                 <Wrench size={16} />
                 <span>OrCAD / Allegro 原理图落地要点</span>
               </h3>
-              <p style={{ fontSize: '13.5px', lineHeight: 1.7 }}>{activeBlock.orcadTip}</p>
+              <p style={{ fontSize: '13.5px', lineHeight: 1.7 }}>
+                <RichText text={activeBlock.orcadTip} />
+              </p>
             </div>
           </div>
 

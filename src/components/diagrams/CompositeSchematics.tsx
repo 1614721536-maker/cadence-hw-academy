@@ -1,6 +1,7 @@
 import React from 'react';
 import type { CompositeCircuitId } from '../../types';
 import { CompositeSchematicPart2, isPart2Composite } from './CompositeSchematicsPart2';
+import { ZoneBox } from './CompositeZoneBox';
 import {
   CapH,
   CapV,
@@ -32,49 +33,6 @@ interface CompositeSchematicProps {
   showZones: boolean;
   onSelectBlock?: (blockId: string) => void;
 }
-
-export const ZoneBox: React.FC<{
-  show: boolean;
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-  label: string;
-  color: string;
-  active?: boolean;
-}> = ({ show, x, y, w, h, label, color, active = false }) => {
-  if (!show && !active) {
-    return <rect x={x} y={y} width={w} height={h} rx={9} fill="transparent" stroke="none" />;
-  }
-  return (
-    <g>
-      <rect
-        x={x}
-        y={y}
-        width={w}
-        height={h}
-        rx={9}
-        fill={color}
-        fillOpacity={active ? 0.1 : 0.04}
-        stroke={color}
-        strokeWidth={active ? 2 : 1.2}
-        strokeDasharray={active ? undefined : '6 4'}
-        strokeOpacity={active ? 0.9 : 0.55}
-      />
-      <text
-        x={x + 8}
-        y={y + 14}
-        fill={color}
-        fontSize={9.5}
-        fontFamily="var(--font-mono)"
-        fontWeight={700}
-        pointerEvents="none"
-      >
-        {label}
-      </text>
-    </g>
-  );
-};
 
 export const CompositeSchematic: React.FC<CompositeSchematicProps> = ({
   compositeId,

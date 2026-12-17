@@ -216,5 +216,21 @@ describe('hardware tutor engine', () => {
     const partReply = answerOfflineQuestion('删掉 FB1 会怎样？', compCtx);
     expect(partReply).toContain('FB1');
     expect(partReply).toContain('删掉会怎样');
+    expect(partReply).not.toContain('**');
+    expect(partReply).not.toContain('`');
+
+    // Word boundary check: asking about R10 must NOT falsely match R1
+    const nonMatch = answerOfflineQuestion('删掉 R10 会怎样？', compCtx);
+    expect(nonMatch).not.toContain('D2 / R1');
+
+    // Global offline retrieval from Dashboard finds senior-level composite concepts (SYS-09 Spirito)
+    const spiritoReply = answerOfflineQuestion('Spirito 效应和 DC SOA 是什么？', {
+      section: 'dashboard',
+      lessonId: 's0-1',
+      circuitBlockId: null,
+      projectId: 'proj-l0',
+    });
+    expect(spiritoReply).toContain('SYS-09');
+    expect(spiritoReply).not.toContain('**');
   });
 });
