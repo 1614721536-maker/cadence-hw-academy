@@ -1,5 +1,6 @@
 import React from 'react';
 import type { CompositeCircuitId } from '../../types';
+import { CompositeSchematicPart2, isPart2Composite } from './CompositeSchematicsPart2';
 import {
   CapH,
   CapV,
@@ -32,7 +33,7 @@ interface CompositeSchematicProps {
   onSelectBlock?: (blockId: string) => void;
 }
 
-const ZoneBox: React.FC<{
+export const ZoneBox: React.FC<{
   show: boolean;
   x: number;
   y: number;
@@ -81,6 +82,16 @@ export const CompositeSchematic: React.FC<CompositeSchematicProps> = ({
   showZones,
   onSelectBlock,
 }) => {
+  if (isPart2Composite(compositeId)) {
+    return (
+      <CompositeSchematicPart2
+        compositeId={compositeId}
+        activeBlockIds={activeBlockIds}
+        showZones={showZones}
+        onSelectBlock={onSelectBlock}
+      />
+    );
+  }
   const hasFocus = activeBlockIds.length > 0;
   const isActive = (id: string) => activeBlockIds.includes(id);
   const gProps = (id: string) => ({

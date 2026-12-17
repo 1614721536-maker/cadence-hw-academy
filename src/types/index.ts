@@ -83,7 +83,13 @@ export type CompositeCircuitId =
   | 'comp-ate-prog-port'
   | 'comp-halfbridge-ocp-drive'
   | 'comp-sensor-afe-chain'
-  | 'comp-isolated-comm-ch';
+  | 'comp-isolated-comm-ch'
+  | 'comp-plc-dido-isolated'
+  | 'comp-redundancy-efuse-wdt'
+  | 'comp-precision-ccs-eload'
+  | 'comp-usbpdbuckboost-wide'
+  | 'comp-eth-rmii-qspi'
+  | 'comp-acdc-flyback-iso';
 
 export interface CompositeSubBlock {
   id: string;

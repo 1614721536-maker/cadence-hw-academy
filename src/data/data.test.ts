@@ -44,11 +44,11 @@ describe('curriculum data integrity', () => {
     }
   });
 
-  it('has 6 complete integrated composite multi-module circuits with valid sub-block links and deep design guides', () => {
-    expect(COMPOSITE_CIRCUITS).toHaveLength(6);
+  it('has 12 complete integrated composite multi-module circuits with valid sub-block links and deep design guides', () => {
+    expect(COMPOSITE_CIRCUITS).toHaveLength(12);
     const validUnitIds = new Set(CIRCUIT_BLOCKS.map((b) => b.id));
     const compIds = new Set(COMPOSITE_CIRCUITS.map((c) => c.id));
-    expect(compIds.size).toBe(6);
+    expect(compIds.size).toBe(12);
     const bannedMetaphors = [
       '水池',
       '水库',

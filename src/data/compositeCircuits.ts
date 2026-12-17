@@ -1,4 +1,5 @@
 import type { CompositeCircuit } from '../types';
+import { COMPOSITE_CIRCUITS_2 } from './compositeCircuits2';
 
 /**
  * 6 realistic, multi-module integrated subsystem schematics.
@@ -804,4 +805,5 @@ export const COMPOSITE_CIRCUITS: CompositeCircuit[] = [
       '空闲态测 A 对 B 差分压差应为正值（说明偏置有效且未接反）；发送时用示波器确认 DE 切换与波形对称。',
     ],
   },
+  ...COMPOSITE_CIRCUITS_2,
 ];

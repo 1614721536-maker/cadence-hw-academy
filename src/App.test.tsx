@@ -32,7 +32,7 @@ describe('UI views and diagrams smoke rendering', () => {
     expect(html).toContain('核心电路大全');
     expect(html).toContain('进阶整图与设计');
     expect(html).toContain('0/50');
-    expect(html).toContain('0/6 进阶');
+    expect(html).toContain('0/12 进阶');
     expect(html).toContain('哪里不懂问我');
     expect(html).not.toContain('NaN');
   });
@@ -104,7 +104,7 @@ describe('UI views and diagrams smoke rendering', () => {
     expect(html).not.toContain('联合子系统整图拆解');
   });
 
-  it('renders dedicated CompositeCircuitsView across all 4 study tabs and all 6 SVGs cleanly', () => {
+  it('renders dedicated CompositeCircuitsView across all 4 study tabs and all 12 SVGs with exact subblock IDs', () => {
     for (const tab of ['overview', 'deep', 'design', 'verify'] as const) {
       const compHtml = renderToStaticMarkup(
         <CompositeCircuitsView
@@ -118,16 +118,22 @@ describe('UI views and diagrams smoke rendering', () => {
         />
       );
       expect(compHtml).toContain('进阶 · 联合整图拆解与独立设计');
-      expect(compHtml).toContain('已吃透 1 / 6 套');
+      expect(compHtml).toContain('已吃透 1 / 12 套');
       expect(compHtml).not.toContain('NaN');
     }
 
+    expect(COMPOSITE_CIRCUITS).toHaveLength(12);
     for (const comp of COMPOSITE_CIRCUITS) {
       const compSvg = renderToStaticMarkup(
         <CompositeSchematic compositeId={comp.id} activeBlockIds={[]} showZones={true} />
       );
       expect(compSvg).toContain('<svg');
       expect(compSvg).not.toContain('NaN');
+      for (const sb of comp.subBlocks) {
+        expect(compSvg, `${comp.id} SVG missing data-subblock="${sb.id}"`).toContain(
+          `data-subblock="${sb.id}"`
+        );
+      }
     }
   });
 
