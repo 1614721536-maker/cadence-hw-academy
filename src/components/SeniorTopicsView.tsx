@@ -158,7 +158,15 @@ export const SeniorTopicsView: React.FC<SeniorTopicsViewProps> = ({
                     </span>
                   )}
                 </div>
-                <div style={{ fontWeight: 700, fontSize: '13.5px', color: 'var(--text)', lineHeight: 1.4 }}>
+                <div
+                  style={{
+                    fontWeight: 700,
+                    fontSize: '13px',
+                    color: 'var(--text)',
+                    lineHeight: 1.4,
+                    textWrap: 'balance',
+                  }}
+                >
                   {topic.title.replace(/（[^）]*）/g, '')}
                 </div>
                 <div className="text-muted" style={{ fontSize: '11.5px', lineHeight: 1.45 }}>

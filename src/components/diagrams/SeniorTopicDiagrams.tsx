@@ -50,7 +50,7 @@ export const SeniorTopicDiagram: React.FC<{ topicId: SeniorTopicId }> = ({ topic
           {/* PM arrow at fc */}
           <circle cx={510} cy={222} r={4.5} fill={GND_COL} />
           <line x1={510} y1={222} x2={510} y2={258} stroke={GND_COL} strokeWidth={3.2} />
-          <text x={522} y={244} fill={GND_COL} fontSize={10} fontFamily="var(--font-mono)" fontWeight={700}>PM ≥ 45°</text>
+          <text x={518} y={248} fill={GND_COL} fontSize={10} fontFamily="var(--font-mono)" fontWeight={700}>PM ≥ 45°</text>
           <circle cx={690} cy={258} r={4.5} fill={PWR} />
           <text x={700} y={252} fill={PWR} fontSize={9} fontFamily="var(--font-mono)">f_−180°</text>
           <text x={352} y={200} fill={GND_COL} fontSize={8.8} fontFamily="var(--font-mono)">Type II/III 零点相位抬升峰</text>
@@ -159,7 +159,7 @@ export const SeniorTopicDiagram: React.FC<{ topicId: SeniorTopicId }> = ({ topic
           </text>
           {/* Z_target line */}
           <line x1={68} y1={144} x2={496} y2={144} stroke={GND_COL} strokeWidth={2} strokeDasharray="6 4" />
-          <text x={492} y={136} textAnchor="end" fill={GND_COL} fontSize={9.2} fontFamily="var(--font-mono)" fontWeight={700}>
+          <text x={76} y={136} textAnchor="start" fill={GND_COL} fontSize={9.2} fontFamily="var(--font-mono)" fontWeight={700}>
             Z_target = (V_DD·Ripple%) / ΔI
           </text>
           {/* Axes */}
@@ -228,7 +228,7 @@ export const SeniorTopicDiagram: React.FC<{ topicId: SeniorTopicId }> = ({ topic
           <rect x={340} y={56} width={530} height={192} fill={PWR} fillOpacity={0.04} />
           <line x1={340} y1={52} x2={340} y2={252} stroke={MUTED} strokeWidth={1.4} strokeDasharray="5 4" />
           <text x={200} y={72} textAnchor="middle" fill={SIG} fontSize={9.5} fontFamily="var(--font-mono)" fontWeight={700}>传导 CE (150k~30MHz)</text>
-          <text x={605} y={72} textAnchor="middle" fill={PWR} fontSize={9.5} fontFamily="var(--font-mono)" fontWeight={700}>辐射 RE (30MHz~1GHz)</text>
+          <text x={486} y={69} textAnchor="middle" fill={PWR} fontSize={9.5} fontFamily="var(--font-mono)" fontWeight={700}>辐射 RE (30MHz~1GHz)</text>
           {/* Limit line + 6dB margin line */}
           <line x1={60} y1={116} x2={870} y2={116} stroke={WARN} strokeWidth={2} />
           <text x={866} y={110} textAnchor="end" fill={WARN} fontSize={8.5} fontFamily="var(--font-mono)" fontWeight={700}>认证红线 Limit</text>

@@ -133,7 +133,8 @@ export const CompositeSchematic: React.FC<CompositeSchematicProps> = ({
 
             {/* Buck IC U1 */}
             <rect x={394} y={76} width={90} height={148} rx={7} fill={PANEL} stroke={PWR} strokeWidth={2} />
-            <text x={439} y={98} textAnchor="middle" fill={PWR} fontSize={10.5} fontFamily="var(--font-mono)" fontWeight={700}>U1 BUCK</text>
+            <text x={434} y={142} textAnchor="middle" fill={PWR} fontSize={10.5} fontFamily="var(--font-mono)" fontWeight={700}>U1</text>
+            <text x={434} y={156} textAnchor="middle" fill={PWR} fontSize={9.5} fontFamily="var(--font-mono)" fontWeight={700}>BUCK</text>
             <text x={402} y={104} fill={PWR} fontSize={8.5} fontFamily="var(--font-mono)">VIN</text>
             <text x={402} y={182} fill={SIG} fontSize={8.5} fontFamily="var(--font-mono)">EN</text>
             <text x={476} y={98} textAnchor="end" fill={WARN} fontSize={8.5} fontFamily="var(--font-mono)">BST</text>
@@ -174,7 +175,7 @@ export const CompositeSchematic: React.FC<CompositeSchematicProps> = ({
 
           {/* Module D: PG -> EN Delay Interlock */}
           <g {...gProps('blk-seq')}>
-            <ZoneBox show={showZones} x={600} y={150} w={118} h={168} label="D · PG→EN 联锁" color={GND_COL} active={isActive('blk-seq')} />
+            <ZoneBox show={showZones} x={600} y={150} w={118} h={168} label="D · PG→EN 联锁" color={GND_COL} active={isActive('blk-seq')} labelPos="bottom-left" />
             <line x1={484} y1={206} x2={644} y2={206} stroke={GND_COL} strokeWidth={1.8} />
             <Dot x={630} y={206} color={GND_COL} />
             <line x1={630} y1={124} x2={630} y2={156} stroke={PWR} strokeWidth={1.5} />
@@ -403,12 +404,12 @@ export const CompositeSchematic: React.FC<CompositeSchematicProps> = ({
 
           {/* B: Anti-Backfeed LDO */}
           <g {...gProps('blk-ldodut')}>
-            <ZoneBox show={showZones} x={242} y={28} w={248} h={168} label="B · 防倒灌可调 LDO" color={PWR} active={isActive('blk-ldodut')} />
+            <ZoneBox show={showZones} x={242} y={28} w={248} h={168} label="B · 防倒灌可调 LDO" color={PWR} active={isActive('blk-ldodut')} labelPos="top-right" />
             <Vcc x={338} y={56} label="+5V_IN" />
             <line x1={338} y1={56} x2={338} y2={68} stroke={PWR} strokeWidth={2} />
             <rect x={286} y={68} width={114} height={84} rx={7} fill={PANEL} stroke={PWR} strokeWidth={2} />
-            <text x={343} y={98} textAnchor="middle" fill={PWR} fontSize={10} fontFamily="var(--font-mono)" fontWeight={700}>U2 · 防倒灌 LDO</text>
-            <text x={343} y={114} textAnchor="middle" fill={MUTED} fontSize={8}>TPS731xx</text>
+            <text x={343} y={84} textAnchor="middle" fill={PWR} fontSize={9.5} fontFamily="var(--font-mono)" fontWeight={700}>U2 · 防倒灌 LDO</text>
+            <text x={343} y={110} textAnchor="middle" fill={MUTED} fontSize={8}>TPS731xx</text>
             <text x={294} y={120} fill={SIG} fontSize={8.5} fontFamily="var(--font-mono)">FB</text>
             <text x={392} y={100} textAnchor="end" fill={GND_COL} fontSize={8.5} fontFamily="var(--font-mono)">OUT</text>
             <line x1={252} y1={116} x2={286} y2={116} stroke={SIG} strokeWidth={1.8} />
@@ -484,7 +485,7 @@ export const CompositeSchematic: React.FC<CompositeSchematicProps> = ({
         <svg viewBox="0 0 980 380" role="img" aria-label="半桥自举驱动与硬件过流关断联锁联合原理图">
           {/* A: Driver + Bootstrap */}
           <g {...gProps('blk-drv')}>
-            <ZoneBox show={showZones} x={240} y={24} w={420} h={206} label="A · 半桥驱动 + 自举升压 + 快关网络" color={SIG} active={isActive('blk-drv')} />
+            <ZoneBox show={showZones} x={240} y={8} w={420} h={222} label="A · 半桥驱动 + 自举升压 + 快关网络" color={SIG} active={isActive('blk-drv')} />
             <Vcc x={330} y={58} label="+12V_DRV" />
             <Dot x={330} y={58} color={PWR} />
             <line x1={330} y1={58} x2={330} y2={76} stroke={PWR} strokeWidth={1.8} />
@@ -523,7 +524,7 @@ export const CompositeSchematic: React.FC<CompositeSchematicProps> = ({
 
           {/* B: Power Half-Bridge */}
           <g {...gProps('blk-bridge')}>
-            <ZoneBox show={showZones} x={674} y={24} w={290} h={218} label="B · 半桥功率管 & 母线储能" color={PWR} active={isActive('blk-bridge')} />
+            <ZoneBox show={showZones} x={674} y={8} w={290} h={234} label="B · 半桥功率管 & 母线储能" color={PWR} active={isActive('blk-bridge')} />
             <Vcc x={754} y={54} label="+VBUS" color={WARN} />
             <line x1={754} y1={54} x2={754} y2={90} stroke={WARN} strokeWidth={2.4} />
             <NmosSym cx={746} cy={116} refDes="Q1" part="高边" />
@@ -596,7 +597,7 @@ export const CompositeSchematic: React.FC<CompositeSchematicProps> = ({
 
           {/* A: Bridge + RFI */}
           <g {...gProps('blk-bridge')}>
-            <ZoneBox show={showZones} x={12} y={120} w={236} h={226} label="A · 电桥 & RFI 滤波" color={PWR} active={isActive('blk-bridge')} />
+            <ZoneBox show={showZones} x={12} y={120} w={236} h={226} label="A · 电桥 & RFI 滤波" color={PWR} active={isActive('blk-bridge')} labelPos="top-right" />
             <Vcc x={74} y={160} label="V_EXC" />
             <line x1={74} y1={160} x2={74} y2={174} stroke={PWR} strokeWidth={1.6} />
             <polygon points="74,174 114,224 74,274 34,224" fill={PANEL} stroke={PWR} strokeWidth={2} />

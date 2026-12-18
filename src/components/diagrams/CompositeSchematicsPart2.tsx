@@ -160,7 +160,7 @@ export const CompositeSchematicPart2: React.FC<Part2Props> = ({
 
           {/* Module D: Relay Coil + Fast-Decay Zener Clamp */}
           <g {...gProps('blk-do-relay')}>
-            <ZoneBox show={showZones} x={598} y={198} w={172} h={168} label="D · 线圈快断续流钳位" color={WARN} active={isActive('blk-do-relay')} />
+            <ZoneBox show={showZones} x={598} y={198} w={172} h={168} label="D · 线圈快断续流钳位" color={WARN} active={isActive('blk-do-relay')} labelPos="bottom-left" />
             <Vcc x={644} y={224} label="+24V_FLD" />
             <line x1={644} y1={224} x2={644} y2={244} stroke={PWR} strokeWidth={2} />
             <Dot x={644} y={232} color={PWR} />
@@ -176,7 +176,7 @@ export const CompositeSchematicPart2: React.FC<Part2Props> = ({
             <line x1={722} y1={272} x2={722} y2={276} stroke={WARN} strokeWidth={1.6} />
             <DiodeV cx={722} cy={294} kind="zener" up={false} refDes="D4" color={WARN} />
             <line x1={722} y1={312} x2={722} y2={316} stroke={WARN} strokeWidth={1.6} />
-            <text x={684} y={346} textAnchor="middle" fill={WARN} fontSize={8} fontFamily="var(--font-mono)">反向串联加速释放</text>
+            <text x={684} y={334} textAnchor="middle" fill={WARN} fontSize={8} fontFamily="var(--font-mono)">反向串联加速释放</text>
           </g>
 
           {/* Module E: Contact RC Snubber + Fuse + J2 */}
@@ -405,7 +405,7 @@ export const CompositeSchematicPart2: React.FC<Part2Props> = ({
 
           {/* Module E: OTP NTC Hysteresis Shutdown */}
           <g {...gProps('blk-otp')}>
-            <ZoneBox show={showZones} x={14} y={228} w={580} h={132} label="E · 过温 NTC 迟滞保护 & 硬件关断 (防空载积分饱和)" color={WARN} active={isActive('blk-otp')} />
+            <ZoneBox show={showZones} x={14} y={228} w={580} h={132} label="E · 过温 NTC 迟滞保护 & 硬件关断 (防空载积分饱和)" color={WARN} active={isActive('blk-otp')} labelX={116} />
             <Vcc x={84} y={256} label="+5V" />
             <ResV cx={84} cy={278} refDes="R3" labelLeft={true} />
             <ResV cx={84} cy={322} refDes="RT1" val="NTC" labelLeft={true} color={WARN} />
@@ -554,7 +554,7 @@ export const CompositeSchematicPart2: React.FC<Part2Props> = ({
 
           {/* Module B: 50MHz Shared Clock */}
           <g {...gProps('blk-clk')}>
-            <ZoneBox show={showZones} x={262} y={26} w={248} h={142} label="B · 50MHz 同源时钟 & 源端匹配" color={WARN} active={isActive('blk-clk')} />
+            <ZoneBox show={showZones} x={262} y={8} w={248} h={160} label="B · 50MHz 同源时钟 & 源端匹配" color={WARN} active={isActive('blk-clk')} />
             <Vcc x={386} y={54} label="+3V3 (经FB1)" />
             <line x1={386} y1={54} x2={386} y2={62} stroke={GND_COL} strokeWidth={1.5} />
             <rect x={316} y={62} width={140} height={46} rx={6} fill={PANEL} stroke={WARN} strokeWidth={1.8} />

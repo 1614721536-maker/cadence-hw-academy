@@ -486,7 +486,7 @@ export const TutorDrawer: React.FC<TutorDrawerProps> = ({
                     <>
                       <WifiOff size={11} className="text-accent" style={{ flexShrink: 0 }} />
                       <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                        离线白话助教（点 ⚙ 可接真 AI）
+                        离线助教（点 ⚙ 可接真 AI）
                       </span>
                     </>
                   )}
@@ -775,15 +775,7 @@ export const TutorDrawer: React.FC<TutorDrawerProps> = ({
                     {messages.length > 1 ? '继续深挖（点一下就行）：' : '点一下直接问：'}
                   </div>
                   <div className="flex-row flex-wrap" style={{ gap: '6px' }}>
-                    {(messages.length > 1
-                      ? [
-                          '透彻拆解这套电路的完整工作原理与因果链条',
-                          '每个器件为什么放这？逐个讲作用和删掉后果',
-                          '导通/截止或状态切换的临界条件是什么？',
-                          '拿到实板，万用表测哪几个关键点判断好坏？',
-                        ]
-                      : resolvedCtx.quickPrompts
-                    ).map((prompt) => (
+                    {resolvedCtx.quickPrompts.map((prompt) => (
                       <button
                         key={prompt}
                         type="button"

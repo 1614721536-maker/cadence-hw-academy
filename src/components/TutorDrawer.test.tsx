@@ -147,4 +147,36 @@ describe('TutorDrawer drag, resize, and reset interactions', () => {
     expect(parseInt(panel.style.left, 10)).toBe(initialLeft);
     expect(localStorage.getItem(TUTOR_WINDOW_STORAGE_KEY)).toBeNull();
   });
+
+  it('keeps context-aware follow-up chips synced to the active section after replying', () => {
+    act(() => {
+      root.render(
+        <TutorDrawer
+          studyContext={{
+            section: 'senior',
+            lessonId: 's0-1',
+            circuitBlockId: null,
+            seniorTopicId: 'sr-emc-debug-sop',
+            projectId: 'proj-l0',
+          }}
+        />
+      );
+    });
+
+    act(() => {
+      (container.querySelector('.tutor-fab') as HTMLButtonElement).click();
+    });
+
+    const firstChip = container.querySelector('.tutor-chip') as HTMLButtonElement;
+    expect(firstChip).not.toBeNull();
+    act(() => {
+      firstChip.click();
+    });
+
+    const chipTexts = Array.from(container.querySelectorAll('.tutor-chip')).map((el) =>
+      el.textContent?.trim()
+    );
+    expect(chipTexts.some((t) => t?.includes('本专题'))).toBe(true);
+    expect(chipTexts.some((t) => t?.includes('万用表测哪几个关键点'))).toBe(false);
+  });
 });

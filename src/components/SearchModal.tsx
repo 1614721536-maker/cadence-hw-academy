@@ -204,7 +204,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
           ...topic.decisionMatrix.rows.map((r) => r.join(' ')),
           ...topic.labAndSimWorkflow.map((w) => `${w.step} ${w.detail}`),
           ...topic.reviewChecklist,
-          '高级 专题 整改 bode rhpz ddr pdn emc ems wcca dfmea 8d',
+          '高级 专题 整改',
         ]
           .join(' ')
           .toLowerCase(),

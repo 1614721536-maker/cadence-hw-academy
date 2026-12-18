@@ -36,7 +36,7 @@
   --radius-sm: 6px;
   --radius-md: 10px;
   --radius-lg: 14px;
-  --sidebar-w: 242px;
+  --sidebar-w: 276px;
   --transition: 150ms cubic-bezier(0.2, 0.8, 0.2, 1);
 
   color-scheme: dark;
@@ -213,9 +213,10 @@ textarea {
 }
 
 .sidebar-brand-sub {
-  font-size: 11px;
+  font-size: 10.5px;
   color: var(--muted);
   font-family: var(--font-mono);
+  white-space: nowrap;
 }
 
 .sidebar-search-btn {
@@ -251,9 +252,9 @@ textarea {
 .nav-item {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   width: 100%;
-  padding: 10px 12px;
+  padding: 9px 10px;
   border: 1px solid transparent;
   border-radius: var(--radius-md);
   background: transparent;
