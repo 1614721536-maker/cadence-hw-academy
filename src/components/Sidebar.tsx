@@ -8,6 +8,7 @@ import {
   Cpu,
   GitBranch,
   GraduationCap,
+  ClipboardCheck,
   Layers,
   LayoutDashboard,
   Moon,
@@ -22,6 +23,7 @@ import { LESSONS } from '../data/curriculum';
 import { CIRCUIT_BLOCKS } from '../data/circuitBlocks';
 import { COMPOSITE_CIRCUITS } from '../data/compositeCircuits';
 import { SENIOR_TOPICS } from '../data/seniorTopics';
+import { LABS, LAB_GROUP } from '../data/engineeringLabs';
 import { PROJECTS } from '../data/projects';
 import { QUIZ_QUESTIONS } from '../data/quiz';
 
@@ -117,6 +119,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
       label: '4 级实战工坊',
       icon: <Layers size={17} />,
       badge: `${completedChecksCount}/${totalProjectChecks}`,
+    },
+    {
+      id: 'labs',
+      label: '独立工程实训',
+      icon: <ClipboardCheck size={17} />,
+      badge: LABS.filter(l => progress.projectStepStatus?.[LAB_GROUP]?.[l.id] === 'guided').length + '/' + LABS.length,
     },
     {
       id: 'cheatsheet',
@@ -246,8 +254,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
             className="flex-between text-muted mono"
             style={{ fontSize: '11px', opacity: 0.75, paddingTop: '2px' }}
           >
-            <span>离线 PWA 就绪</span>
-            <span>v37</span>
+            <span>{typeof location !== 'undefined' && location.protocol === 'file:' ? '本地单文件' : '支持离线学习'}</span>
+            <span>v38</span>
           </div>
         </div>
       </aside>

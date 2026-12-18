@@ -25,9 +25,9 @@ export const COMPOSITE_REF_CONDITIONS: Record<CompositeCircuitId, string> = {
   'comp-isolated-comm-ch':
     '参考工况：+5V_PRI → +3.3V_ISO（RS485 半双工，双端 120Ω 终端并联 60Ω 偏置）',
   'comp-plc-dido-isolated':
-    '参考工况：现场 24Vdc DI（兼容 NPN/PNP）与 24Vdc 继电器线圈 DO（驱动轨 +12V，触点 ≤3A）',
+    '参考工况：24V DI 采用双向输入光耦，先辨认 DI 与 COM，再推算两种接法。DO 线圈 24V，栅极驱动轨 12V，触点负载须另核。',
   'comp-redundancy-efuse-wdt':
-    '参考工况：双路 12V 冗余轨、eFuse 限流 ≈5A、窗口 10.7~13.1V（V_REF=2.5V；24V 轨须换更高耐压 eFuse）',
+    '纸面算例：双路 12V 冗余供电，eFuse 限流约 5A。V_REF 取 2.500V，窗口约 10.73～13.10V。24V 需重新选型。',
   'comp-precision-ccs-eload':
     '参考工况：V_DUT≤30V、0~2.48A 恒流负载（2.5V 基准、R_SENSE=100mΩ；3.3V ADC 回读可改 50mΩ）',
   'comp-usbpdbuckboost-wide':
@@ -117,9 +117,9 @@ export const COMPOSITE_CARD_VALUES: Record<CompositeCircuitId, Record<string, st
   },
   'comp-plc-dido-isolated': {
     D1: 'SMBJ33CA（双向 TVS，V_RWM=33V，V_C=53.3V）',
-    R1: '4.7kΩ 0.5W（或 2.4kΩ×2 串联 1206；24V 时 I_F≈4.85mA）',
+    R1: '4.7kΩ 0.5W（24V、V_F 假设 1.2V 时，I_F≈4.85mA，P_R1≈0.111W）',
     C1: '100nF / 100V X7R（无极性 MLCC）',
-    U1: 'PC814 / TLP291-4（双向反并 LED 光耦，5kVrms）',
+    U1: 'PC814（交流输入，内部两颗 LED 反并联。须按实装型号核对引脚、双向 CTR 和隔离参数）',
     U2: 'SN74LVC1G14（单路施密特触发反相器）',
     R4: '20kΩ（0603，栅极下拉防悬空误吸合）',
     Q1: 'BSS123 / DMN10H220L（100V 低边 NMOS，余量 >1.3×53.5V）',
@@ -130,11 +130,11 @@ export const COMPOSITE_CARD_VALUES: Record<CompositeCircuitId, Record<string, st
   'comp-redundancy-efuse-wdt': {
     'U1 / U2': 'LM74700-Q1 ×2（3.2~65V 理想二极管控制器）',
     'Q1 / Q2': 'BSC010N04LS / AON6504 ×2（40V 低阻 NMOS，S→D）',
-    U3: 'TPS25982（2.7~16V / 15A eFuse；24V 轨改 TPS25947）',
-    C_DVDT: '10nF / 25V C0G/X7R（缓启动约数 ms，须校验 SOA）',
-    R_ILIM: '301Ω 1%（TPS25982 约 5A；换型须按手册公式复核）',
-    'R1 / R2 / R3': 'R1: 76.8kΩ · R2: 4.22kΩ · R3: 19.1kΩ 1%（V_REF=2.5V → 10.7~13.1V）',
-    'U4A / U4B': 'LM393（双开漏比较器，R_PU=10kΩ，V_REF=TL431 2.5V）',
+    U3: 'TPS259824LNRGE（TPS25982 系列推荐输入 2.7～24V。本例选限流型，输入过压关断典型值 16.9V，仅用于此 12V 算例）',
+    C_DVDT: '10nF / 25V C0G/X7R（按有效值 10nF 估算，典型斜率 0.46V/ms，升至 12V 约 26ms）',
+    R_ILIM: '301Ω 1%（I_LIM≈1460/301 + 0.11≈4.96A，实际门槛须核对公差与温度）',
+    'R1 / R2 / R3': 'R1: 76.8kΩ · R2: 4.22kΩ · R3: 19.1kΩ，均 1%（按标称阻值和 V_REF=2.500V 得 10.73～13.10V）',
+    'U4A / U4B': 'LM393 双比较器，开集电极输出共用 R_PU=10kΩ。取独立 2.500V 基准做推算，实际核对基准偏差和共模范围。',
     Q3: '2N7002 / AO3400 + R_DIS=47Ω 1W（脉冲限流泄放）',
     U6: 'TPS3823-33（t_WD≈1.6s；需开漏线与选 TPS3828）',
     JP_WDT: '2.54mm 2Pin 跳线帽 / 0Ω 预留（量产短接）',
@@ -333,7 +333,7 @@ export const COMPOSITE_SINGLE_PARTS: Record<CompositeCircuitId, CompositeSingleP
     { refDes: 'U2', shortVal: 'LM74700', name: 'B 路 OR-ing 控' },
     { refDes: 'Q2', shortVal: '40V NMOS', name: 'B 路通路管' },
     { refDes: 'TVS', shortVal: 'SMBJ13A', name: '输入瞬态钳位' },
-    { refDes: 'U3', shortVal: 'TPS25982', name: '电子保险丝 eFuse' },
+    { refDes: 'U3', shortVal: 'TPS259824LNRGE', name: '12V 算例的电子保险丝' },
     { refDes: 'R_ILIM', shortVal: '301Ω 1%', name: '限流设定电阻' },
     { refDes: 'C_DVDT', shortVal: '10nF/25V', name: '缓启动电容' },
     { refDes: 'D_FW', shortVal: 'SS34', name: '输出负压续流' },

@@ -96,7 +96,7 @@ export const LESSON_DEEP_DIVES: Record<string, LessonDeepDive> = {
       { q: '如何用命名一眼看出隔离地与方向？', a: '隔离侧统一加 _ISO 后缀（GND_ISO / VCC3V3_ISO），通信线标明发收方向（MCU_TX_TO_PHY_RX），低有效信号统一加 _N 或 _L。' },
     ],
     inRealBoard: '看懂 01_POWER → 02_MCU_CORE → 03_ATE_PORT 的跨页跳接，全靠 Off-Page 名称前缀一眼追溯信号来龙去脉。',
-    benchChecklist: ['用平台网表审计器 R02 检查单引脚死网', '用 R13 检查隔离侧网络未混用原边地名', '低有效信号命名全工程风格一致'],
+    benchChecklist: ['用平台网表审计器 R02 检查单引脚死网', '先核对两组地网的引脚归属，再用 R13 查跨接。若已误合为同一地网，R13 可能显示不适用', '低有效信号命名全工程风格一致'],
     relatedCompositeId: 'comp-isolated-comm-ch',
   },
   's1-4': {

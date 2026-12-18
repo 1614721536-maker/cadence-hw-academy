@@ -10,6 +10,7 @@ import { CIRCUIT_BLOCKS } from '../data/circuitBlocks';
 import { COMPOSITE_CIRCUITS } from '../data/compositeCircuits';
 import { COMPOSITE_DESIGN_GUIDES } from '../data/compositeDesignGuides';
 import { SENIOR_TOPICS } from '../data/seniorTopics';
+import { labById } from '../data/engineeringLabs';
 import { PROJECTS } from '../data/projects';
 import { ALLEGRO_CHEATS, DRC_ERRORS, ORCAD_CHEATS } from '../data/cheatsheet';
 import { BRINGUP_GUIDES } from '../data/bringup';
@@ -37,6 +38,7 @@ export interface TutorMessage {
 
 export interface StudyContext {
   section: NavSection;
+  labId?: string;
   lessonId: string;
   circuitBlockId: CircuitBlockId | null;
   compositeCircuitId?: CompositeCircuitId;
@@ -277,6 +279,13 @@ export function resolveStudyContext(ctx: StudyContext): ResolvedStudyContext {
     };
   }
 
+  if (ctx.section === 'labs') {
+    const lab = labById(ctx.labId);
+    return { title: lab.title, badge: '工程实训 · ' + lab.phase,
+      summaryText: [lab.task, lab.headers.join(' / '), ...lab.rows.map(r => r.join(' / ')), ...lab.steps, lab.handoff].join('\n'),
+      quickPrompts: ['第一步怎么做？', '检查时容易漏掉什么？', '我该交付哪些证据？'],
+    };
+  }
   if (ctx.section === 'projects') {
     const project = PROJECTS.find((p) => p.id === ctx.projectId) ?? PROJECTS[0];
     const debugChecks = project.checklist.filter((c) => c.phase === '上电Debug').map((c) => c.text);
@@ -459,6 +468,13 @@ export function answerOfflineQuestion(question: string, ctx: StudyContext): stri
 function answerOfflineQuestionRaw(question: string, ctx: StudyContext): string {
   const q = question.trim();
   const qLower = q.toLowerCase();
+
+  if (ctx.section === 'labs') {
+    const lab = labById(ctx.labId);
+    if (/交付|证据|记录/.test(q)) return lab.handoff + '\n追加任务 · ' + lab.challenge;
+    if (/漏掉|易错|提示/.test(q)) return lab.checks.map(c => c.hint).join('\n');
+    return [lab.title, ...lab.steps, '先写下你的依据，再用“核对答案”检查计算和判断。'].join('\n');
+  }
 
   // 0. High-frequency beginner comparison & roadmap questions
   if (/ldo/i.test(q) && /buck|dcdc|dc-dc|开关电源/i.test(q)) {

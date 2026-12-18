@@ -256,21 +256,21 @@ export function renderCircuitSchematicPart3(blockId: string): React.ReactNode | 
       return (
         <svg viewBox="0 0 740 245" role="img" aria-label="背靠背双MOS电子保险丝与热插拔限流原理图">
           <text x={18} y={74} fill={PWR} fontSize={11.5} fontFamily="var(--font-mono)" fontWeight={700}>BACKPLANE_24V</text>
-          <line x1={128} y1={70} x2={198} y2={70} stroke={PWR} strokeWidth={2.2} />
-          <PmosH cx={226} cy={70} leftIsDrain={true} refDes="Q1 (防反灌)" part="NMOS/PMOS" />
-          <line x1={254} y1={70} x2={318} y2={70} stroke={WARN} strokeWidth={2.2} />
-          <PmosH cx={346} cy={70} leftIsDrain={false} refDes="Q2 (热插拔限流)" part="体二极管背靠背" />
-          <line x1={374} y1={70} x2={446} y2={70} stroke={GND_COL} strokeWidth={2.2} />
+          <line x1={128} y1={70} x2={192} y2={70} stroke={PWR} strokeWidth={2.2} />
+          <PmosH cx={220} cy={70} leftIsDrain={true} refDes="Q1" part="防反灌 PMOS" />
+          <line x1={248} y1={70} x2={332} y2={70} stroke={WARN} strokeWidth={2.2} />
+          <PmosH cx={360} cy={70} leftIsDrain={false} refDes="Q2" part="限流/背靠背" />
+          <line x1={388} y1={70} x2={446} y2={70} stroke={GND_COL} strokeWidth={2.2} />
           <ResH cx={468} cy={70} refDes="R_SNS" val="10mΩ 1%" color={WARN} />
           <line x1={490} y1={70} x2={620} y2={70} stroke={GND_COL} strokeWidth={2.4} />
           <text x={628} y={74} fill={GND_COL} fontSize={11.5} fontFamily="var(--font-mono)" fontWeight={700}>CARD_24V</text>
 
-          {/* Controller IC (TPS25982 / LTC4215) */}
+          {/* Generic external MOSFET controller, separate from the SYS-08 integrated eFuse */}
           <rect x={210} y={142} width={286} height={68} rx={8} fill={PANEL} stroke={SIG} strokeWidth={1.8} />
-          <text x={353} y={168} textAnchor="middle" fill={SIG} fontSize={11.5} fontFamily="var(--font-mono)" fontWeight={700}>eFuse / Hot-Swap 控制器 (TPS25982 / LM5069)</text>
-          <text x={353} y={188} textAnchor="middle" fill={MUTED} fontSize={9.5}>实时监测 R_SNS 电流：微秒级短路关断 + 可调上电斜率 + 双向零漏电</text>
-          <line x1={226} y1={98} x2={226} y2={142} stroke={SIG} strokeWidth={1.6} />
-          <line x1={346} y1={98} x2={346} y2={142} stroke={SIG} strokeWidth={1.6} />
+          <text x={353} y={168} textAnchor="middle" fill={SIG} fontSize={11.5} fontFamily="var(--font-mono)" fontWeight={700}>外置双 PMOS 热插拔控制器（原理示意）</text>
+          <text x={353} y={188} textAnchor="middle" fill={MUTED} fontSize={9.5}>检测 R_SNS 压差，控制栅极斜率与过流关断</text>
+          <line x1={220} y1={98} x2={220} y2={142} stroke={SIG} strokeWidth={1.6} />
+          <line x1={360} y1={98} x2={360} y2={142} stroke={SIG} strokeWidth={1.6} />
           <line x1={448} y1={70} x2={448} y2={142} stroke={WARN} strokeWidth={1.4} strokeDasharray="3 2" />
           <line x1={488} y1={70} x2={488} y2={142} stroke={WARN} strokeWidth={1.4} strokeDasharray="3 2" />
         </svg>

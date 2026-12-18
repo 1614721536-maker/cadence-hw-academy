@@ -403,7 +403,8 @@ export const NmosSym: React.FC<{
   cy: number;
   refDes?: string;
   part?: string;
-}> = ({ cx, cy, refDes = 'Q1', part = 'AO3400' }) => (
+  labelPos?: 'right' | 'top-left';
+}> = ({ cx, cy, refDes = 'Q1', part = 'AO3400', labelPos = 'right' }) => (
   <g data-schematic-part={refDes || undefined}>
     <circle cx={cx} cy={cy} r={22} fill={PANEL} stroke={SIG} strokeWidth={1.4} />
     {/* Gate */}
@@ -423,8 +424,17 @@ export const NmosSym: React.FC<{
     <text x={cx - 24} y={cy + 4} fill={MUTED} fontSize={8.5} fontFamily="var(--font-mono)">G</text>
     <text x={cx + 12} y={cy - 18} fill={MUTED} fontSize={8.5} fontFamily="var(--font-mono)">D</text>
     <text x={cx + 12} y={cy + 24} fill={MUTED} fontSize={8.5} fontFamily="var(--font-mono)">S</text>
-    <text x={cx + 26} y={cy - 2} fill={WIRE} fontSize={10} fontFamily="var(--font-mono)" fontWeight={700}>{refDes}</text>
-    <text x={cx + 26} y={cy + 10} fill={SIG} fontSize={9.5} fontFamily="var(--font-mono)">{part}</text>
+    {labelPos === 'top-left' ? (
+      <>
+        <text x={cx - 24} y={cy - 23} textAnchor="end" fill={WIRE} fontSize={10} fontFamily="var(--font-mono)" fontWeight={700}>{refDes}</text>
+        <text x={cx - 24} y={cy - 12} textAnchor="end" fill={SIG} fontSize={9.5} fontFamily="var(--font-mono)">{part}</text>
+      </>
+    ) : (
+      <>
+        <text x={cx + 26} y={cy - 2} fill={WIRE} fontSize={10} fontFamily="var(--font-mono)" fontWeight={700}>{refDes}</text>
+        <text x={cx + 26} y={cy + 10} fill={SIG} fontSize={9.5} fontFamily="var(--font-mono)">{part}</text>
+      </>
+    )}
   </g>
 );
 

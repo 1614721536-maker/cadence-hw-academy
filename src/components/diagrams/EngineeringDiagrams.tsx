@@ -44,16 +44,16 @@ const DIAGRAM_META: Record<DiagramId, { title: string; caption: string }> = {
     caption: '9 路光耦并联监控电源健康状态（TLP4176G 常闭 / TLP3215 常开），含低边 LED 与 ESD 钳位排查要点',
   },
   'proj-l1': {
-    title: 'Level 1 系统架构：2 层 USB-C 供电与双路隔离串口调试板',
-    caption: 'USB 90Ω 差分与 ESD 防护入口，经双路数字隔离器跨越 ≥2.5mm 爬电隔离带输出独立串口',
+    title: 'Level 1 · 单路隔离 TTL 串口的供电与信号路径',
+    caption: 'TP1、TP2、TP3 对 GND_USB 测量。换到副边时，黑表笔改接 GND_ISO。断电后切换 JP1，重新上电确认 VDD2 跟随所选电源。',
   },
   'proj-l2': {
     title: 'Level 2 系统架构：4 层 STM32 + RMII 以太网 + 隔离 RS485 工控核心板',
-    caption: '24V→5V→3.3V 双级电源、STM32F407 主控、50MHz RMII 网口（变压器下挖空）与三级防雷 RS485',
+    caption: '仅按受控 24 V 台架练习。先验证输入裕量，再检查 5 V 和 3.3 V、50 MHz RMII 时钟与隔离 RS485。',
   },
   'proj-l3': {
     title: 'Level 3 系统架构：6 层 Artix-7 FPGA + 高速总线工业测试主控板（SI-V300）',
-    caption: 'LTM4657/LTM4656 模块电源 + TB_PG 联锁、CDCDB800 PCIe 时钟扇出与 FGG484 BGA 高速通道',
+    caption: '教学假设为 24V_BUS 经前级产生独立 12V_BUS。LTM4657 从负载端采样，LTM4656 用 VFB 设定 31 V。实板前级须查原图。',
   },
 };
 
@@ -638,43 +638,43 @@ function TbPgChainSvg() {
         GND
       </text>
       <text x={270} y={237} textAnchor="middle" fill="var(--muted)" fontSize={10}>
-        排查口诀：9 路并联时若 TB_PG 被拉低，不可只测总轨，需逐路断开/测光耦输入侧定位故障源
+        先核对每路输入和设计状态。检查联锁须遵守设备流程，禁止带电拆改或旁路联锁。
       </text>
 
       {/* Right: CF3_LED & ESD 0.64V Debug */}
       <rect x={520} y={18} width={322} height={230} rx={12} fill="var(--panel)" stroke="var(--border-strong)" strokeWidth={1.4} />
       <text x={538} y={40} fill="var(--text)" fontSize={12.5} fontWeight={700}>
-        板级 Debug：CF3_LED 与 ESD 0.64V 旁路
+        CF3_LED 不亮，能从读数确定什么？
       </text>
 
       {/* LED Circuit */}
       <rect x={542} y={56} width={278} height={82} rx={8} fill="var(--elevated)" stroke="var(--green)" strokeWidth={1.3} />
       <text x={556} y={76} fill="var(--green)" fontSize={11} fontWeight={700}>
-        低边驱动 LED 欧姆定律铁证（CF3_LED）
+        先测 330 Ω 限流电阻两端
       </text>
       <text x={556} y={96} fill="var(--text)" fontSize={10.5} fontFamily="var(--font-mono)">
-        3.3V ─[R]─(阳极 A)─▶|─(阴极 K)─[Driver]
+        3.30 V ─[330 Ω]─ 3.30 V (A) → LED → 0 V (K)
       </text>
       <text x={556} y={116} fill="var(--muted)" fontSize={10}>
-        若实测 A=3.30V 且 K=0.00V 却不亮：回路压差满载
+        压降约 0 V，支路电流在测量分辨率内接近零。
       </text>
       <text x={556} y={131} fill="var(--amber)" fontSize={10} fontWeight={600}>
-        → 必为 LED 焊反 / 虚焊 / 内部开路（与前级逻辑无关）
+        查极性、开路与焊点，再检查阴极是否对地短路。
       </text>
 
       {/* ESD Bypass */}
       <rect x={542} y={150} width={278} height={84} rx={8} fill="var(--elevated)" stroke="var(--amber)" strokeWidth={1.3} />
       <text x={556} y={170} fill="var(--amber)" fontSize={11} fontWeight={700}>
-        万用表二极管档 0.64V 在路测量陷阱
+        阴极为 0 V 不能证明 FPGA 配置成功
       </text>
       <text x={556} y={190} fill="var(--muted)" fontSize={10}>
-        未焊掉器件在路测到 0.64V，往往只是芯片 IO 内部
+        检查驱动输入、DONE、INIT_B 和上电时序。
       </text>
       <text x={556} y={206} fill="var(--muted)" fontSize={10}>
-        ESD 保护二极管导通压降，而非目标光耦/LED 完好！
+        断电放电后，在路测得 0.64 V 可能来自 ESD 旁路。
       </text>
       <text x={556} y={223} fill="var(--accent)" fontSize={10} fontWeight={600}>
-        → 先目检弯针/连锡，再结合上电各节点电位交叉验证
+        另核对 LED 极性及独立器件测量结果。
       </text>
     </svg>
   );
@@ -682,52 +682,85 @@ function TbPgChainSvg() {
 
 function ProjectL1Svg() {
   return (
-    <svg viewBox="0 0 860 220" role="img" aria-label="Level 1 USB-C 双路隔离串口板框图">
-      {/* Isolation barrier */}
-      <line x1={474} y1={18} x2={474} y2={204} stroke="var(--amber)" strokeWidth={2.2} strokeDasharray="7 5" />
-      <rect x={410} y={182} width={128} height={22} rx={10} fill="var(--amber-soft)" stroke="var(--amber)" />
-      <text x={474} y={197} textAnchor="middle" fill="var(--amber)" fontSize={10} fontWeight={700}>
-        隔离带 ≥ 2.5mm 爬电
-      </text>
+    <svg viewBox="0 0 860 282" role="img" aria-label="CP2102N 单路隔离串口。TP1 经保险丝到 TP2 供电，TP1 经分压到 TP3 检测。副边 JP1 选择 VDD2 电压。">
+      <path d="M544 10 V251" stroke="var(--amber)" strokeWidth={2} strokeDasharray="6 5" />
+      <g fontSize={11} textAnchor="middle" fontWeight={600}>
+        <text x={257} y={272} fill="var(--accent)">原边 · GND_USB</text>
+        <text x={544} y={272} fill="var(--amber)">隔离带</text>
+        <text x={731} y={272} fill="var(--green)">副边 · GND_ISO</text>
+      </g>
 
-      {/* Primary Side */}
-      <rect x={24} y={40} width={126} height={112} rx={8} fill="var(--panel)" stroke="var(--accent)" strokeWidth={1.6} />
-      <text x={87} y={66} textAnchor="middle" fill="var(--text)" fontSize={12} fontWeight={700}>USB-C 16Pin</text>
-      <text x={87} y={88} textAnchor="middle" fill="var(--accent)" fontSize={10} fontFamily="var(--font-mono)">5.1kΩ CC1/CC2</text>
-      <text x={87} y={108} textAnchor="middle" fill="var(--muted)" fontSize={10}>USBLC6-2SC6 ESD</text>
-      <text x={87} y={128} textAnchor="middle" fill="var(--muted)" fontSize={10}>D+/D- 90Ω 差分</text>
+      {/* TP1 feeds the divider before F1. TP2 powers the bridge and the isolated supply. */}
+      <g stroke="var(--amber)" strokeWidth={2} fill="none">
+        <path d="M116 51 H212 M262 51 H476 M287 51 V113 H312" />
+        <path d="M148 51 V85 M148 117 V177 M148 209 V229 M148 148 H312" />
+        <path d="M136 229 H160 M140 234 H156 M144 239 H152" />
+      </g>
+      <g fill="var(--panel)" stroke="var(--amber)" strokeWidth={1.5}>
+        <rect x={212} y={40} width={50} height={22} rx={3} />
+        <rect x={140} y={85} width={16} height={32} />
+        <rect x={140} y={177} width={16} height={32} />
+      </g>
+      <g fill="var(--amber)">
+        <circle cx={148} cy={51} r={4} />
+        <circle cx={287} cy={51} r={4} />
+        <circle cx={148} cy={148} r={4} />
+      </g>
+      <g fill="var(--text)" fontSize={11.5}>
+        <text x={148} y={22} textAnchor="middle" fontWeight={700}>TP1 · 5.00 V</text>
+        <text x={148} y={38} textAnchor="middle">VBUS_RAW</text>
+        <text x={237} y={55} textAnchor="middle">F1</text>
+        <text x={287} y={34} fontWeight={700}>TP2 · 5V_USB</text>
+        <text x={169} y={105}>22.1 kΩ</text>
+        <text x={169} y={197}>47.5 kΩ</text>
+        <text x={170} y={138} fontWeight={700}>TP3 · 3.41 V</text>
+      </g>
 
-      <rect x={188} y={24} width={144} height={66} rx={8} fill="var(--panel)" stroke="var(--green)" strokeWidth={1.6} />
-      <text x={260} y={48} textAnchor="middle" fill="var(--green)" fontSize={11.5} fontWeight={700}>电源转换与切换</text>
-      <text x={260} y={68} textAnchor="middle" fill="var(--muted)" fontSize={10}>5V→3.3V / 5V 可选 + 保险丝</text>
+      {/* USB data, primary UART, isolated UART. */}
+      <path d="M65 219 V248 H381 V227 M446 165 H476 M446 199 H476 M612 165 H658 M612 199 H658"
+        fill="none" stroke="var(--accent)" strokeWidth={2} />
+      <rect x={14} y={30} width={102} height={189} rx={8} fill="var(--panel)" stroke="var(--accent)" strokeWidth={1.5} />
+      <g textAnchor="middle" fill="var(--text)" fontSize={11}>
+        <text x={65} y={55} fill="var(--amber)">VBUS</text>
+        <text x={65} y={88} fontSize={13} fontWeight={700}>USB-C</text>
+        <text x={65} y={115}>CC1、CC2</text>
+        <text x={65} y={134}>各 5.1 kΩ 下拉</text>
+        <text x={65} y={184}>D+ / D−</text>
+        <text x={65} y={203} fill="var(--accent)">ESD 保护</text>
+      </g>
+      <rect x={312} y={82} width={134} height={145} rx={8} fill="var(--panel)" stroke="var(--accent)" strokeWidth={1.5} />
+      <g fill="var(--text)" fontSize={11.5}>
+        <text x={379} y={99} fontWeight={700} textAnchor="middle">CP2102N</text>
+        <text x={320} y={118} fill="var(--amber)">VREGIN 供电</text>
+        <text x={320} y={152} fill="var(--amber)">VBUS 检测</text>
+        <text x={435} y={169} textAnchor="end">TXD →</text>
+        <text x={435} y={203} textAnchor="end">RXD ←</text>
+        <text x={322} y={219} fill="var(--accent)">D+ / D−</text>
+      </g>
 
-      <rect x={188} y={106} width={144} height={66} rx={8} fill="var(--panel)" stroke="var(--accent)" strokeWidth={1.6} />
-      <text x={260} y={130} textAnchor="middle" fill="var(--accent)" fontSize={11.5} fontWeight={700}>USB 转双串口芯片</text>
-      <text x={260} y={150} textAnchor="middle" fill="var(--muted)" fontSize={10}>CP2102N / CH343P</text>
-
-      {/* Isolator */}
-      <rect x={392} y={42} width={164} height={124} rx={8} fill="var(--panel)" stroke="var(--amber)" strokeWidth={1.8} />
-      <text x={474} y={70} textAnchor="middle" fill="var(--amber)" fontSize={12} fontWeight={700}>数字隔离 + 隔离电源</text>
-      <text x={474} y={94} textAnchor="middle" fill="var(--text)" fontSize={10.5} fontFamily="var(--font-mono)">ADuM1201 / CA-IS3722</text>
-      <text x={474} y={116} textAnchor="middle" fill="var(--muted)" fontSize={10}>B0505S 隔离 DC-DC</text>
-      <text x={474} y={138} textAnchor="middle" fill="var(--muted)" fontSize={10}>GND_USB ≠ GND_ISO</text>
-
-      {/* Secondary Side */}
-      <rect x={614} y={32} width={220} height={62} rx={8} fill="var(--panel)" stroke="var(--green)" strokeWidth={1.5} />
-      <text x={724} y={56} textAnchor="middle" fill="var(--text)" fontSize={12} fontWeight={700}>隔离通道 1：TTL UART</text>
-      <text x={724} y={76} textAnchor="middle" fill="var(--muted)" fontSize={10}>3.3V / 5V 跳线 + TX/RX 指示 LED</text>
-
-      <rect x={614} y={112} width={220} height={62} rx={8} fill="var(--panel)" stroke="var(--accent)" strokeWidth={1.5} />
-      <text x={724} y={136} textAnchor="middle" fill="var(--text)" fontSize={12} fontWeight={700}>隔离通道 2：RS232 / TTL</text>
-      <text x={724} y={156} textAnchor="middle" fill="var(--muted)" fontSize={10}>防反接排针 + TVS 静电防护</text>
-
-      {/* Wires */}
-      <line x1={150} y1={66} x2={188} y2={57} stroke="var(--green)" strokeWidth={1.8} />
-      <line x1={150} y1={120} x2={188} y2={138} stroke="var(--accent)" strokeWidth={1.8} />
-      <line x1={332} y1={57} x2={392} y2={76} stroke="var(--green)" strokeWidth={1.8} />
-      <line x1={332} y1={138} x2={392} y2={128} stroke="var(--accent)" strokeWidth={1.8} />
-      <line x1={556} y1={76} x2={614} y2={63} stroke="var(--green)" strokeWidth={1.8} />
-      <line x1={556} y1={128} x2={614} y2={143} stroke="var(--accent)" strokeWidth={1.8} />
+      {/* Both isolation components straddle the fence. The selector remains on the secondary. */}
+      <path d="M612 51 H658 M749 98 V115 H587 V130" stroke="var(--green)" strokeWidth={2} fill="none" />
+      <g fill="var(--panel)" strokeWidth={1.5}>
+        <rect x={476} y={24} width={136} height={54} rx={8} stroke="var(--amber)" />
+        <rect x={476} y={130} width={136} height={97} rx={8} stroke="var(--amber)" />
+        <rect x={658} y={12} width={184} height={86} rx={8} stroke="var(--green)" />
+        <rect x={658} y={130} width={184} height={97} rx={8} stroke="var(--green)" />
+      </g>
+      <g textAnchor="middle" fontSize={11.5} fill="var(--text)">
+        <text x={544} y={46} fill="var(--amber)" fontWeight={700}>B0505S</text>
+        <text x={544} y={64}>隔离电源</text>
+        <text x={544} y={148} fill="var(--amber)" fontWeight={700}>ADuM1201</text>
+        <text x={544} y={169}>VIB → VOB</text>
+        <text x={544} y={203}>VOA ← VIA</text>
+        <text x={750} y={33} fill="var(--green)" fontWeight={700}>JP1 · 副边电平</text>
+        <text x={750} y={52}>5V_ISO 或稳压后 3V3_ISO</text>
+        <text x={750} y={70}>中脚 VCC_IO → VDD2</text>
+        <text x={750} y={87} fill="var(--green)">默认 3.3 V</text>
+        <text x={750} y={149} fill="var(--green)" fontWeight={700}>单路 TTL 串口</text>
+        <text x={750} y={169}>TXD_ISO → TXD</text>
+        <text x={750} y={203}>RXD_ISO ← RXD</text>
+        <text x={750} y={219} fill="var(--muted)">回环时短接 TXD 和 RXD</text>
+      </g>
     </svg>
   );
 }
@@ -737,15 +770,15 @@ function ProjectL2Svg() {
     <svg viewBox="0 0 860 230" role="img" aria-label="Level 2 STM32 RMII 以太网与隔离 RS485 框图">
       {/* Power */}
       <rect x={20} y={24} width={170} height={82} rx={8} fill="var(--panel)" stroke="var(--amber)" strokeWidth={1.6} />
-      <text x={105} y={48} textAnchor="middle" fill="var(--amber)" fontSize={12} fontWeight={700}>24V 工业输入保护</text>
-      <text x={105} y={68} textAnchor="middle" fill="var(--muted)" fontSize={10}>TVS + 防反接 + 共模电感</text>
-      <text x={105} y={88} textAnchor="middle" fill="var(--text)" fontSize={10.5} fontFamily="var(--font-mono)">24V → 5V → 3.3V</text>
+      <text x={105} y={48} textAnchor="middle" fill="var(--amber)" fontSize={12} fontWeight={700}>受控 24 V 台架供电</text>
+      <text x={105} y={68} textAnchor="middle" fill="var(--muted)" fontSize={10}>先核输入峰值与保护裕量</text>
+      <text x={105} y={88} textAnchor="middle" fill="var(--text)" fontSize={10.5} fontFamily="var(--font-mono)">24 V → 5 V → 3.3 V</text>
 
       {/* Debug / Clock */}
       <rect x={20} y={126} width={170} height={78} rx={8} fill="var(--panel)" stroke="var(--border-strong)" strokeWidth={1.4} />
       <text x={105} y={150} textAnchor="middle" fill="var(--text)" fontSize={11.5} fontWeight={700}>晶振 / SWD / 复位</text>
       <text x={105} y={170} textAnchor="middle" fill="var(--muted)" fontSize={10}>8MHz + 25MHz 包地走线</text>
-      <text x={105} y={188} textAnchor="middle" fill="var(--muted)" fontSize={10}>10Pin SWD + 看门狗</text>
+      <text x={105} y={188} textAnchor="middle" fill="var(--muted)" fontSize={10}>4Pin SWD 调试排针</text>
 
       {/* MCU */}
       <rect x={244} y={46} width={200} height={138} rx={10} fill="var(--panel)" stroke="var(--accent)" strokeWidth={2} />
@@ -774,8 +807,8 @@ function ProjectL2Svg() {
 
       <rect x={696} y={126} width={144} height={78} rx={8} fill="var(--panel)" stroke="var(--red)" strokeWidth={1.5} />
       <text x={768} y={150} textAnchor="middle" fill="var(--red)" fontSize={12} fontWeight={700}>三级防雷浪涌</text>
-      <text x={768} y={170} textAnchor="middle" fill="var(--muted)" fontSize={10}>GDT + PTC + SMBJ TVS</text>
-      <text x={768} y={188} textAnchor="middle" fill="var(--muted)" fontSize={10}>直连机壳大地 PGND</text>
+      <text x={768} y={170} textAnchor="middle" fill="var(--muted)" fontSize={10}>GDT → PTC → SM712</text>
+      <text x={768} y={188} textAnchor="middle" fill="var(--muted)" fontSize={8.8}>GDT→PGND / TVS→GND_485</text>
 
       {/* Connections */}
       <line x1={190} y1={65} x2={244} y2={88} stroke="var(--amber)" strokeWidth={1.8} />
@@ -792,11 +825,14 @@ function ProjectL3Svg() {
   return (
     <svg viewBox="0 0 860 245" role="img" aria-label="Level 3 6层 Artix-7 FPGA SI-V300 架构框图">
       {/* Power Tree */}
-      <rect x={18} y={20} width={196} height={100} rx={8} fill="var(--panel)" stroke="var(--amber)" strokeWidth={1.6} />
-      <text x={116} y={44} textAnchor="middle" fill="var(--amber)" fontSize={12} fontWeight={700}>模块化电源树（SI-V300）</text>
-      <text x={116} y={64} textAnchor="middle" fill="var(--text)" fontSize={10.5} fontFamily="var(--font-mono)">LTM4657 (8A Buck)</text>
-      <text x={116} y={82} textAnchor="middle" fill="var(--text)" fontSize={10.5} fontFamily="var(--font-mono)">LTM4656 (24V→31V Boost)</text>
-      <text x={116} y={102} textAnchor="middle" fill="var(--muted)" fontSize={10}>时序：1.0V→1.8V→3.3V Kelvin 反馈</text>
+      <rect x={18} y={12} width={228} height={111} rx={8} fill="var(--panel)" stroke="var(--amber)" strokeWidth={1.6} />
+      <g textAnchor="middle" fontSize={11} fill="var(--text)">
+        <text x={132} y={31} fill="var(--amber)" fontWeight={700}>24V_BUS 分两路 · 教学假设</text>
+        <text x={132} y={53}>前级 → 12V_BUS → LTM4657</text>
+        <text x={132} y={70} fill="var(--accent)">VOSNS± 取样于 FPGA 负载端</text>
+        <text x={132} y={91}>24V_BUS → LTM4656 → 31 V</text>
+        <text x={132} y={108} fill="var(--green)">VFB 外接设定电阻到地</text>
+      </g>
 
       {/* TB_PG Interlock */}
       <rect x={18} y={136} width={196} height={88} rx={8} fill="var(--panel)" stroke="var(--red)" strokeWidth={1.5} />
@@ -811,7 +847,7 @@ function ProjectL3Svg() {
       <text x={392} y={114} textAnchor="middle" fill="var(--muted)" fontSize={10.5}>6 层板 / 1.0mm BGA 十字通道扇出</text>
       <text x={392} y={136} textAnchor="middle" fill="var(--muted)" fontSize={10.5}>NSMD 焊盘 + Region 4/4mil 规则</text>
       <text x={392} y={158} textAnchor="middle" fill="var(--green)" fontSize={10.5}>MT25QL256 QSPI Flash + JTAG 链</text>
-      <text x={392} y={182} textAnchor="middle" fill="var(--amber)" fontSize={10}>Bank 0/14/15/34/35 独立供电去耦</text>
+      <text x={392} y={182} textAnchor="middle" fill="var(--amber)" fontSize={10}>核对各 Bank 的供电与去耦</text>
 
       {/* High-speed Clock */}
       <rect x={574} y={20} width={264} height={94} rx={8} fill="var(--panel)" stroke="var(--green)" strokeWidth={1.6} />
@@ -828,7 +864,7 @@ function ProjectL3Svg() {
       <text x={706} y={212} textAnchor="middle" fill="var(--muted)" fontSize={10}>完整上电核验 / 示波器接地弹簧测点</text>
 
       {/* Connecting Lines */}
-      <line x1={214} y1={70} x2={274} y2={92} stroke="var(--amber)" strokeWidth={2} />
+      <line x1={246} y1={61} x2={274} y2={61} stroke="var(--amber)" strokeWidth={2} />
       <line x1={214} y1={180} x2={274} y2={166} stroke="var(--red)" strokeWidth={2} />
       <line x1={510} y1={92} x2={574} y2={67} stroke="var(--green)" strokeWidth={2} />
       <line x1={510} y1={166} x2={574} y2={176} stroke="var(--accent)" strokeWidth={2} />

@@ -6,6 +6,7 @@ import {
   Calculator,
   CheckCircle2,
   CircuitBoard,
+  ClipboardCheck,
   Download,
   GitBranch,
   GraduationCap,
@@ -20,6 +21,7 @@ import { LESSONS, STAGES } from '../data/curriculum';
 import { CIRCUIT_BLOCKS } from '../data/circuitBlocks';
 import { COMPOSITE_CIRCUITS } from '../data/compositeCircuits';
 import { SENIOR_TOPICS } from '../data/seniorTopics';
+import { LABS, labById } from '../data/engineeringLabs';
 import { PROJECTS } from '../data/projects';
 import { QUIZ_QUESTIONS } from '../data/quiz';
 import {
@@ -48,6 +50,10 @@ function describeLastVisited(last: LastVisitedState): { badge: string; title: st
         title: `${lesson.code} ${lesson.title}`,
         detail: `直接回到该节正文并默认折叠目录（预计 ${lesson.durationMin} 分钟），随时可点击展开目录。`,
       };
+    }
+    case 'labs': {
+      const lab = labById(last.labId);
+      return { badge: '接着上次学 · 独立工程实训', title: lab.title, detail: lab.phase + ' · 继续作答或补充交付记录。' };
     }
     case 'projects': {
       const proj = PROJECTS.find((p) => p.id === last.projectId) ?? PROJECTS[0];
@@ -254,6 +260,10 @@ export const Dashboard: React.FC<DashboardProps> = ({
           >
             <BookOpen size={15} />
             <span>推荐下一课 {nextLesson.code}</span>
+          </button>
+          <button type="button" className="btn" onClick={() => onNavigate('labs')}>
+            <ClipboardCheck size={15} className="text-green" />
+            <span>独立工程实训 · {LABS.length} 关</span>
           </button>
           <button type="button" className="btn" onClick={() => onNavigate('circuits')}>
             <CircuitBoard size={15} />

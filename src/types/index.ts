@@ -5,6 +5,7 @@ export type NavSection =
   | 'composite'
   | 'senior'
   | 'projects'
+  | 'labs'
   | 'cheatsheet'
   | 'calculators'
   | 'automation'
@@ -431,6 +432,7 @@ export interface UserProgress {
   masteredComposites?: string[];
   masteredSeniorTopics?: string[];
   lessonNotes: Record<string, string>;
+  labResponses?: Record<string, string[]>;
   projectChecks: Record<string, string[]>;
   projectStepStatus?: Record<string, Record<string, StepProgressStatus>>;
   quizHistory: {

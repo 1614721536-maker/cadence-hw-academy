@@ -32,6 +32,8 @@ import { CurriculumView } from './components/CurriculumView';
 import { CircuitBlocksView } from './components/CircuitBlocksView';
 import { CompositeCircuitsView } from './components/CompositeCircuitsView';
 import { SeniorTopicsView } from './components/SeniorTopicsView';
+import { EngineeringLabs } from './components/EngineeringLabs';
+import { LAB_GROUP, labById } from './data/engineeringLabs';
 import { ProjectsLab, type ProjectTab } from './components/ProjectsLab';
 import { PROJECTS } from './data/projects';
 import { CheatsheetView } from './components/CheatsheetView';
@@ -63,6 +65,7 @@ export const App: React.FC = () => {
     useState<CompositeCircuitId>('comp-power-tree-24v');
   const [selectedSeniorTopicId, setSelectedSeniorTopicId] =
     useState<SeniorTopicId>('sr-bode-stability');
+  const [labId, setLabId] = useState(() => labById(lastVisited?.labId).id);
   const [selectedProjectId, setSelectedProjectId] = useState<string>('proj-l0');
   const [projectTab, setProjectTab] = useState<ProjectTab>('arch');
   const [projectReturnCtx, setProjectReturnCtx] = useState<{
@@ -113,6 +116,7 @@ export const App: React.FC = () => {
   const buildLastVisited = useCallback(
     (scrollOverride?: number): LastVisitedState => ({
       section: activeSection,
+      labId,
       lessonId: selectedLessonId,
       projectId: selectedProjectId,
       projectTab,
@@ -129,6 +133,7 @@ export const App: React.FC = () => {
     }),
     [
       activeSection,
+      labId,
       selectedLessonId,
       selectedProjectId,
       projectTab,
@@ -438,6 +443,7 @@ export const App: React.FC = () => {
 
   const handleResumeLastVisited = useCallback(() => {
     if (!lastVisited || lastVisited.section === 'dashboard') return;
+    if (lastVisited.labId) setLabId(labById(lastVisited.labId).id);
     if (lastVisited.lessonId) setSelectedLessonId(lastVisited.lessonId);
     if (lastVisited.projectId) setSelectedProjectId(lastVisited.projectId);
     if (lastVisited.projectTab) setProjectTab(lastVisited.projectTab);
@@ -512,6 +518,12 @@ export const App: React.FC = () => {
     setActiveCalcTab(tab);
     setActiveSection('calculators');
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
+  const handleOpenLab = useCallback((id: string) => {
+    setLabId(labById(id).id);
+    setActiveSection('labs');
+    window.scrollTo({ top: 0, behavior: 'auto' });
   }, []);
 
   const handleOpenProject = useCallback((projectId: string) => {
@@ -676,6 +688,21 @@ export const App: React.FC = () => {
             />
           )}
 
+          {activeSection === 'labs' && (
+            <EngineeringLabs
+              key={labId}
+              labId={labId}
+              progress={progress}
+              onSelect={handleOpenLab}
+              onOpenLesson={handleOpenLessonFromDashboard}
+              onNote={handleUpdateLessonNote}
+              onAnswers={(id, answers) => updateProgress(prev => ({
+                ...prev, labResponses: { ...prev.labResponses, [id]: answers },
+              }))}
+              onPass={id => handleUpdateProjectStepStatus(LAB_GROUP, id, 'guided')}
+            />
+          )}
+
           {activeSection === 'projects' && (
             <ProjectsLab
               selectedProjectId={selectedProjectId}
@@ -740,6 +767,7 @@ export const App: React.FC = () => {
         onOpenCompositeCircuit={handleOpenCompositeCircuit}
         onOpenSeniorTopic={handleOpenSeniorTopic}
         onOpenProject={handleOpenProject}
+        onOpenLab={handleOpenLab}
         onOpenCheatsheet={handleOpenCheatsheet}
         onOpenAutomation={handleOpenAutomation}
         onOpenQuizQuestion={handleOpenQuizQuestion}
@@ -748,6 +776,7 @@ export const App: React.FC = () => {
       <TutorDrawer
         studyContext={{
           section: activeSection,
+          labId,
           lessonId: selectedLessonId,
           circuitBlockId: selectedCircuitBlockId,
           compositeCircuitId: selectedCompositeId,

@@ -19,6 +19,7 @@ import { CIRCUIT_BLOCKS } from '../data/circuitBlocks';
 import { COMPOSITE_CIRCUITS } from '../data/compositeCircuits';
 import { COMPOSITE_DESIGN_GUIDES } from '../data/compositeDesignGuides';
 import { SENIOR_TOPICS } from '../data/seniorTopics';
+import { LABS } from '../data/engineeringLabs';
 import { PROJECTS } from '../data/projects';
 import { ALLEGRO_CHEATS, DRC_ERRORS, ORCAD_CHEATS } from '../data/cheatsheet';
 import { BRINGUP_GUIDES } from '../data/bringup';
@@ -32,6 +33,7 @@ interface SearchResult {
     | 'circuit'
     | 'composite'
     | 'senior'
+    | 'lab'
     | 'project'
     | 'selection'
     | 'orcad'
@@ -54,6 +56,7 @@ interface SearchModalProps {
   onOpenCircuitBlock: (blockId: CircuitBlockId) => void;
   onOpenCompositeCircuit?: (compositeId: CompositeCircuitId) => void;
   onOpenSeniorTopic?: (topicId: SeniorTopicId) => void;
+  onOpenLab?: (id: string) => void;
   onOpenProject: (projectId: string) => void;
   onOpenCheatsheet: (tab: CheatCategory, query?: string) => void;
   onOpenAutomation?: (tab?: 'auditor' | 'diff' | 'solver' | 'scripts') => void;
@@ -70,6 +73,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
   onOpenCompositeCircuit,
   onOpenSeniorTopic,
   onOpenProject,
+  onOpenLab,
   onOpenCheatsheet,
   onOpenAutomation,
   onOpenQuizQuestion,
@@ -211,6 +215,15 @@ export const SearchModal: React.FC<SearchModalProps> = ({
       });
     }
 
+    for (const lab of LABS) {
+      items.push({
+        result: {
+          id: 'lab:' + lab.id, kind: 'lab', badge: '实训 · ' + lab.phase,
+          title: lab.title, subtitle: lab.task, targetId: lab.id,
+        },
+        haystack: ['独立工程实训', lab.title, lab.phase, lab.task, lab.keywords, ...lab.steps].join(' ').toLowerCase(),
+      });
+    }
     for (const project of PROJECTS) {
       items.push({
         result: {
@@ -445,6 +458,9 @@ export const SearchModal: React.FC<SearchModalProps> = ({
       case 'senior':
         onOpenSeniorTopic?.(item.targetId as SeniorTopicId);
         break;
+      case 'lab':
+        onOpenLab?.(item.targetId);
+        break;
       case 'project':
         onOpenProject(item.targetId);
         break;
@@ -494,6 +510,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
         return <Layers size={15} className="text-amber" />;
       case 'senior':
         return <Award size={15} className="text-amber" />;
+      case 'lab':
       case 'project':
         return <Layers size={15} className="text-green" />;
       case 'selection':

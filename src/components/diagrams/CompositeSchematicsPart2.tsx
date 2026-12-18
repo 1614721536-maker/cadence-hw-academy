@@ -120,11 +120,11 @@ export const CompositeSchematicPart2: React.FC<Part2Props> = ({
             <ResH cx={570} cy={88} refDes="R1" val="4.7k/0.5W" color={PWR} />
             <line x1={592} y1={88} x2={862} y2={88} stroke={PWR} strokeWidth={2} />
             <line x1={430} y1={132} x2={862} y2={132} stroke={WIRE} strokeWidth={2} />
-            <Dot x={662} y={88} color={PWR} />
-            <Dot x={662} y={132} color={WIRE} />
-            <line x1={662} y1={88} x2={662} y2={94} stroke={WIRE} strokeWidth={1.5} />
-            <CapV cx={662} cy={110} refDes="C1" val="100n/100V" color={GND_COL} />
-            <line x1={662} y1={126} x2={662} y2={132} stroke={WIRE} strokeWidth={1.5} />
+            <Dot x={488} y={88} color={PWR} />
+            <Dot x={488} y={132} color={WIRE} />
+            <line x1={488} y1={88} x2={488} y2={94} stroke={WIRE} strokeWidth={1.5} />
+            <CapV cx={488} cy={110} refDes="C1" val="100n/100V" color={GND_COL} />
+            <line x1={488} y1={126} x2={488} y2={132} stroke={WIRE} strokeWidth={1.5} />
             <Dot x={766} y={88} color={WARN} />
             <Dot x={766} y={132} color={WARN} />
             <line x1={766} y1={88} x2={766} y2={92} stroke={WARN} strokeWidth={1.6} />
@@ -133,8 +133,8 @@ export const CompositeSchematicPart2: React.FC<Part2Props> = ({
             <g data-schematic-part="J1">
               <rect x={862} y={64} width={82} height={92} rx={6} fill={ELEV} stroke={PWR} strokeWidth={2} />
               <text x={903} y={96} textAnchor="middle" fill={WIRE} fontSize={10} fontFamily="var(--font-mono)" fontWeight={700}>J1 · DI</text>
-              <text x={903} y={114} textAnchor="middle" fill={PWR} fontSize={8.2} fontFamily="var(--font-mono)">24V / COM</text>
-              <text x={903} y={130} textAnchor="middle" fill={MUTED} fontSize={7.8} fontFamily="var(--font-mono)">现场开关量</text>
+              <text x={903} y={114} textAnchor="middle" fill={PWR} fontSize={8.2} fontFamily="var(--font-mono)">DI / COM</text>
+              <text x={903} y={130} textAnchor="middle" fill={MUTED} fontSize={7.8} fontFamily="var(--font-mono)">|ΔV| = 24V</text>
             </g>
           </g>
 
@@ -150,22 +150,22 @@ export const CompositeSchematicPart2: React.FC<Part2Props> = ({
             <g data-schematic-part="U3">
               <rect x={304} y={238} width={126} height={78} rx={7} fill={PANEL} stroke={GND_COL} strokeWidth={2} />
               <text x={367} y={266} textAnchor="middle" fill={GND_COL} fontSize={9.5} fontFamily="var(--font-mono)" fontWeight={700}>U3 · 隔离驱动</text>
-              <text x={367} y={282} textAnchor="middle" fill={MUTED} fontSize={8} fontFamily="var(--font-mono)">光耦 / PhotoMOS</text>
-              <text className="svg-part-val" x={367} y={297} textAnchor="middle" fill={GND_COL} fontSize={7.2} fontFamily="var(--font-mono)">PC817 / TLP222A</text>
+              <text x={367} y={282} textAnchor="middle" fill={MUTED} fontSize={8} fontFamily="var(--font-mono)">晶体管光耦</text>
+              <text className="svg-part-val" x={367} y={297} textAnchor="middle" fill={GND_COL} fontSize={7.2} fontFamily="var(--font-mono)">PC817</text>
             </g>
             <line x1={332} y1={316} x2={332} y2={336} stroke={GND_COL} strokeWidth={1.5} />
             <Gnd x={332} y={336} label="GND" />
-            <Vcc x={402} y={224} label="+12/24V" />
+            <Vcc x={402} y={224} label="+12V_DRV" />
             <line x1={402} y1={224} x2={402} y2={238} stroke={PWR} strokeWidth={1.5} />
             <line x1={430} y1={296} x2={446} y2={296} stroke={SIG} strokeWidth={1.8} />
             <ResH cx={468} cy={296} refDes="R3" val="100Ω" />
-            <line x1={490} y1={296} x2={520} y2={296} stroke={SIG} strokeWidth={1.8} />
+            <path d="M 490 296 H 514 V 294 H 520" fill="none" stroke={SIG} strokeWidth={1.8} />
             <Dot x={506} y={296} color={SIG} />
             <ResV cx={506} cy={318} refDes="R4" val="20k" labelLeft={true} />
             <Gnd x={506} y={340} label="FLD_GND" />
-            <NmosSym cx={546} cy={288} refDes="Q1" part="BSS123" />
+            <NmosSym cx={546} cy={288} refDes="Q1" part="BSS123" labelPos="top-left" />
             <line x1={554} y1={314} x2={554} y2={342} stroke={GND_COL} strokeWidth={1.8} />
-            <Gnd x={554} y={342} />
+            <Gnd x={554} y={342} label="FLD_GND" />
           </g>
 
           {/* Module D: Relay Coil + Fast-Decay Zener Clamp */}
@@ -185,9 +185,9 @@ export const CompositeSchematicPart2: React.FC<Part2Props> = ({
             <Dot x={644} y={316} color={WARN} />
             <path d="M 554 262 L 554 248 L 606 248 L 606 316 L 722 316" fill="none" stroke={PWR} strokeWidth={2} />
             <line x1={722} y1={232} x2={722} y2={236} stroke={WARN} strokeWidth={1.6} />
-            <DiodeV cx={722} cy={254} kind="standard" up={true} refDes="D3" val="1N4148" color={WARN} />
+            <DiodeV cx={722} cy={254} kind="zener" up={false} refDes="D4" val="24V" color={WARN} />
             <line x1={722} y1={272} x2={722} y2={276} stroke={WARN} strokeWidth={1.6} />
-            <DiodeV cx={722} cy={294} kind="zener" up={false} refDes="D4" val="24V" color={WARN} />
+            <DiodeV cx={722} cy={294} kind="standard" up={true} refDes="D3" val="1N4148W" color={WARN} />
             <line x1={722} y1={312} x2={722} y2={316} stroke={WARN} strokeWidth={1.6} />
             <text x={684} y={334} textAnchor="middle" fill={WARN} fontSize={8} fontFamily="var(--font-mono)">反向串联加速释放</text>
           </g>
@@ -232,7 +232,7 @@ export const CompositeSchematicPart2: React.FC<Part2Props> = ({
         <svg viewBox="0 0 980 385" role="img" aria-label="双电源冗余热切、电子保险丝 eFuse 与窗口监控看门狗联合原理图">
           {/* Module A: Dual Ideal Diode OR-ing */}
           <g {...gProps('blk-oring')}>
-            <ZoneBox show={showZones} x={14} y={20} w={422} h={176} label="A · 双路理想二极管冗余 OR-ing (无感热切)" color={PWR} active={isActive('blk-oring')} />
+            <ZoneBox show={showZones} x={14} y={20} w={422} h={176} label="A · 双路 12V 冗余 OR-ing" color={PWR} active={isActive('blk-oring')} />
             <rect x={28} y={54} width={68} height={38} rx={5} fill={ELEV} stroke={PWR} strokeWidth={1.8} />
             <text x={62} y={77} textAnchor="middle" fill={PWR} fontSize={9} fontFamily="var(--font-mono)" fontWeight={700}>PSU_A</text>
             <rect x={28} y={130} width={68} height={38} rx={5} fill={ELEV} stroke={SIG} strokeWidth={1.8} />
@@ -263,15 +263,15 @@ export const CompositeSchematicPart2: React.FC<Part2Props> = ({
             <line x1={458} y1={108} x2={590} y2={108} stroke={PWR} strokeWidth={2.8} />
             <Dot x={498} y={108} color={WARN} />
             <line x1={498} y1={108} x2={498} y2={120} stroke={WARN} strokeWidth={1.5} />
-            <DiodeV cx={498} cy={138} kind="tvs" refDes="TVS" val="SMBJ13A" labelLeft={true} color={WARN} />
+            <DiodeV cx={498} cy={138} kind="zener" up={true} refDes="TVS" val="SMBJ13A" labelLeft={true} color={WARN} />
             <line x1={498} y1={156} x2={498} y2={166} stroke={GND_COL} strokeWidth={1.5} />
             <Gnd x={498} y={166} />
             <g data-schematic-part="U3">
               <rect x={590} y={58} width={160} height={88} rx={7} fill={PANEL} stroke={WARN} strokeWidth={2} />
               <text x={670} y={84} textAnchor="middle" fill={WARN} fontSize={10} fontFamily="var(--font-mono)" fontWeight={700}>U3 · eFuse</text>
-              <text x={670} y={100} textAnchor="middle" fill={MUTED} fontSize={8.2} fontFamily="var(--font-mono)">TPS25982 (缓启/快断)</text>
+              <text x={670} y={100} textAnchor="middle" fill={MUTED} fontSize={8.2} fontFamily="var(--font-mono)">TPS259824LNRGE</text>
               <text data-schematic-part="R_ILIM / C_DVDT" x={670} y={118} textAnchor="middle" fill={GND_COL} fontSize={7.8} fontFamily="var(--font-mono)">
-                R_ILIM / C_DVDT / FLT#
+                R_ILIM / C_DVDT / PG
               </text>
               <text className="svg-part-val" x={670} y={133} textAnchor="middle" fill={GND_COL} fontSize={7} fontFamily="var(--font-mono)">
                 301Ω(≈5A) · 10nF
@@ -297,33 +297,36 @@ export const CompositeSchematicPart2: React.FC<Part2Props> = ({
 
           {/* Module C: OV/UV Window Comparator */}
           <g {...gProps('blk-win')}>
-            <ZoneBox show={showZones} x={14} y={210} w={322} h={154} label="C · 过压/欠压窗口比较器 (开漏线与)" color={SIG} active={isActive('blk-win')} />
+            <ZoneBox show={showZones} x={14} y={210} w={322} h={154} label="C · 窗口比较器 · V_REF = 2.500V" color={SIG} active={isActive('blk-win')} />
             <ResV cx={62} cy={250} refDes="R1" val="76.8k" labelLeft={true} />
             <ResV cx={62} cy={292} refDes="R2" val="4.22k" labelLeft={true} />
             <ResV cx={62} cy={334} refDes="R3" val="19.1k" labelLeft={true} />
             <Gnd x={62} y={356} />
             <Dot x={62} y={271} color={SIG} />
+            <text x={68} y={265} fill={SIG} fontSize={8} fontFamily="var(--font-mono)">V_H</text>
             <Dot x={62} y={313} color={WARN} />
+            <text x={68} y={325} fill={WARN} fontSize={8} fontFamily="var(--font-mono)">V_L</text>
             <g data-schematic-part="U4A">
-              <rect x={122} y={244} width={118} height={38} rx={5} fill={PANEL} stroke={WARN} strokeWidth={1.6} />
-              <text x={181} y={261} textAnchor="middle" fill={WARN} fontSize={8.5} fontFamily="var(--font-mono)" fontWeight={700}>U4A · OV 比较器</text>
-              <text className="svg-part-val" x={181} y={273} textAnchor="middle" fill={MUTED} fontSize={6.8} fontFamily="var(--font-mono)">LM393 (V_L&lt;V_REF)</text>
+              <rect x={122} y={294} width={118} height={38} rx={5} fill={PANEL} stroke={WARN} strokeWidth={1.6} />
+              <text x={181} y={311} textAnchor="middle" fill={WARN} fontSize={8.5} fontFamily="var(--font-mono)" fontWeight={700}>U4A · OV 比较器</text>
+              <text className="svg-part-val" x={181} y={323} textAnchor="middle" fill={MUTED} fontSize={7.2} fontFamily="var(--font-mono)">V_L(−) &gt; V_REF(+) 时拉低</text>
             </g>
             <g data-schematic-part="U4B">
-              <rect x={122} y={294} width={118} height={38} rx={5} fill={PANEL} stroke={SIG} strokeWidth={1.6} />
-              <text x={181} y={311} textAnchor="middle" fill={SIG} fontSize={8.5} fontFamily="var(--font-mono)" fontWeight={700}>U4B · UV 比较器</text>
-              <text className="svg-part-val" x={181} y={323} textAnchor="middle" fill={MUTED} fontSize={6.8} fontFamily="var(--font-mono)">LM393 (V_H&gt;V_REF)</text>
+              <rect x={122} y={244} width={118} height={38} rx={5} fill={PANEL} stroke={SIG} strokeWidth={1.6} />
+              <text x={181} y={261} textAnchor="middle" fill={SIG} fontSize={8.5} fontFamily="var(--font-mono)" fontWeight={700}>U4B · UV 比较器</text>
+              <text className="svg-part-val" x={181} y={273} textAnchor="middle" fill={MUTED} fontSize={7.2} fontFamily="var(--font-mono)">V_H(+) &lt; V_REF(−) 时拉低</text>
             </g>
             {/* V_H (upper tap) -> U4B (UV); V_L (lower tap) -> U4A (OV) so V_H > V_REF > V_L */}
-            <path d="M 62 271 L 88 271 L 88 313 L 122 313" fill="none" stroke={SIG} strokeWidth={1.4} />
-            <path d="M 62 313 L 104 313 L 104 263 L 122 263" fill="none" stroke={WARN} strokeWidth={1.4} />
-            <path d="M 240 263 L 284 263 L 284 313 L 240 313" fill="none" stroke={GND_COL} strokeWidth={1.8} />
-            <Dot x={284} y={288} color={GND_COL} />
-            <line x1={284} y1={288} x2={364} y2={288} stroke={GND_COL} strokeWidth={1.8} />
-            <g data-schematic-part="R_PU">
-              <text x={308} y={276} textAnchor="middle" fill={GND_COL} fontSize={8} fontFamily="var(--font-mono)" fontWeight={700}>POK+R_PU</text>
-              <text className="svg-part-val" x={308} y={266} textAnchor="middle" fill={GND_COL} fontSize={6.8} fontFamily="var(--font-mono)">10k</text>
-            </g>
+            <path d="M 62 271 H 96 V 263 H 122" fill="none" stroke={SIG} strokeWidth={1.4} />
+            <path d="M 62 313 H 122" fill="none" stroke={WARN} strokeWidth={1.4} />
+            <path d="M 240 263 L 264 263 L 264 313 L 240 313" fill="none" stroke={GND_COL} strokeWidth={1.8} />
+            <Dot x={264} y={288} color={GND_COL} />
+            <line x1={264} y1={288} x2={364} y2={288} stroke={GND_COL} strokeWidth={1.8} />
+            <Dot x={314} y={288} color={GND_COL} />
+            <Vcc x={314} y={240} label="V_PU" />
+            <ResV cx={314} cy={262} refDes="R_PU" val="10k" labelLeft={true} color={GND_COL} />
+            <line x1={314} y1={284} x2={314} y2={288} stroke={GND_COL} strokeWidth={1.5} />
+            <text x={320} y={282} fill={GND_COL} fontSize={8} fontFamily="var(--font-mono)">POK</text>
           </g>
 
           {/* Module D: Multi-Rail Sequencing & Discharge */}

@@ -18,6 +18,7 @@ export interface LastVisitedState {
   lessonId?: string;
   projectId?: string;
   projectTab?: StoredProjectTab;
+  labId?: string;
   circuitBlockId?: CircuitBlockId;
   compositeId?: CompositeCircuitId;
   seniorTopicId?: SeniorTopicId;
@@ -199,6 +200,20 @@ export function parseProgressBackup(rawText: string): BackupParseResult {
     projectChecks[projectId] = uniqueChecks;
   }
 
+  let labResponses: Record<string, string[]> | undefined;
+  if (parsed.labResponses !== undefined) {
+    if (!isPlainObject(parsed.labResponses)) return { ok: false, error: '实训答案格式错误' };
+    labResponses = {};
+    for (const [id, values] of Object.entries(parsed.labResponses)) {
+      if (!isSafeRecordKey(id)) continue;
+      if (!Array.isArray(values) || values.length > 3 ||
+          !values.every(v => typeof v === 'string' && v.length <= 24)) {
+        return { ok: false, error: '实训答案必须是有效的短文本数组' };
+      }
+      labResponses[id] = [...values];
+    }
+  }
+
   let projectStepStatus: Record<string, Record<string, StepProgressStatus>> | undefined;
   if (parsed.projectStepStatus !== undefined) {
     if (!isPlainObject(parsed.projectStepStatus)) {
@@ -275,6 +290,7 @@ export function parseProgressBackup(rawText: string): BackupParseResult {
       ...(masteredComposites !== undefined ? { masteredComposites } : {}),
       ...(masteredSeniorTopics !== undefined ? { masteredSeniorTopics } : {}),
       lessonNotes,
+      ...(labResponses ? { labResponses } : {}),
       projectChecks,
       ...(projectStepStatus !== undefined ? { projectStepStatus } : {}),
       quizHistory: {
@@ -397,6 +413,7 @@ const VALID_SECTIONS = new Set<NavSection>([
   'composite',
   'senior',
   'projects',
+  'labs',
   'cheatsheet',
   'calculators',
   'automation',
@@ -428,6 +445,7 @@ export function loadLastVisited(storage?: StorageLike | null): LastVisitedState 
           : new Date().toISOString(),
     };
     if (typeof parsed.lessonId === 'string') out.lessonId = parsed.lessonId;
+    if (typeof parsed.labId === 'string') out.labId = parsed.labId;
     if (typeof parsed.projectId === 'string') out.projectId = parsed.projectId;
     if (typeof parsed.projectTab === 'string' && VALID_PROJECT_TABS.has(parsed.projectTab as StoredProjectTab)) {
       out.projectTab = parsed.projectTab as StoredProjectTab;

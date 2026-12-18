@@ -23,8 +23,8 @@ export const COMPOSITE_CIRCUITS_2: CompositeCircuit[] = [
     partCount: 23,
     combinedCount: 5,
     blindReadStrategy: [
-      '先找贯穿整张图中央的「竖直隔离沟槽」：横跨缝隙的只有上排光耦 U1（输入）与下排 PhotoMOS / 驱动光耦 U3（输出）。左侧是洁净 MCU 逻辑域（+3V3 / GND），右侧是恶劣的现场 24V / 交流负载域（FLD_GND）。',
-      '看上半条 DI（数字输入）从右向左读：端子 J1 → 双向 TVS（D1）与限流滤波（R1/C1）→ 双向反并联 LED 光耦 U1 → 左侧上拉 R2 与施密特反相器 U2 整形进 MCU。',
+      '先找隔离边界。上排 U1 把现场输入传到 MCU，下排 U3 把控制指令传到现场。左边参考 GND，右下驱动级参考 FLD_GND。右上 J1 的 COM 随传感器输出类型选择，不能默认接地。',
+      '上半条 DI 从右向左读。J1 两端并联双向 TVS D1，R1 串入输入，C1 跨接 U1 的两颗反并联 LED。副边由 R2 上拉，经施密特反相器 U2 送入 MCU。',
       '看下半条 DO（数字输出）从左向右读：MCU → 隔离驱动 U3 → 低边 NMOS（Q1，带 G 极下拉防开机误吸合）→ 继电器线圈 K1（并接 D3 续流 + D4 稳压管快断钳位）→ 最右侧触点并 RC 吸收网络（R_SN/C_SN）与端口 TVS/保险丝出 J2。',
       '盯住两个“老工程师才知道”的细节：一是 K1 线圈旁为什么比教科书多了一颗反向串联的稳压管 D4（加速释放防触点粘连）；二是触点端为什么并着 R_SN/C_SN（专灭感性拉弧）。',
     ],
@@ -36,27 +36,27 @@ export const COMPOSITE_CIRCUITS_2: CompositeCircuit[] = [
         refdes: ['J1 (DI/COM)', 'D1 (TVS)', 'R1 (限流)', 'C1 (抗扰)'],
         role: '将外部 24V 开关量转为安全稳定的 LED 驱动电流，同时滤除长线干扰与静电浪涌。',
         principle:
-          'R1 限制流过光耦原边 LED 的电流并承担主要热耗；C1 与 R1 构成硬件低通滤波器，把机柜变频器耦合到几十米长线上的窄脉冲毛刺与机械限位开关弹跳提前拦截在光耦门外。',
+          'R1 限制稳态 LED 电流。假设 DI 与 COM 的压差幅值为 24V、LED 正向压降为 1.2V，则 I_F≈22.8V/4.7kΩ≈4.85mA，R1 耗散约 0.111W。C1 在 LED 导通前与 R1 形成低通，仍需按输入波形验证抗干扰能力。',
         linkedCircuitId: 'esd-tvs-protect',
       },
       {
         id: 'blk-di-opto',
         tag: '模块 B',
         title: '双向光耦隔离与施密特整形',
-        refdes: ['U1 (PC814/TLP291)', 'R2 (上拉)', 'C2', 'U2 (74LVC1G14)'],
+        refdes: ['U1 (PC814)', 'R2 (上拉)', 'C2', 'U2 (74LVC1G14)'],
         role: '电气隔离现场高压并同时兼容 NPN/PNP 接法，再把缓慢边沿整成陡峭方波。',
         principle:
-          'U1 内部自带两颗反并联发光二极管，无论外部 COM 接正（PNP/漏型）还是接负（NPN/源型），只要压差达标总有一颗点亮；由于光耦关断边沿缓慢，R2/C2 后的信号必须经带滞回窗口的施密特触发器 U2 整形，防止 MCU 在逻辑门槛附近发生多重误中断。',
+          'PNP 传感器向 DI 供电，COM 接 0V，电流从 DI 经 R1、U1 流向 COM。NPN 传感器将 DI 拉低，COM 接 +24V，电流从 COM 经 U1 的另一颗 LED、R1 流向 DI。两种接法中，正向导通的 LED 都把另一颗的反向电压限制在约一个正向压降。',
         linkedCircuitId: 'opto-iso',
       },
       {
         id: 'blk-do-drv',
         tag: '模块 C',
         title: '隔离驱动与低边开关',
-        refdes: ['U3 (光耦/PhotoMOS)', 'R3 (栅阻)', 'R4 (下拉)', 'Q1 (NMOS)'],
-        role: '在完全隔离前提下，将弱逻辑指令转为足以驱动大电流线圈的低阻开关（或由 PhotoMOS 直接无触点输出）。',
+        refdes: ['U3 (PC817)', 'R3 (栅阻)', 'R4 (下拉)', 'Q1 (NMOS)'],
+        role: '由 U3 隔离 MCU 指令，通过 Q1 驱动 K1 的 24V 线圈。',
         principle:
-          'MCU 高阻复位期间，R4 强制把 Q1 栅极拉死在低电平，确保现场继电器/电磁阀绝不出现开机瞬间“啪嗒”误动作；若是小电流 ATE 信号切换，则可直接用无机械磨损的 PhotoMOS 替代继电器。',
+          'U3 截止时 R4 下拉 Q1 栅极。U3 导通时从 12V 驱动轨经 R3 抬高栅极，Q1 接通线圈回路。改用光继电器切换信号时，须单独校核常开或常闭状态、负载电压和导通压降。',
         linkedCircuitId: 'nmos-lowside',
       },
       {
@@ -86,11 +86,11 @@ export const COMPOSITE_CIRCUITS_2: CompositeCircuit[] = [
         label: 'DI 双向输入与整形链',
         kind: 'control',
         summary: '现场 24V 传感器信号如何安全跨过隔离带变成干净 MCU 电平。',
-        pathChain: ['J1 (24V / COM)', 'D1 浪涌钳位', 'R1 限流 + C1 滤波', 'U1 双向光耦', 'R2 上拉', 'U2 施密特整形', 'MCU_DI'],
+        pathChain: ['J1 (DI / COM)', 'D1 并联防护', 'R1 限流、C1 并联滤波', 'U1 双向光耦', 'R2 上拉', 'U2 施密特整形', 'MCU_DI'],
         highlightBlockIds: ['blk-di-in', 'blk-di-opto'],
         steps: [
-          '无论外部是源型还是漏型接法，电流穿过 R1 点亮 U1 内部对应方向的 LED，副边光敏三极管导通把节点拉低。',
-          'U2 利用上下两个独立翻转阈值（滞回）过滤掉缓慢边沿上的噪声毛刺，输出干脆陡峭的逻辑电平给 MCU。',
+          'DI 与 COM 无压差时，U1 截止，R2 把 U2 输入拉至约 3.3V，反相后的 MCU_DI 为低。',
+          '任一极性使 U1 获得足够 LED 电流时，副边拉低 U2 输入。电压低于施密特下降阈值后，MCU_DI 变高。两个测点都以逻辑侧 GND 为参考。',
         ],
       },
       {
@@ -98,7 +98,7 @@ export const COMPOSITE_CIRCUITS_2: CompositeCircuit[] = [
         label: 'DO 激励吸合驱动链',
         kind: 'power',
         summary: '主控指令驱动继电器线圈吸合接通外部负载。',
-        pathChain: ['MCU_DO', 'U3 隔离耦合', 'R3 → Q1.G (饱和导通)', '+24V_FLD → K1 线圈 → Q1 → FLD_GND', '触点闭合驱动 J2'],
+        pathChain: ['MCU_DO', 'U3 隔离耦合', 'R3 → Q1.G (低阻导通)', '+24V_FLD → K1 线圈 → Q1 → FLD_GND', '触点闭合驱动 J2'],
         highlightBlockIds: ['blk-do-drv', 'blk-do-relay', 'blk-do-snub'],
         steps: [
           'MCU 输出有效后，U3 导通将 Q1 栅极抬过饱和驱动电压，K1 线圈得电建立磁场吸合触点。',
@@ -123,7 +123,7 @@ export const COMPOSITE_CIRCUITS_2: CompositeCircuit[] = [
         boundary: '模块 B（U1 副边）↔ MCU 引脚',
         glueParts: '上拉电阻 R2 与光耦老化 CTR 衰减',
         whyNeeded: '光耦经过数年高温工作后电流传输比 CTR 会大幅衰退，副边拉低能力变弱。',
-        ifIgnored: '若按新管典型 CTR 把 R2 选得太小，板子用两年后 U1 再也拉不低 R2，输入通道永久失灵（始终读到高电平）。',
+        ifIgnored: 'R2 太小会增加所需下拉电流。若 U1 无法把 U2 输入拉到下降阈值以下，MCU_DI 可能一直为低。',
       },
       {
         boundary: '模块 C（Q1）↔ 模块 D（D3/D4）',
@@ -139,9 +139,9 @@ export const COMPOSITE_CIRCUITS_2: CompositeCircuit[] = [
       },
     ],
     debugOrder: [
-      '断电核对 MCU 侧 GND 与现场 FLD_GND 之间电阻为无穷大（OL），并确认触点强电区与弱电区爬电净空无误。',
-      '测 DI：外部对 J1 分别正接、反接 24V，用万用表确认 U1 副边与 U2 输出均能稳定翻转，同时测 R1 表面温升。',
-      '测 DO：在 MCU 复位态确认 Q1.G = 0V、K1 绝不误吸合；翻转 MCU_DO 后用示波器观察 Q1 漏极关断尖峰是否被平稳钳位在安全高度。',
+      '先断电并确认电容放电。核对 J1 的 DI、COM 与实装 U1 的完整料号和引脚，确认双向输入、D1 极性、C1 无极性、R1 限流和功耗。万用表跨隔离域读到 OL 仅表示超量程，不能据此确认绝缘合格。',
+      'DI 先做纸面练习。分别画出 PNP、NPN 导通时的电流路径，标出点亮的 LED 与另一颗的反向电压，再预测 U2 输入和输出。实装物料、极性保护、接法或限流有任一项未确认时，停止上电，禁止用反接 24V 试料。',
+      'DO 读图时先断开外部负载。复位时预期 Q1 的 V_GS 接近 0V，线圈不吸合。分析关断波形时以 FLD_GND 为参考，核对峰值与 Q1 耐压余量，避免用接地探头跨接隔离域。',
     ],
   },
 
@@ -161,7 +161,7 @@ export const COMPOSITE_CIRCUITS_2: CompositeCircuit[] = [
     partCount: 22,
     combinedCount: 5,
     blindReadStrategy: [
-      '上半条是「大电流主干道」：左侧两路输入（PSU_A 与 PSU_B）分别经理想二极管控制器 U1/U2 驱动背靠背/共漏 NMOS（Q1/Q2）汇合为公共母线 V_OR → 穿过电子保险丝 eFuse（U3）变成受控母线 V_BUS_SAFE。',
+      '从两路 12V 电源出发，U1 与 U2 分别驱动 Q1 与 Q2。两路各经过一颗 NMOS 汇合为 V_OR，再经电子保险丝 U3 得到 V_BUS_SAFE。',
       '下半条是「监控与时序神经网」：从 V_BUS_SAFE 引出三电阻分压链（R1/R2/R3）送入双窗口比较器 U4A/B，实时盯住电压是否越出 [V_UV, V_OV] 合法窗口。',
       '向右继续看神经网汇合：窗口合格信号经 RC 延时链（U5）控制后级多轨使能；最右侧独立看门狗芯片 U6 一只手盯住主控电源，另一只手等 MCU 的周期性 WDI 喂狗脉冲，一旦超时立刻拉低 WDT_RST# 强行重启主控。',
       '记住关键调试跳线 JP_WDT：软件烧录与单步断点调试期间 MCU 停住不喂狗，靠断开 JP_WDT 防止看门狗把正在调试的板子反复重启！',
@@ -181,10 +181,10 @@ export const COMPOSITE_CIRCUITS_2: CompositeCircuit[] = [
         id: 'blk-efuse',
         tag: '模块 B',
         title: '电子保险丝 eFuse 与缓启动',
-        refdes: ['U3 (TPS25982)', 'R_ILIM', 'C_DVDT', 'C_OUT'],
-        role: '替代传统慢速熔断保险丝，提供精确可编程限流、斜坡缓启动、过压钳位与微秒级短路断路。',
+        refdes: ['U3 (TPS259824LNRGE)', 'R_ILIM', 'C_DVDT', 'C_OUT'],
+        role: '本例在 12V 母线上控制上升斜率，限制过流，并在输入超过芯片的过压关断门槛时切断输出。',
         principle:
-          '上电瞬间后级整板大容量电容等效对地短路；C_DVDT 迫使 U3 内部功率管栅极以可控斜率缓慢抬升，把浪涌电流 I_inrush = C_LOAD × dv/dt 限制在安全值以内；运行中由 R_ILIM 设定精确限流点，一旦后级硬短路立即快速关断并输出 FLT# 告警。',
+          'C_DVDT 设置上升斜率，电容充电电流为 C_LOAD × dV/dt。R_ILIM 设定限流门槛，硬短路另有快断机制。U3 的 PG 指示电源状态，U4A/B 输出的 POK 则取决于外部窗口，两者须分开判断。',
         linkedCircuitId: 'ideal-diode-efuse',
       },
       {
@@ -194,7 +194,7 @@ export const COMPOSITE_CIRCUITS_2: CompositeCircuit[] = [
         refdes: ['R1', 'R2', 'R3', 'U4A/B (LM393)', 'V_REF', 'R_PU'],
         role: '同时守住电压上限（OV）与下限（UV），只要电压落出合法窗口就立即撤掉 POK 信号。',
         principle:
-          '利用三颗串联电阻形成一高一低两个采样抽头（上抽头进反相比较器查过压，下抽头进同相比较器查欠压），两路开漏输出直接“线与”接在同一颗上拉电阻 R_PU 上：只有当“既不过压、又不欠压”时 POK 才释放为高电平。',
+          '上抽头 V_H 接 U4B 同相端判断欠压，下抽头 V_L 接 U4A 反相端判断过压。另两端接 V_REF。只有 V_H > V_REF > V_L，两个开集电极输出才都释放，R_PU 才能拉高 POK。',
         linkedCircuitId: 'window-comparator-latch',
       },
       {
@@ -214,7 +214,7 @@ export const COMPOSITE_CIRCUITS_2: CompositeCircuit[] = [
         refdes: ['U6 (TPS3823)', 'JP_WDT', 'R_WDI', 'SW1'],
         role: '独立于 MCU 内部时钟与软件，在主控死循环、晶振停振或跑飞时强制发起硬件复位。',
         principle:
-          'MCU 片内看门狗在芯片本身时钟锁死或电源异常时可能失效；外部独立芯片 U6 自带片上基准与振荡器，只要 MCU 未在规定超时窗口内翻转 WDI 脉冲，U6 便拉低 WDT_RST# 固定脉宽强行复位主控。串联跳线 JP_WDT 允许烧录调试时临时断开，且上电初期依赖三态高阻保持兼容。',
+          'WDI 在看门狗使能时持续为高或低，超过超时时间后 U6 发出复位脉冲。图中 JP_WDT 串在复位输出端，断开它可隔离推挽输出。WDI 高阻能否停用计时须查具体后缀。',
         linkedCircuitId: 'mcu-reset-xtal',
       },
     ],
@@ -239,7 +239,7 @@ export const COMPOSITE_CIRCUITS_2: CompositeCircuit[] = [
         pathChain: ['V_BUS_SAFE', 'R1/R2/R3 三分压', 'U4A(OV) & U4B(UV) 线与', 'POK = 高', 'R_DLY/C_DLY', 'EN1 → EN2 → EN3'],
         highlightBlockIds: ['blk-win', 'blk-seq3'],
         steps: [
-          '只有当 V_BUS_SAFE 严格位于 V_UV 与 V_OV 之间时，U4A 与 U4B 两个开漏输出才同时截止，POK 经 R_PU 升为高电平。',
+          '假设 V_REF=2.500V，V_BUS_SAFE=12V。上抽头 V_H≈2.795V，下抽头 V_L≈2.289V。两路比较器均释放，POK 经 R_PU 拉高。',
           'POK 依次释放后续多轨使能并撤销 Q3 泄放，同时把健康状态送入监控系统。',
         ],
       },
@@ -252,7 +252,7 @@ export const COMPOSITE_CIRCUITS_2: CompositeCircuit[] = [
         highlightBlockIds: ['blk-wdt'],
         steps: [
           '正常固件在主循环定期翻转 WDI 引脚重置 U6 内部倒计时。',
-          '一旦死机超时未喂狗，U6 拉低 WDT_RST#（同时建议用开漏输出避免与调试器推挽冲突）强行把系统拉回起点。',
+          'TPS3823 的 WDT_RST# 为推挽输出。复位链路接通时，超时产生的低脉冲送入 MCU。若须并接调试器或其他复位驱动，先设计隔离或兼容的开漏线与。',
         ],
       },
     ],
@@ -277,9 +277,12 @@ export const COMPOSITE_CIRCUITS_2: CompositeCircuit[] = [
       },
     ],
     debugOrder: [
-      '先拔掉 JP_WDT 断开看门狗复位线，避免调试电源阶段干扰主控。',
-      '单插 PSU_A 确认 V_OR 与 V_BUS_SAFE 缓启动斜坡平滑无过冲，再并插 PSU_B 后突然拔掉 PSU_A，示波器验证 V_OR 无深度跌落。',
-      '用可调电源缓慢扫压，分别确认低于 V_UV 与高于 V_OV 时 POK 均准确拉低；最后插回 JP_WDT 验证停止喂狗后 WDT_RST# 周期性产生复位脉冲。',
+      '先核对 12V 算例中的 U3 完整后缀、输入保护与限流设定。对照波形分别看 V_OR、V_BUS_SAFE 与 PG，确认斜率和切换时的最低电压。',
+      '仅对窗口级纸面推算。取 V_REF=2.500V，忽略容差、偏置与前级保护。V_H=V_BUS_SAFE×23.32/100.12，V_L=V_BUS_SAFE×19.1/100.12。下面是模拟节点电压，禁止据此对整板扫压。',
+      '9V 时 V_H≈2.096V、V_L≈1.717V。U4B 判欠压，POK 低。',
+      '12V 时 V_H≈2.795V、V_L≈2.289V。两路均释放，上拉有效时 POK 高。',
+      '15V 时 V_H≈3.494V、V_L≈2.862V。U4A 判过压，POK 低。',
+      '若 12V 下两个抽头均符合预期但 POK 仍低，先查基准、比较器供电和输入共模范围，再查 R_PU 及同网下拉通路。另核对 JP_WDT 与 WDI 波形，区分窗口失效和看门狗超时。',
     ],
   },
 

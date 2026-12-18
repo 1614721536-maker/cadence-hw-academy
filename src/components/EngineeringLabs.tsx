@@ -1,0 +1,156 @@
+import { useState } from 'react';
+import { ArrowRight, BookOpen, CheckCircle2, Download, FileCheck2, RotateCcw } from 'lucide-react';
+import type { UserProgress } from '../types';
+import { LABS, LAB_GROUP, correctLabAnswer, ecoSample, isolationSample, labById, labCsv } from '../data/engineeringLabs';
+import { LESSONS } from '../data/curriculum';
+import { parseOrcadNetlist, auditOrcadDesign, getOrcadRuleStatuses, diffOrcadDesigns } from '../utils/orcadAuditor';
+import './engineeringLabs.css';
+
+interface Props {
+  labId: string;
+  progress: UserProgress;
+  onSelect: (id: string) => void;
+  onOpenLesson: (id: string) => void;
+  onNote: (id: string, value: string) => void;
+  onAnswers: (id: string, answers: string[]) => void;
+  onPass: (id: string) => void;
+}
+
+function download(name: string, content: string) {
+  const url = URL.createObjectURL(new Blob(['\uFEFF', content], { type: name.endsWith('.csv') ? 'text/csv;charset=utf-8' : 'text/plain;charset=utf-8' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+function NetlistExperiment({ isolation }: { isolation: boolean }) {
+  const [output, setOutput] = useState('');
+  const compare = (rev: 'B' | 'B2') => {
+    const diff = diffOrcadDesigns(parseOrcadNetlist(ecoSample('A')), parseOrcadNetlist(ecoSample(rev)));
+    setOutput([
+      'A → ' + rev + '　' + diff.changedParts.length + ' 个器件变化，' + diff.changedNets.length + ' 个网络变化',
+      ...diff.changedParts.map(p => p.refdes + '　' + p.oldValue + ' → ' + p.newValue),
+      ...diff.changedNets.map(n => n.net + '　' + [...n.addedPins.map(p => '新增 ' + p), ...n.removedPins.map(p => '移除 ' + p)].join('，')),
+    ].join('\n'));
+  };
+  const check = (rev: 'A' | 'B' | 'C') => {
+    const data = parseOrcadNetlist(isolationSample(rev));
+    const result = getOrcadRuleStatuses(data, auditOrcadDesign(data)).find(r => r.code === 'R13');
+    const state = result?.status === 'not_applicable' ? '不适用' : result?.status === 'checked' ? '已检查' : result?.status === 'flagged' ? '已报警' : '未检查';
+    setOutput([
+      rev + ' 版 · R13 ' + state + '　' + (result?.note ?? ''),
+      ...Object.values(data.nets).map(n => n.name + '　' + n.nodes.map(p => p.refdes + '.' + p.pinNumber).join('、')),
+    ].join('\n'));
+  };
+  return <div className="lab-experiment stack-sm">
+    <b>{isolation ? '在本页运行 R13 检查' : '在本页比较两版网表'}</b>
+    <span className="text-muted">调用站内审图工具，仅处理教学样例，不读取或覆盖你上传的文件。</span>
+    <div className="flex-row flex-wrap">{isolation
+      ? (['A', 'B', 'C'] as const).map(key => <button type="button" className="btn btn-sm" key={key} onClick={() => check(key)}>检查 {key} 版</button>)
+      : (['B', 'B2'] as const).map(key => <button type="button" className="btn btn-sm" key={key} onClick={() => compare(key)}>对比 A → {key}</button>)}
+    </div>
+    {output && <pre role="status">{output}</pre>}
+  </div>;
+}
+
+export function EngineeringLabs({ labId, progress, onSelect, onOpenLesson, onNote, onAnswers, onPass }: Props) {
+  const lab = labById(labId);
+  const index = LABS.indexOf(lab);
+  const lesson = LESSONS.find(l => l.id === lab.lesson)!;
+  const status = progress.projectStepStatus?.[LAB_GROUP] ?? {};
+  const completed = LABS.filter(l => status[l.id] === 'guided').length;
+  const noteKey = 'lab-' + lab.id;
+  const note = progress.lessonNotes[noteKey] ?? '';
+  const answers = lab.checks.map((_, i) => progress.labResponses?.[lab.id]?.[i] ?? '');
+  const [checked, setChecked] = useState(false);
+  const grades = lab.checks.map((q, i) => correctLabAnswer(q, answers[i]));
+  const score = grades.filter(Boolean).length;
+  const allDone = score === grades.length;
+  const next = LABS[index + 1] ?? LABS.find(l => !status[l.id] && l.id !== lab.id);
+  const edit = (i: number, value: string) => {
+    setChecked(false);
+    onAnswers(lab.id, answers.map((old, idx) => idx === i ? value : old));
+  };
+  const report = () => {
+    const lines = [lab.title, '教学模拟 · ' + lab.phase, '', lab.task, '', labCsv(lab), '',
+      ...lab.checks.map((q, i) => {
+        const answer = answers[i] ? (q.options?.[Number(answers[i])] ?? answers[i] + ' ' + (q.unit ?? '')) : '未作答';
+        return q.prompt + '\n我的回答　' + answer + (checked ? (grades[i] ? '（正确）' : '（待复核）') : '（未核对）');
+      }), '', '交付要求', lab.handoff, '', '我的证据与结论', note || '尚未填写', '', '追加任务', lab.challenge];
+    download('Cadence-' + lab.id + '-record.txt', lines.join('\r\n'));
+  };
+
+  return <div className="engineering-labs stack-md">
+    <div className="flex-between flex-wrap">
+      <div><h1 className="page-title">独立工程实训</h1>
+        <p className="page-subtitle">从选型到量产，用模拟数据做决定。每关 3 题，交付物由你复核。</p>
+      </div>
+      <span className="badge badge-green">已通过 {completed} / {LABS.length} 组自测</span>
+    </div>
+    <nav className="lab-index" aria-label="选择实训案例">
+      {LABS.map((l, i) => <button key={l.id} type="button" aria-current={lab === l ? 'step' : undefined} onClick={() => onSelect(l.id)}>
+        <span>{status[l.id] === 'guided' ? <CheckCircle2 size={16} aria-label="已通过" /> : String(i + 1).padStart(2, '0')}</span>{l.phase}
+      </button>)}
+    </nav>
+    <article className="card stack-md">
+      <div className="flex-between flex-wrap">
+        <span className="badge badge-accent">实训 {index + 1} · {lab.minutes} 分钟</span>
+        <button type="button" className="btn btn-sm" title={lesson.title} onClick={() => onOpenLesson(lab.lesson)}><BookOpen size={14}/>回看课程 {lesson.code}</button>
+      </div>
+      <div className="lab-case">
+        <h2>{lab.title}</h2>
+        <p>{lab.task}</p>
+      </div>
+      <div className="lab-data">
+        <div className="stack-sm">
+          <div className="flex-between flex-wrap">
+            <h3>原始数据</h3>
+            <button className="btn btn-sm" type="button" onClick={() => download('Cadence-' + lab.id + '.csv', labCsv(lab))}><Download size={14}/>数据 CSV</button>
+          </div>
+          <div className="table-wrap"><table className="data-table" aria-label={lab.title + '数据'}>
+            <thead><tr>{lab.headers.map(h => <th key={h}>{h}</th>)}</tr></thead>
+            <tbody>{lab.rows.map((row, i) => <tr key={i}>{row.map((v, j) => <td key={j}>{v}</td>)}</tr>)}</tbody>
+          </table></div>
+        </div>
+        <div className="stack-sm"><h3>操作与判断</h3><ol>{lab.steps.map(step => <li key={step}>{step}</li>)}</ol></div>
+      </div>
+      {(lab.id === 'isolation' || lab.id === 'eco') && <NetlistExperiment isolation={lab.id === 'isolation'} />}
+    </article>
+    <form className="card stack-md" onSubmit={event => {
+      event.preventDefault();
+      setChecked(true);
+      if (allDone && !status[lab.id]) onPass(lab.id);
+    }}>
+      <h2>先判断，再核对</h2>
+      {lab.checks.map((q, i) => <fieldset key={i}>
+        <legend>{i + 1} · {q.prompt}</legend>
+        {q.options ? q.options.map((option, j) => <label className="lab-choice" key={option}>
+          <input type="radio" name={'check-' + i} value={j} checked={answers[i] === String(j)} onChange={e => edit(i, e.target.value)} />{option}
+        </label>) : <label className="lab-input"><input type="text" inputMode="decimal" autoComplete="off" maxLength={24}
+          aria-label={q.prompt} placeholder="填写数值" value={answers[i]} onChange={e => edit(i, e.target.value)} />{q.unit}</label>}
+        {checked && (grades[i] ? <p className="lab-ok">正确 · {q.reason}</p> : <div className="lab-hint">
+          <p>{answers[i].trim() ? '再想一步' : '尚未作答'} · {q.hint}</p>
+          <details><summary>查看解题过程</summary><p>{q.reason}</p></details>
+        </div>)}
+      </fieldset>)}
+      <div className="flex-row flex-wrap">
+        <button className="btn btn-primary" type="submit"><FileCheck2 size={16}/>核对答案</button>
+        {checked && <button className="btn" type="button" onClick={() => {setChecked(false); onAnswers(lab.id, []);}}><RotateCcw size={14}/>重新练习</button>}
+        <span role="status">{checked ? (score + ' / ' + grades.length + (allDone ? ' 正确，继续完成交付记录。' : ' 正确，请根据提示复核。')) : '答案计入本地进度'}</span>
+      </div>
+    </form>
+    <section className="card stack-sm">
+      <h2>交付记录</h2><p>{lab.handoff}</p>
+      <textarea aria-label="我的实训记录" rows={4} placeholder="写下计算、依据、还没排除的原因和复验结果…" value={note} onChange={e => onNote(noteKey, e.target.value)} />
+      <p className="text-muted">追加任务 · {lab.challenge}</p>
+      <div className="flex-between flex-wrap">
+        <button type="button" className="btn" onClick={report}><Download size={15}/>导出本关记录</button>
+        {next && <button className="btn btn-primary" type="button" onClick={() => onSelect(next.id)}>继续 · {next.phase}<ArrowRight size={15}/></button>}
+      </div>
+    </section>
+  </div>;
+}

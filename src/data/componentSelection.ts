@@ -258,9 +258,9 @@ export const COMPONENT_SELECTION_GUIDES: ComponentSelectionGuide[] = [
       '一条公式定生死：先算线性压差功耗 P = (VIN − VOUT) × IOUT！P ≤ 0.5W 且要极低噪声（ADC/运放/射频）选 LDO；P > 0.8W 或压差大（如 24V→5V）一律上 Buck；输入横跨输出（3.0~4.2V→3.3V）选四开关 Buck-Boost！',
     keySpecs: [
       {
-        param: '输入耐压上限（留足 30%~50% 防浪涌！）',
-        deratingFloor: '12V 轨选 ≥ 18V~24V 芯片｜24V 工业轨必选 ≥ 36V~42V（甚至 60V）芯片！',
-        whyMatters: '工业 24V 电源热插拔或继电器感性波动常冲到 30V~35V，选 28V 耐压的 Buck（如普通 MP1584）在工业现场批量炸芯片！',
+        param: '输入推荐范围、绝对最大额定值与瞬态裕量',
+        deratingFloor: '核对最低及最高持续输入（含电源容差），再按指定浪涌的钳位电压和布线过冲核对每个受压器件。',
+        whyMatters: 'TPS54331 的 VIN 推荐上限为 28V，绝对最大值为 30V。若项目输入为 9～36V，即使没有浪涌也已越界，应直接排除。',
       },
       {
         param: 'LDO 压差（Dropout）与 PSRR / 噪声',
@@ -279,7 +279,7 @@ export const COMPONENT_SELECTION_GUIDES: ComponentSelectionGuide[] = [
       },
     ],
     goldenParts: [
-      { scenario: '24V 工业主降压（24V → 5V/3.3V，2A~3A）', partNumber: 'TPS54331 (28V) / TPS54302 (28V) / TPS54360 (60V!) / LMR33630 (36V)', pkg: 'SOIC-8 / SOT-23-6 / HSOIC', keyVal: '工业 24V 强烈推荐 36V~60V 耐压家族（LMR33630 / TPS54360），抗浪涌无忧' },
+      { scenario: '24V 工业主降压候选初筛（需另核输入保护）', partNumber: 'TPS54360（推荐输入 4.5～60V）', pkg: 'HSOIC-8', keyVal: '输入范围仅是一项筛选条件。还需核对钳位、最小导通时间、电流、热设计和外围器件，未核实时标为待确认。' },
       { scenario: '5V/12V 板内高集成降压（→ 3.3V/1.8V/1.2V）', partNumber: 'RY8411 / SY8089A (5.5V/2A) / TPS563201 (17V/3A)', pkg: 'SOT-23-5 / SOT-23-6', keyVal: '外围极简、同步整流、性价比高' },
       { scenario: '单节锂电 3.0~4.2V 稳出 3.3V（自动升降压）', partNumber: 'TPS63070 (2~16V/2A) / TPS63020 / ETA3409', pkg: 'QFN', keyVal: '四开关无死区无缝升降压，榨干电池最后 30% 电量' },
       { scenario: '常规 5V → 3.3V 低成本稳压（< 300mA）', partNumber: 'AMS1117-3.3 (经典大压差) / ME6211 / RT9013-33 (低压差)', pkg: 'SOT-223 / SOT-23-5', keyVal: '电池或低压差场景一律换 RT9013/ME6211 告别 AMS1117' },
@@ -288,15 +288,15 @@ export const COMPONENT_SELECTION_GUIDES: ComponentSelectionGuide[] = [
     selectionSteps: [
       '1. 先列清 VIN_min / VIN_max、VOUT、IOUT_max 三组硬指标，算压差功耗定 LDO 还是 DC-DC。',
       '2. 确定拓扑：VIN 恒大于 VOUT → Buck；VIN 恒小于 VOUT → Boost；范围交叉 → 4-Switch Buck-Boost；需安规隔离 → Flyback / B0505S。',
-      '3. 耐压按 VIN_max × 1.4 筛选（24V 工业系统直接冲 36V~60V 耐压芯片，省掉无数售后炸机！）。',
+      '3. 列一张入口耐压表。逐项填写持续输入、浪涌波形与源阻抗、TVS 在对应电流下的钳位、布线过冲，以及 MOS、电容和 Buck 的耐压和剩余裕量。缺数据标为待确认。',
       '4. 去 TI WEBENCH 或芯片 Datasheet 下载官方参考原理图与 EVM Layout 截图，核对外围电感、FB 基准、自举与环路补偿。',
       '5. 若需给高精度模拟/ADC 供电，采用「Buck（高效率先降到 4.0~5.0V）→ 低噪 LDO（或电容倍增器 + LDO 降到 3.3V）」黄金两级架构！',
     ],
     traps: [
-      '24V 工业板省 2 块钱选 28V 耐压 Buck 且入口不放 TVS：现场热插拔感性过冲 34V 一插就炸，维修成本远超芯片差价！',
+      '反例练习。36V 已比 TPS54331 的 VIN 绝对最大值高 6V。SMBJ33A 的 33V 为反向工作电压，击穿电压下限为 36.7V，无法保护该输入。此组合仅用于读表纠错，不做 36V 上电测试。',
       '用 AMS1117 直接把 12V 降成 3.3V 给 300mA ESP32/Wi-Fi 供电：发热 2.6W 瞬间超 150°C 热保护，板子每 3 秒重启一次！',
     ],
-    benchVerify: '空载与满载分别用万用表测 VOUT 精度（±2% 内）与 FB 脚基准电压；热成像检查芯片温升（< 85°C）；示波器测 20MHz 限宽纹波（数字轨 < 50mVpp，模拟 LDO 轨 < 5mVpp）。',
+    benchVerify: '先完成书面耐压与功耗核算。条件满足后在批准的电压和负载范围内，以本地地为参考记录 VIN、VOUT、FB 及温升。纹波注明带宽、探头接法和负载，再按项目限值验收。',
   },
   {
     id: 'sel-opamp-comp',
@@ -304,7 +304,7 @@ export const COMPONENT_SELECTION_GUIDES: ComponentSelectionGuide[] = [
     badge: '运放与比较器',
     title: '运算放大器与比较器选型（轨到轨 I/O、GBW、输入偏置 I_B 与开漏红线）',
     decisionRule:
-      '运放 ≠ 比较器！3.3V 单电源运放必看「轨到轨输入输出（RRIO）」与「GBW ≥ 10 × 增益 × 信号最高频率」；做电压越界监控（尤其窗比较器线与）必须用专用开漏比较器，别拿 LM358 硬凑！',
+      '放大与滤波先核对运放的输入共模范围、输出摆幅、增益和带宽。电压窗口监控需核查比较器的输出结构。若两路直接线与，选开集电极或开漏输出并设计上拉。',
     keySpecs: [
       {
         param: '共模输入范围与输出摆幅（轨到轨 RRIO）',
@@ -332,7 +332,7 @@ export const COMPONENT_SELECTION_GUIDES: ComponentSelectionGuide[] = [
       { scenario: '精密直流微伏放大 / 基准缓冲 / 恒流源', partNumber: 'OPA333 (5V 零漂) / OPA192 (36V 精密) / AD8628', pkg: 'SOT-23-5 / SOIC-8', keyVal: 'Vos < 10µV~25µV，零温漂，彻底消灭直流零点漂移' },
       { scenario: '高速信号 / 光电二极管 TIA 跨阻放大', partNumber: 'OPA380 / OPA320 (20MHz) / AD8065 (145MHz FET)', pkg: 'SOIC-8 / SOT-23-5', keyVal: '高 GBW + 超低输入偏置电流 + 低输入电容' },
       { scenario: '精密惠斯通电桥 / 毫伏差分仪表放大', partNumber: 'INA333 (低功耗零漂) / AD620 / INA826 (宽压 36V)', pkg: 'MSOP-8 / SOIC-8', keyVal: '单电阻设增益，CMRR > 100dB，自带激光匹配电阻' },
-      { scenario: '通用与工业宽压开漏比较器（支持线与）', partNumber: 'LM393B (36V) / TLV1702 (36V 微功耗) / TLV3501 (4.5ns 高速推挽)', pkg: 'SOIC-8 / SOT-23', keyVal: '开漏型可直接并联做窗比较器，别忘加外部上拉电阻！' },
+      { scenario: '窗口比较器（两路输出线与）', partNumber: 'LM393 / LM393B（开集电极）', pkg: 'SOIC-8 等', keyVal: '配置外部上拉，验证两路释放与任一路拉低的读数。推挽输出如 TLV3501 不可直接并联。' },
     ],
     selectionSteps: [
       '1. 先分清任务：线性放大/滤波/缓冲选运放；阈值翻转/过压报警一律选专用比较器。',
@@ -353,12 +353,12 @@ export const COMPONENT_SELECTION_GUIDES: ComponentSelectionGuide[] = [
     badge: '防护器件选型',
     title: 'TVS / ESD / 自恢复保险丝 PTC / 压敏电阻 MOV 选型（三电压线与结电容）',
     decisionRule:
-      'TVS 选型盯死三道电压红线：V_RWM > 轨最高工作电压、V_C < 被保护芯片绝对极限耐压！高速接口（USB/网口/HDMI）还必须盯死结电容 C_j < 1pF；电源口则靠「PTC/保险丝 + TVS/MOV」分级配合扛能量！',
+      '先核对最高持续工作电压和 TVS 的 V_RWM，再看 V_BR 的测试电流。按实际浪涌波形、电流和温度核算钳位电压、脉冲能量及布线寄生过冲。高速接口另查结电容和信号完整性。',
     keySpecs: [
       {
         param: 'TVS 三大电压坐标（V_RWM / V_BR / V_C）',
-        deratingFloor: 'V_RWM ≥ 1.1 × V_work_max｜且 V_C(钳位峰值) < 0.9 × 芯片 Abs Max 耐压',
-        whyMatters: 'V_RWM 选低了平时漏电发烫；V_C 选高了（例如 5V 口选了 V_C = 14V 的普通 TVS 保护耐压 6V 的芯片）浪涌来时芯片照样先被击穿！',
+        deratingFloor: 'V_RWM 覆盖最高持续工作电压。V_C 要注明脉冲电流与波形，并给下游全部器件的瞬态承受能力留余量。',
+        whyMatters: 'V_BR 是规定测试电流下的击穿电压，不能直接用作浪涌时的钳位电压。额定功率也要和对应脉宽一起看。',
       },
       {
         param: '单向 vs 双向 TVS',
@@ -377,7 +377,7 @@ export const COMPONENT_SELECTION_GUIDES: ComponentSelectionGuide[] = [
       },
     ],
     goldenParts: [
-      { scenario: '24V 工业电源入口浪涌保护', partNumber: 'SMBJ26A / SMBJ28A (600W 单向) 或 SMCJ28A (1500W)', pkg: 'SMB / SMC', keyVal: 'V_RWM = 26~28V，V_C ≈ 42~45V（后级 Buck 需选 ≥ 50~60V 耐压！）' },
+      { scenario: '标称 24V 入口浪涌保护初筛', partNumber: 'SMBJ26A / SMBJ28A（单向）', pkg: 'SMB', keyVal: 'V_RWM 分别为 26V、28V。若持续输入可到 36V，两者都应排除。即使只用于 24V，也要复核电源正偏差与实际钳位。' },
       { scenario: '5V 电源入口防过压浪涌', partNumber: 'SMBJ5.0A / SMAJ5.0A（精密低压选低钳位如 TPD1E10B06）', pkg: 'SMA / SMB', keyVal: 'V_RWM = 5.0V，V_C ≈ 9.2V，搭配后级耐压 ≥ 12V 芯片' },
       { scenario: 'USB2.0 / 通用高速 IO 静电防护', partNumber: 'USBLC6-2SC6 (USB2.0) / SRV05-4 (4路) / TPD4E05U06 (0.5pF)', pkg: 'SOT-23-6 / USON', keyVal: 'C_j = 0.5pF~3pF，±15kV 空气 / ±8kV 接触 ESD' },
       { scenario: 'RS485 / CAN 工业总线专用 TVS', partNumber: 'SM712 (RS485 专用 -7V/+12V) / PESD1CAN (CAN 专用 ±24V)', pkg: 'SOT-23', keyVal: '完美匹配总线非对称/宽共模工作范围，不断通信' },
@@ -386,12 +386,12 @@ export const COMPONENT_SELECTION_GUIDES: ComponentSelectionGuide[] = [
     selectionSteps: [
       '1. 先区分是“电源口扛大能量（看 W 瓦数与 V_C）”还是“高速信号口抗静电（看 IEC61000-4-2 ±8kV 与 C_j < 1pF）”。',
       '2. 核对单向还是双向（直流正轨选单向，交流/差分通信选双向或专用非对称型）。',
-      '3. 严卡三电压线：V_RWM > 正常工作最大值，且 V_C < 后级芯片绝对极限（若 V_C 偏高，后级芯片耐压须选高一档或在中间串退耦电阻！）。',
+      '3. 从指定浪涌和源阻抗求 TVS 峰值电流，查相应 V_C，将钳位和寄生过冲与后级额定值逐项比较，超限则重选保护方案。',
       '4. 电源入口在 TVS 前加慢熔保险丝或 PPTC（按高温降额选 I_hold），防止持续过压时 TVS 长期短路烤着火。',
       '5. Layout 时强制「接插件 → TVS 焊盘 → 限流/退耦电阻 → 芯片」直通无长 Stub，地脚紧打粗过孔下完整地层！',
     ],
     traps: [
-      '给 24V 入口焊 SMBJ28A（V_C = 45V）保护一颗最大耐压只有 28V 的 Buck 芯片：浪涌来时 TVS 刚刚钳在 45V，Buck 芯片早已在 32V 炸得粉身碎骨！',
+      '把 SMBJ33A 的 33V 当作钳位电压会低估后级应力。例见 Littelfuse SMBJ33A，V_RWM 为 33V，V_BR 下限为 36.7V，规定峰值电流下的 V_C 可达 53.3V。',
       '把 PPTC 当作极速短路保险丝保护 3.3V 单片机：PPTC 跳断需要几百毫秒，芯片 1 毫秒就烧透了！精确保护请用 eFuse。',
     ],
     benchVerify: '断电用万用表二极管档测端口对地确认 TVS 未击穿；上电后测正常最大电压下 TVS 支路几乎无温升和漏流；对高速口接示波器看眼图/边沿确认未因结电容过大造成波形变圆。',
@@ -421,8 +421,8 @@ export const COMPONENT_SELECTION_GUIDES: ComponentSelectionGuide[] = [
       },
       {
         param: 'PhotoMOS 光耦继电器选型（ATE 切换矩阵）',
-        deratingFloor: '同时核对：耐压 V_off、导通电阻 R_on、关断输出电容 C_off（高频测试选 < 15pF）与 LED 驱动电流（取 2~3×I_FT）',
-        whyMatters: 'PhotoMOS 既有超低 R_on（0.1Ω~1Ω）的功率型，也有低 C_off（1pF）的高频信号型，两者成反比必须按通道用途挑！',
+        deratingFloor: '先核对输入失电时要常开还是常闭，再查 LED 推荐电流、输出耐压、电流及温度降额、R_on、漏电、C_off 与切换时间。',
+        whyMatters: '导通时，通道串联电阻会带来 I × R_on 压降。关断时，漏电可能影响高阻测量，输出电容会把快速变化的信号耦合到另一端。',
       },
     ],
     goldenParts: [
@@ -430,20 +430,22 @@ export const COMPONENT_SELECTION_GUIDES: ComponentSelectionGuide[] = [
       { scenario: '高速 SPI / UART 5kV 电气隔离', partNumber: 'ISO7741DW (3+1 容耦) / ADuM1401ARWZ (3+1 磁耦)', pkg: 'SOIC-16 宽体 (DW)', keyVal: '100Mbps，CMTI > 100kV/µs，5kVrms 强化绝缘' },
       { scenario: '隔离副边微功率供电（搭配数字隔离器）', partNumber: 'B0505S-1WR3 (经济) / SN6501 + 隔离变压器 + LDO (低噪)', pkg: 'SIP-4 / SOT-23-5', keyVal: '注意 B0505S 空载飙 6V，精密副边必须接后级 LDO！' },
       { scenario: '3.3V MCU 直连工业 RS485 / CAN', partNumber: 'SP3485 / SIT3088E (RS485)｜SN65HVD230 / TJA1051T/3 (CAN)', pkg: 'SOIC-8', keyVal: '支持 3.3V 逻辑直连，工业长线加隔离模块（ADM2483/ISO1042）' },
-      { scenario: 'ATE 精密模拟通道无火花切换（PhotoMOS）', partNumber: 'TLP4176G / AQY212EH (通用) / AQY221N2V (超低容高频)', pkg: 'SOP-4', keyVal: '无机械弹跳、百万次寿命，LED 按 8~10mA 驱动防老化' },
+      { scenario: 'ATE 控制失电时需导通的支路', partNumber: 'TLP4176G（1-Form-B 常闭）', pkg: 'SOP-4', keyVal: '输入 LED 无电流时导通，驱动达标后断开。手册第 4 页在 25°C、120mA 下列 R_on 典型 15Ω、最大 25Ω。' },
     ],
     selectionSteps: [
       '1. 查总线类型：单向推挽（SPI/UART/PWM）选显式 DIR 转换器；双向开漏（I2C）选开漏专用转换器。',
       '2. 若跨板/热插拔/独立供电，强制要求芯片规格书明确带「I_off (Partial Power-Down)」字样。',
       '3. 需要跨地电位隔离时，按速率定器件：< 5kHz 开关量用 PC817，> 50kHz 或 SPI/高速串口一律用数字隔离器 + 宽体封装（爬电 ≥ 8mm）。',
-      '4. 核对默认失效安全状态（后缀 F 默认输出低，不带 F 默认输出高），确保原边掉电时副边执行器处于安全停机态。',
-      '5. 为跨隔离侧配独立电源（VCC2/GND2）并在两侧引脚紧贴 0.1µF 去耦。',
+      '4. 查具体隔离器的默认输出与供电条件。光继电器另列真值表，写明输入 LED 无电流和驱动达标时的输出状态，确认断线或掉电时的系统响应。',
+      '5. 为跨隔离侧配独立电源（VCC2/GND2）并按手册在两侧电源脚就近去耦。',
+      '6. ATE 纸面练习。通道要求控制失电时断开，允许串联压降 20mV，测试电流 10mA。若某开关在此工作点实测 R_on=15Ω，判断 TLP4176G 的默认状态及该阻值能否分别满足要求。',
     ],
     traps: [
       '在 ATE 测试排线里图方便放了一片 TXS0108E：长线电容一挂上去，SPI 时钟边沿全变锯齿自激，怎么改软件都通不了！',
-      '数字隔离器两侧共享同一个 GND 网络名：隔离彻底白做，一次高压差直接烧穿上游电脑 USB 口！',
+      '数字隔离器两侧误用同一 GND 网名会合并隔离域。核对导出网表中每个地脚的实际归属。',
+      '练习核对。TLP4176G 失电时导通，不符合默认断开的要求。压降预算只允许 20mV/10mA=2Ω，题设的 15Ω 将产生 150mV 压降。这个阻值是题设读数，不能照搬其他测试电流下的手册值。',
     ],
-    benchVerify: 'I_off 验证：拔掉 A 侧供电、B 侧保持 3.3V 高电平，万用表测 A 侧 VCC 必须 < 0.05V；隔离验证：断电测 GND1 与 GND2 间阻值必须为 OL（无穷大）。',
+    benchVerify: '断电放电后核对隔离边界和实装料号。两地间读到 OL 只能排查明显短接。验证 I_off 按手册规定的端口和电压测漏电流。光继电器分别核对无驱动与有效驱动时的通断，再按通道电流和实测压降计算导通电阻。',
   },
   {
     id: 'sel-xtal-conn',

@@ -311,6 +311,28 @@ textarea {
   border-top: 1px solid var(--border);
 }
 
+@media (max-height: 760px) and (min-width: 841px) {
+  .sidebar {
+    padding: 12px 14px;
+    gap: 10px;
+  }
+
+  .sidebar-nav {
+    gap: 2px;
+    min-height: 0;
+    overflow-y: auto;
+  }
+
+  .nav-item {
+    padding: 7px 10px;
+  }
+
+  .sidebar-footer {
+    gap: 6px;
+    padding-top: 8px;
+  }
+}
+
 .main-area {
   flex: 1;
   min-width: 0;

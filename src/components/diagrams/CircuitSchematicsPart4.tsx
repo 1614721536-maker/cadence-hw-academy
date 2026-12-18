@@ -146,7 +146,7 @@ export function renderCircuitSchematicPart4(blockId: string): React.ReactNode | 
           <DiodeV cx={316} cy={138} kind="standard" up={true} refDes="D1" val="1N4148" color={SIG} />
           <line x1={316} y1={156} x2={316} y2={166} stroke={WARN} strokeWidth={1.8} />
           <line x1={236} y1={166} x2={316} y2={166} stroke={WARN} strokeWidth={1.8} />
-          <text x={324} y={56} fill={WARN} fontSize={8.5} fontFamily="var(--font-mono)">钳位=42.7V 提速20倍</text>
+          <text x={324} y={56} fill={WARN} fontSize={8.5} fontFamily="var(--font-mono)">标称平台约 42.7V</text>
 
           {/* Low-side Driver Q1 */}
           <line x1={236} y1={166} x2={236} y2={176} stroke={WIRE} strokeWidth={2} />
@@ -157,11 +157,11 @@ export function renderCircuitSchematicPart4(blockId: string): React.ReactNode | 
           <text x={24} y={214} fill={SIG} fontSize={10.5} fontFamily="var(--font-mono)" fontWeight={700}>MCU_IO</text>
           <line x1={76} y1={210} x2={112} y2={210} stroke={SIG} strokeWidth={1.8} />
           <ResH cx={134} cy={210} refDes="R_G" val="100Ω" />
-          <line x1={156} y1={210} x2={202} y2={210} stroke={SIG} strokeWidth={1.8} />
+          <line x1={156} y1={210} x2={202} y2={208} stroke={SIG} strokeWidth={1.8} />
 
           {/* Isolation Divider */}
           <line x1={418} y1={26} x2={418} y2={244} stroke={MUTED} strokeWidth={1.6} strokeDasharray="6 5" />
-          <text x={418} y={20} textAnchor="middle" fill={MUTED} fontSize={9}>电气隔离触点侧（或 PhotoMOS）</text>
+          <text x={418} y={20} textAnchor="middle" fill={MUTED} fontSize={9}>K1 机械触点与抑弧网络</text>
 
           {/* Contact + RC Snubber */}
           <text x={450} y={76} fill={PWR} fontSize={10.5} fontFamily="var(--font-mono)" fontWeight={700}>LOAD_PWR</text>
@@ -185,17 +185,17 @@ export function renderCircuitSchematicPart4(blockId: string): React.ReactNode | 
           {/* PhotoMOS alternative callout box */}
           <rect x={452} y={178} width={258} height={60} rx={7} fill={ELEV} stroke={SIG} strokeWidth={1.5} />
           <text x={581} y={197} textAnchor="middle" fill={SIG} fontSize={10} fontFamily="var(--font-mono)" fontWeight={700}>
-            ATE / 高频替代：PhotoMOS (TLP4176G)
+            ATE 光继电器示例 · TLP4176G（常闭）
           </text>
           <text x={581} y={214} textAnchor="middle" fill={WIRE} fontSize={9}>
-            LED 驱动 8~10mA → 双向导通 0.5Ω 无火花
+            LED 无电流 → 导通，驱动达标 → 断开
           </text>
           <text x={581} y={228} textAnchor="middle" fill={MUTED} fontSize={8.5}>
-            零机械弹跳、百万次寿命、无需反电动势吸收
+            25°C、120mA 时 R_on 典型 15Ω，最大 25Ω
           </text>
 
           <text x={370} y={266} textAnchor="middle" fill={MUTED} fontSize={9.5}>
-            D1+DZ1(18V)把关断钳位抬到42.7V加速退磁防触点粘连；R_SNUB绝不可省，否则触点闭合瞬间C_SNUB短路焊死触点！
+            D1 与 DZ1 反向串联加速退磁。R_SNUB 限制触点闭合时 C_SNUB 的放电电流。
           </text>
         </svg>
       );
