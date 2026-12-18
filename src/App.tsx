@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { Cpu, Menu, Search } from 'lucide-react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { AlertTriangle, Cpu, Download, Menu, Search } from 'lucide-react';
 import type {
   CalcTab,
   CheatCategory,
@@ -7,9 +7,24 @@ import type {
   CompositeCircuitId,
   NavSection,
   SeniorTopicId,
+  StepProgressStatus,
   UserProgress,
 } from './types';
-import { createDefaultProgress, loadProgress, saveProgress } from './utils/storage';
+import {
+  STORAGE_KEY,
+  clearRollbackSnapshot,
+  createDefaultProgress,
+  exportProgressJson,
+  loadLastVisited,
+  loadProgress,
+  loadRollbackSnapshot,
+  parseProgressBackup,
+  saveLastVisited,
+  saveProgress,
+  saveRollbackSnapshot,
+  updateProgressInStorage,
+  type LastVisitedState,
+} from './utils/storage';
 import { Sidebar } from './components/Sidebar';
 import { SearchModal } from './components/SearchModal';
 import { Dashboard } from './components/Dashboard';
@@ -17,17 +32,30 @@ import { CurriculumView } from './components/CurriculumView';
 import { CircuitBlocksView } from './components/CircuitBlocksView';
 import { CompositeCircuitsView } from './components/CompositeCircuitsView';
 import { SeniorTopicsView } from './components/SeniorTopicsView';
-import { ProjectsLab } from './components/ProjectsLab';
+import { ProjectsLab, type ProjectTab } from './components/ProjectsLab';
+import { PROJECTS } from './data/projects';
 import { CheatsheetView } from './components/CheatsheetView';
 import { CalculatorsView } from './components/CalculatorsView';
-import { AutomationView, type AutomationTab } from './components/AutomationView';
+import {
+  AutomationView,
+  type AutomationTab,
+  type ExternalNetlistPayload,
+} from './components/AutomationView';
 import { QuizView } from './components/QuizView';
 import { TutorDrawer } from './components/TutorDrawer';
 
 export const App: React.FC = () => {
   const [progress, setProgress] = useState<UserProgress>(() => loadProgress());
+  const progressRef = useRef<UserProgress>(progress);
+  progressRef.current = progress;
+  const [saveFailed, setSaveFailed] = useState(false);
+  const [rollbackSnapshot, setRollbackSnapshot] = useState<UserProgress | null>(() =>
+    loadRollbackSnapshot()
+  );
+  const [lastVisited, setLastVisited] = useState<LastVisitedState | null>(() => loadLastVisited());
   const [activeSection, setActiveSection] = useState<NavSection>('dashboard');
   const [selectedLessonId, setSelectedLessonId] = useState<string>('s0-1');
+  const [curriculumCollapseToc, setCurriculumCollapseToc] = useState(false);
   const [selectedCircuitBlockId, setSelectedCircuitBlockId] = useState<CircuitBlockId | null>(
     'pmos-reverse'
   );
@@ -36,23 +64,106 @@ export const App: React.FC = () => {
   const [selectedSeniorTopicId, setSelectedSeniorTopicId] =
     useState<SeniorTopicId>('sr-bode-stability');
   const [selectedProjectId, setSelectedProjectId] = useState<string>('proj-l0');
+  const [projectTab, setProjectTab] = useState<ProjectTab>('arch');
+  const [projectReturnCtx, setProjectReturnCtx] = useState<{
+    projectId: string;
+    tab: ProjectTab;
+    scrollY: number;
+  } | null>(null);
   const [activeCalcTab, setActiveCalcTab] = useState<CalcTab>('trace');
   const [automationTab, setAutomationTab] = useState<AutomationTab>('auditor');
+  const [externalNetlist, setExternalNetlist] = useState<ExternalNetlistPayload | null>(null);
   const [cheatsheetTab, setCheatsheetTab] = useState<CheatCategory>('selection');
   const [cheatsheetQuery, setCheatsheetQuery] = useState<string>('');
   const [focusQuestionId, setFocusQuestionId] = useState<string | null>(null);
+  const [quizProjectFilter, setQuizProjectFilter] = useState<{
+    projectId: string;
+    nonce: number;
+  } | null>(null);
   const [activeQuizQuestionId, setActiveQuizQuestionId] = useState<string | null>(null);
   const [pendingTutorPrompt, setPendingTutorPrompt] = useState<{ id: number; text: string } | null>(
     null
   );
   const [searchOpen, setSearchOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const pendingRestoreScrollRef = useRef<number | null>(null);
 
-  // Persist progress and synchronize document theme attribute
+  // Synchronize document theme attribute (persistence happens inside updateProgress/import/reset
+  // to avoid overwriting concurrent edits from another tab on mount or focus).
   useEffect(() => {
-    saveProgress(progress);
     document.documentElement.setAttribute('data-theme', progress.theme);
-  }, [progress]);
+  }, [progress.theme]);
+
+  // Hydrate concurrent progress updates made in other browser tabs
+  useEffect(() => {
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key !== STORAGE_KEY || !e.newValue) return;
+      const parsed = parseProgressBackup(e.newValue);
+      if (parsed.ok) {
+        progressRef.current = parsed.data;
+        setProgress(parsed.data);
+        setSaveFailed(false);
+      }
+    };
+    window.addEventListener('storage', handleStorage);
+    return () => window.removeEventListener('storage', handleStorage);
+  }, []);
+
+  // Track last visited study location separately from UserProgress (keeps backups clean)
+  const buildLastVisited = useCallback(
+    (scrollOverride?: number): LastVisitedState => ({
+      section: activeSection,
+      lessonId: selectedLessonId,
+      projectId: selectedProjectId,
+      projectTab,
+      circuitBlockId: selectedCircuitBlockId ?? undefined,
+      compositeId: selectedCompositeId,
+      seniorTopicId: selectedSeniorTopicId,
+      scrollY:
+        scrollOverride !== undefined
+          ? Math.max(0, Math.round(scrollOverride))
+          : typeof window !== 'undefined'
+            ? Math.round(window.scrollY)
+            : 0,
+      updatedAt: new Date().toISOString(),
+    }),
+    [
+      activeSection,
+      selectedLessonId,
+      selectedProjectId,
+      projectTab,
+      selectedCircuitBlockId,
+      selectedCompositeId,
+      selectedSeniorTopicId,
+    ]
+  );
+
+  useEffect(() => {
+    if (activeSection === 'dashboard') return;
+    const entry = buildLastVisited();
+    setLastVisited(entry);
+    saveLastVisited(entry);
+  }, [activeSection, buildLastVisited]);
+
+  useEffect(() => {
+    if (activeSection === 'dashboard') return;
+    const persistScroll = () => {
+      const entry = buildLastVisited(window.scrollY);
+      saveLastVisited(entry);
+    };
+    window.addEventListener('pagehide', persistScroll);
+    return () => window.removeEventListener('pagehide', persistScroll);
+  }, [activeSection, buildLastVisited]);
+
+  // Restore saved scroll position after returning from a linked circuit block or resuming
+  useEffect(() => {
+    if (pendingRestoreScrollRef.current === null) return;
+    const y = pendingRestoreScrollRef.current;
+    pendingRestoreScrollRef.current = null;
+    if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+      window.requestAnimationFrame(() => window.scrollTo({ top: y, behavior: 'auto' }));
+    }
+  }, [activeSection, projectTab, selectedProjectId, selectedLessonId]);
 
   // Global Ctrl+K / Cmd+K search modal shortcut
   useEffect(() => {
@@ -70,10 +181,27 @@ export const App: React.FC = () => {
   }, []);
 
   const updateProgress = useCallback((updater: (prev: UserProgress) => UserProgress) => {
-    setProgress((prev) => ({
-      ...updater(prev),
-      updatedAt: new Date().toISOString(),
-    }));
+    const { next, saved } = updateProgressInStorage(updater, progressRef.current);
+    progressRef.current = next;
+    setProgress(next);
+    setSaveFailed(!saved);
+  }, []);
+
+  const handleEmergencyExport = useCallback(() => {
+    try {
+      const json = exportProgressJson(progressRef.current);
+      const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `cadence-hw-academy-unsaved-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    } catch {
+      // Ignore download errors in constrained environments
+    }
   }, []);
 
   const handleToggleTheme = useCallback(() => {
@@ -186,6 +314,30 @@ export const App: React.FC = () => {
     [updateProgress]
   );
 
+  const handleUpdateProjectStepStatus = useCallback(
+    (projectId: string, stepId: string, status: StepProgressStatus | null) => {
+      updateProgress((prev) => {
+        const all = { ...(prev.projectStepStatus ?? {}) };
+        const projMap = { ...(all[projectId] ?? {}) };
+        if (status === null) {
+          delete projMap[stepId];
+        } else {
+          projMap[stepId] = status;
+        }
+        if (Object.keys(projMap).length === 0) {
+          delete all[projectId];
+        } else {
+          all[projectId] = projMap;
+        }
+        return {
+          ...prev,
+          projectStepStatus: Object.keys(all).length > 0 ? all : undefined,
+        };
+      });
+    },
+    [updateProgress]
+  );
+
   const handleRecordQuizAnswer = useCallback(
     (questionId: string, isCorrect: boolean) => {
       updateProgress((prev) => {
@@ -220,31 +372,127 @@ export const App: React.FC = () => {
   );
 
   const handleImportProgress = useCallback((data: UserProgress) => {
-    setProgress({
+    const before = progressRef.current;
+    saveRollbackSnapshot(before);
+    setRollbackSnapshot(before);
+    const next: UserProgress = {
       ...data,
       updatedAt: new Date().toISOString(),
-    });
+    };
+    const saved = saveProgress(next);
+    progressRef.current = next;
+    setProgress(next);
+    setSaveFailed(!saved);
   }, []);
+
+  const handleRollbackImport = useCallback(() => {
+    const snap = rollbackSnapshot ?? loadRollbackSnapshot();
+    if (!snap) return;
+    const restored: UserProgress = {
+      ...snap,
+      updatedAt: new Date().toISOString(),
+    };
+    const saved = saveProgress(restored);
+    progressRef.current = restored;
+    setProgress(restored);
+    setSaveFailed(!saved);
+    clearRollbackSnapshot();
+    setRollbackSnapshot(null);
+  }, [rollbackSnapshot]);
 
   const handleResetProgress = useCallback(() => {
     const fresh = createDefaultProgress();
+    const saved = saveProgress(fresh);
+    progressRef.current = fresh;
     setProgress(fresh);
+    setSaveFailed(!saved);
   }, []);
 
   const handleNavigate = useCallback((section: NavSection) => {
+    if (activeSection !== 'dashboard' && section === 'dashboard' && typeof window !== 'undefined') {
+      const entry = buildLastVisited(window.scrollY);
+      setLastVisited(entry);
+      saveLastVisited(entry);
+    }
+    if (section === 'curriculum') {
+      setCurriculumCollapseToc(false);
+    }
+    if (section !== 'circuits') {
+      setProjectReturnCtx(null);
+    }
     setActiveSection(section);
     window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, []);
+  }, [activeSection, buildLastVisited]);
 
-  const handleOpenLesson = useCallback((lessonId: string) => {
+  const handleOpenLesson = useCallback((lessonId: string, collapseToc = false) => {
     setSelectedLessonId(lessonId);
+    setCurriculumCollapseToc(collapseToc);
     setActiveSection('curriculum');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
 
+  const handleOpenLessonFromDashboard = useCallback(
+    (lessonId: string) => handleOpenLesson(lessonId, true),
+    [handleOpenLesson]
+  );
+
+  const handleResumeLastVisited = useCallback(() => {
+    if (!lastVisited || lastVisited.section === 'dashboard') return;
+    if (lastVisited.lessonId) setSelectedLessonId(lastVisited.lessonId);
+    if (lastVisited.projectId) setSelectedProjectId(lastVisited.projectId);
+    if (lastVisited.projectTab) setProjectTab(lastVisited.projectTab);
+    if (lastVisited.circuitBlockId) setSelectedCircuitBlockId(lastVisited.circuitBlockId);
+    if (lastVisited.compositeId) setSelectedCompositeId(lastVisited.compositeId);
+    if (lastVisited.seniorTopicId) setSelectedSeniorTopicId(lastVisited.seniorTopicId);
+    if (lastVisited.section === 'curriculum') {
+      setCurriculumCollapseToc(true);
+    }
+    if (typeof lastVisited.scrollY === 'number') {
+      pendingRestoreScrollRef.current = lastVisited.scrollY;
+    }
+    setActiveSection(lastVisited.section);
+  }, [lastVisited]);
+
   const handleOpenCircuitBlock = useCallback((blockId: CircuitBlockId) => {
+    setProjectReturnCtx(null);
     setSelectedCircuitBlockId(blockId);
     setActiveSection('circuits');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
+  const handleOpenCircuitBlockFromProject = useCallback(
+    (blockId: CircuitBlockId) => {
+      setProjectReturnCtx({
+        projectId: selectedProjectId,
+        tab: projectTab,
+        scrollY: typeof window !== 'undefined' ? Math.round(window.scrollY) : 0,
+      });
+      setSelectedCircuitBlockId(blockId);
+      setActiveSection('circuits');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    [selectedProjectId, projectTab]
+  );
+
+  const handleReturnToProject = useCallback(() => {
+    if (!projectReturnCtx) return;
+    setSelectedProjectId(projectReturnCtx.projectId);
+    setProjectTab(projectReturnCtx.tab);
+    pendingRestoreScrollRef.current = projectReturnCtx.scrollY;
+    setProjectReturnCtx(null);
+    setActiveSection('projects');
+  }, [projectReturnCtx]);
+
+  const handleOpenNetlistInAuditor = useCallback((payload: ExternalNetlistPayload) => {
+    setExternalNetlist(payload);
+    setAutomationTab('auditor');
+    setActiveSection('automation');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
+  const handleOpenProjectQuiz = useCallback((projectId: string) => {
+    setQuizProjectFilter({ projectId, nonce: Date.now() });
+    setActiveSection('quiz');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
 
@@ -333,11 +581,37 @@ export const App: React.FC = () => {
         </header>
 
         <main className="main-content">
+          {saveFailed && (
+            <div
+              className="callout callout-red flex-between flex-wrap"
+              role="alert"
+              data-testid="save-failed-banner"
+              style={{ marginBottom: '12px', gap: '8px' }}
+            >
+              <span className="flex-row" style={{ gap: '8px', fontSize: '13px' }}>
+                <AlertTriangle size={16} />
+                <strong>未保存：本地浏览器存储写入失败（可能是空间不足或无痕模式）。请及时导出备份以防进度丢失。</strong>
+              </span>
+              <button
+                type="button"
+                className="btn btn-sm btn-primary"
+                onClick={handleEmergencyExport}
+              >
+                <Download size={14} />
+                <span>导出当前进度 JSON</span>
+              </button>
+            </div>
+          )}
+
           {activeSection === 'dashboard' && (
             <Dashboard
               progress={progress}
+              lastVisited={lastVisited}
+              onResumeLastVisited={handleResumeLastVisited}
+              hasRollback={rollbackSnapshot !== null}
+              onRollbackImport={handleRollbackImport}
               onNavigate={handleNavigate}
-              onOpenLesson={handleOpenLesson}
+              onOpenLesson={handleOpenLessonFromDashboard}
               onOpenProject={handleOpenProject}
               onImportProgress={handleImportProgress}
               onResetProgress={handleResetProgress}
@@ -348,6 +622,7 @@ export const App: React.FC = () => {
             <CurriculumView
               selectedLessonId={selectedLessonId}
               progress={progress}
+              startCollapsed={curriculumCollapseToc}
               onSelectLesson={setSelectedLessonId}
               onToggleComplete={handleToggleLessonComplete}
               onUpdateNote={handleUpdateLessonNote}
@@ -368,6 +643,12 @@ export const App: React.FC = () => {
               onOpenCalculator={handleOpenCalculator}
               onOpenCompositeSection={() => handleNavigate('composite')}
               onAskTutor={handleAskTutor}
+              returnLabel={
+                projectReturnCtx
+                  ? `返回 Level ${PROJECTS.find((p) => p.id === projectReturnCtx.projectId)?.level ?? 0} 项目`
+                  : undefined
+              }
+              onReturn={projectReturnCtx ? handleReturnToProject : undefined}
             />
           )}
 
@@ -398,11 +679,16 @@ export const App: React.FC = () => {
           {activeSection === 'projects' && (
             <ProjectsLab
               selectedProjectId={selectedProjectId}
+              activeTab={projectTab}
+              onTabChange={setProjectTab}
               progress={progress}
               onSelectProject={setSelectedProjectId}
               onToggleCheck={handleToggleProjectCheck}
-              onOpenCircuitBlock={handleOpenCircuitBlock}
+              onUpdateStepStatus={handleUpdateProjectStepStatus}
+              onOpenCircuitBlock={handleOpenCircuitBlockFromProject}
               onOpenCalculator={handleOpenCalculator}
+              onOpenNetlistInAuditor={handleOpenNetlistInAuditor}
+              onOpenProjectQuiz={handleOpenProjectQuiz}
               onAskTutor={handleAskTutor}
             />
           )}
@@ -426,6 +712,7 @@ export const App: React.FC = () => {
               activeTab={automationTab}
               onTabChange={setAutomationTab}
               onAskTutor={handleAskTutor}
+              externalNetlist={externalNetlist}
             />
           )}
 
@@ -433,6 +720,7 @@ export const App: React.FC = () => {
             <QuizView
               progress={progress}
               focusQuestionId={focusQuestionId}
+              initialProjectFilter={quizProjectFilter}
               onClearFocusQuestion={handleClearFocusQuestion}
               onRecordAnswer={handleRecordQuizAnswer}
               onRemoveWrong={handleRemoveWrongQuestion}

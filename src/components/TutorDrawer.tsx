@@ -406,7 +406,7 @@ export const TutorDrawer: React.FC<TutorDrawerProps> = ({
           aria-label="打开随身硬件助教问答窗"
         >
           <MessageCircleQuestion size={20} />
-          <span>哪里不懂问我</span>
+          <span className="tutor-fab-label">哪里不懂问我</span>
         </button>
       )}
 

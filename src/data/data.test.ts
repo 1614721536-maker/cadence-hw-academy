@@ -305,20 +305,37 @@ describe('cheatsheet data integrity', () => {
 });
 
 describe('quiz data integrity', () => {
-  it('has 36 unique questions with balanced answer indices and valid stage/lesson references', () => {
-    expect(QUIZ_QUESTIONS).toHaveLength(36);
+  it('has 48 balanced questions with project-linked drills and no option-length bias', () => {
+    expect(QUIZ_QUESTIONS).toHaveLength(48);
 
     const quizIds = new Set(QUIZ_QUESTIONS.map((q) => q.id));
-    expect(quizIds.size).toBe(36);
+    expect(quizIds.size).toBe(48);
 
     const lessonById = new Map(LESSONS.map((l) => [l.id, l]));
 
+    // Every stage has at least its baseline questions (6 for stage 0, 5 for stages 1-6)
     for (const stage of STAGES) {
       const stageQuestions = QUIZ_QUESTIONS.filter((q) => q.stageId === stage.id);
-      expect(stageQuestions).toHaveLength(stage.number === 0 ? 6 : 5);
+      expect(stageQuestions.length).toBeGreaterThanOrEqual(stage.number === 0 ? 6 : 5);
     }
 
+    // Every project (Level 0-3) covers all 3 practical drill kinds
+    for (const pid of ['proj-l0', 'proj-l1', 'proj-l2', 'proj-l3']) {
+      const kinds = new Set(
+        QUIZ_QUESTIONS.filter((q) => q.projectId === pid).map((q) => q.practiceKind)
+      );
+      expect(kinds.has('fault-spot')).toBe(true);
+      expect(kinds.has('probe-predict')).toBe(true);
+      expect(kinds.has('reading-debug')).toBe(true);
+    }
+
+    // Preserve all 36 legacy question IDs
+    for (let i = 1; i <= 6; i++) expect(quizIds.has(`q0-${i}`)).toBe(true);
+    for (let i = 1; i <= 30; i++) expect(quizIds.has(`q${i}`)).toBe(true);
+
     const answerCounts = [0, 0, 0, 0];
+    let uniqueLongestCorrect = 0;
+    let uniqueShortestCorrect = 0;
     for (const q of QUIZ_QUESTIONS) {
       const lesson = lessonById.get(q.lessonId);
       expect(lesson).toBeDefined();
@@ -327,11 +344,24 @@ describe('quiz data integrity', () => {
       expect([0, 1, 2, 3]).toContain(q.answerIndex);
       answerCounts[q.answerIndex] += 1;
       expect(q.explanation.trim().length).toBeGreaterThan(0);
+
+      const lens = q.options.map((o) => o.length);
+      const maxLen = Math.max(...lens);
+      const minLen = Math.min(...lens);
+      if (lens[q.answerIndex] === maxLen && lens.filter((l) => l === maxLen).length === 1) {
+        uniqueLongestCorrect += 1;
+      }
+      if (lens[q.answerIndex] === minLen && lens.filter((l) => l === minLen).length === 1) {
+        uniqueShortestCorrect += 1;
+      }
     }
 
     // Ensure every option slot A/B/C/D is genuinely represented
     for (const c of answerCounts) {
-      expect(c).toBeGreaterThanOrEqual(4);
+      expect(c).toBeGreaterThanOrEqual(6);
     }
+    // Prevent regressing back to "always pick longest" or "always pick shortest"
+    expect(uniqueLongestCorrect / QUIZ_QUESTIONS.length).toBeLessThanOrEqual(0.35);
+    expect(uniqueShortestCorrect / QUIZ_QUESTIONS.length).toBeLessThanOrEqual(0.35);
   });
 });

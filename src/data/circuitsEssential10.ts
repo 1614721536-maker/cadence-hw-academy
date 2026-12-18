@@ -96,7 +96,7 @@ export const ESSENTIAL_10_CIRCUITS: CircuitBlock[] = [
     ],
     keyParts: [
       { part: 'K1 (继电器线圈 / PhotoMOS)', value: '24V 信号继电器(如 G6K-2F-Y) 或 PhotoMOS(TLP4176G)', role: '实现控制侧与负载侧电气隔离通断；高频/长寿命场景优选 PhotoMOS' },
-      { part: 'D1 (防反偏续流二极管)', value: '1N4148WS / M7 / SS14 (耐压 ≥ 100V)', role: '正常通电时阻断电流旁路，关断时与 DZ1 配合导通泄放线圈能量' },
+      { part: 'D1 (防反偏续流二极管)', value: '1N4148WS / M7（按厂商手册核对 V_RRM ≥ 100 V 及脉冲额定值；已移出仅 40 V 的 Vishay SS14/SMA）', role: '正常通电时阻断电流旁路，关断时与 DZ1 配合导通泄放线圈能量（例如 1N4148WS/SOD-323 常见 V_RRM = 75–100 V，M7/SMA 为 1000 V / 1 A，均以具体料号手册为准）' },
       { part: 'DZ1 (快泄稳压管 / TVS)', value: 'BZT52C18 (18V/0.5W) 或 SMBJ18A', role: '抬高关断钳位电压至 18.7V，使退磁提速 10~25 倍，防止机械触点拉弧粘连' },
       { part: 'Q1 (低边驱动管)', value: '2N7002(60V) / MMBT5551(160V) / IRLML0060(60V)', role: '受 MCU 逻辑控制通断线圈回路，耐压必须大于 VCC + Vz 并留 30% 余量' },
       { part: 'R_SNUB / C_SNUB (触点灭弧 RC)', value: '47Ω~100Ω(0.5W) + 0.1µF/250V X2/CBB 薄膜电容', role: '吸收触点断开感性负载时的电弧瞬态能量；删掉 R_SNUB 会导致触点闭合焊死' },

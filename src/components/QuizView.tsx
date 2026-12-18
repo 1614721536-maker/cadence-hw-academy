@@ -13,11 +13,19 @@ import {
 } from 'lucide-react';
 import type { QuizQuestion, UserProgress } from '../types';
 import { LESSONS, STAGES } from '../data/curriculum';
+import { PROJECTS } from '../data/projects';
 import { QUIZ_QUESTIONS } from '../data/quiz';
+
+const PRACTICE_KIND_LABELS: Record<NonNullable<QuizQuestion['practiceKind']>, { text: string; badge: string }> = {
+  'fault-spot': { text: '找错图', badge: 'badge-red' },
+  'probe-predict': { text: '预测测点', badge: 'badge-accent' },
+  'reading-debug': { text: '读数排故', badge: 'badge-amber' },
+};
 
 interface QuizViewProps {
   progress: UserProgress;
   focusQuestionId: string | null;
+  initialProjectFilter?: { projectId: string; nonce: number } | null;
   onClearFocusQuestion: () => void;
   onRecordAnswer: (questionId: string, isCorrect: boolean) => void;
   onRemoveWrong: (questionId: string) => void;
@@ -45,6 +53,7 @@ function pickRandomIds(pool: QuizQuestion[], count: number): string[] {
 export const QuizView: React.FC<QuizViewProps> = ({
   progress,
   focusQuestionId,
+  initialProjectFilter,
   onClearFocusQuestion,
   onRecordAnswer,
   onRemoveWrong,
@@ -54,9 +63,13 @@ export const QuizView: React.FC<QuizViewProps> = ({
 }) => {
   const [mode, setMode] = useState<QuizMode>('stage');
   const [stageFilter, setStageFilter] = useState<string>('ALL');
+  const [projectFilter, setProjectFilter] = useState<string>('ALL');
   const [examIds, setExamIds] = useState<string[]>(() => pickRandomIds(QUIZ_QUESTIONS, 10));
   const [currentIdx, setCurrentIdx] = useState(0);
-  const [sessionAnswers, setSessionAnswers] = useState<Record<string, number>>({});
+  const [rounds, setRounds] = useState<Record<QuizMode, Record<string, number>>>({
+    stage: {}, exam: {}, mistakes: {},
+  });
+  const sessionAnswers = rounds[mode];
 
   useEffect(() => {
     if (!focusQuestionId) return;
@@ -64,10 +77,19 @@ export const QuizView: React.FC<QuizViewProps> = ({
     if (idx >= 0) {
       setMode('stage');
       setStageFilter('ALL');
+      setProjectFilter('ALL');
       setCurrentIdx(idx);
     }
     onClearFocusQuestion();
   }, [focusQuestionId, onClearFocusQuestion]);
+
+  useEffect(() => {
+    if (!initialProjectFilter) return;
+    setMode('stage');
+    setStageFilter('ALL');
+    setProjectFilter(initialProjectFilter.projectId);
+    setCurrentIdx(0);
+  }, [initialProjectFilter]);
 
   const activeQuestions = useMemo(() => {
     if (mode === 'exam') {
@@ -78,9 +100,12 @@ export const QuizView: React.FC<QuizViewProps> = ({
       const wrongSet = new Set(progress.quizHistory.wrongQuestionIds);
       return QUIZ_QUESTIONS.filter((q) => wrongSet.has(q.id));
     }
+    if (projectFilter !== 'ALL') {
+      return QUIZ_QUESTIONS.filter((q) => q.projectId === projectFilter);
+    }
     if (stageFilter === 'ALL') return QUIZ_QUESTIONS;
     return QUIZ_QUESTIONS.filter((q) => q.stageId === stageFilter);
-  }, [mode, stageFilter, examIds, progress.quizHistory.wrongQuestionIds]);
+  }, [mode, stageFilter, projectFilter, examIds, progress.quizHistory.wrongQuestionIds]);
 
   const safeIdx =
     activeQuestions.length === 0 ? 0 : Math.min(currentIdx, activeQuestions.length - 1);
@@ -112,19 +137,21 @@ export const QuizView: React.FC<QuizViewProps> = ({
 
   const handleChooseOption = (optionIndex: number) => {
     if (!currentQuestion || isAnswered) return;
-    setSessionAnswers((prev) => ({ ...prev, [currentQuestion.id]: optionIndex }));
+    setRounds((prev) => ({
+      ...prev, [mode]: { ...prev[mode], [currentQuestion.id]: optionIndex },
+    }));
     onRecordAnswer(currentQuestion.id, optionIndex === currentQuestion.answerIndex);
   };
 
   const handleRestartExam = () => {
     const nextIds = pickRandomIds(QUIZ_QUESTIONS, 10);
     setExamIds(nextIds);
-    setSessionAnswers({});
+    setRounds((prev) => ({ ...prev, exam: {} }));
     setCurrentIdx(0);
   };
 
   const handleResetCurrentSession = () => {
-    setSessionAnswers({});
+    setRounds((prev) => ({ ...prev, [mode]: {} }));
     setCurrentIdx(0);
   };
 
@@ -184,6 +211,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
             aria-selected={mode === 'mistakes'}
             className={`tab-btn ${mode === 'mistakes' ? 'active' : ''}`}
             onClick={() => {
+              setRounds((prev) => ({ ...prev, mistakes: {} }));
               setMode('mistakes');
               setCurrentIdx(0);
             }}
@@ -202,41 +230,65 @@ export const QuizView: React.FC<QuizViewProps> = ({
           ) : (
             <button type="button" className="btn btn-sm" onClick={handleResetCurrentSession}>
               <RefreshCw size={14} />
-              <span>清空本轮作答</span>
+              <span>{mode === 'mistakes' ? '重新练习错题' : '清空本轮作答'}</span>
             </button>
           )}
         </div>
       </div>
 
-      {/* Stage Sub-Filter */}
+      {/* Stage & Project Sub-Filter */}
       {mode === 'stage' && (
-        <div className="flex-row flex-wrap" style={{ gap: '6px' }}>
-          <button
-            type="button"
-            className={`btn btn-sm ${stageFilter === 'ALL' ? 'btn-primary' : ''}`}
-            onClick={() => {
-              setStageFilter('ALL');
-              setCurrentIdx(0);
-            }}
-          >
-            全部 {STAGES.length} 阶段 ({QUIZ_QUESTIONS.length})
-          </button>
-          {STAGES.map((stage) => {
-            const count = QUIZ_QUESTIONS.filter((q) => q.stageId === stage.id).length;
-            return (
-              <button
-                key={stage.id}
-                type="button"
-                className={`btn btn-sm ${stageFilter === stage.id ? 'btn-primary' : ''}`}
-                onClick={() => {
-                  setStageFilter(stage.id);
-                  setCurrentIdx(0);
-                }}
-              >
-                S{stage.number} · {stage.title.slice(0, 8)} ({count})
-              </button>
-            );
-          })}
+        <div className="stack-sm" style={{ gap: '8px' }}>
+          <div className="flex-row flex-wrap" style={{ gap: '6px' }}>
+            <button
+              type="button"
+              className={`btn btn-sm ${stageFilter === 'ALL' && projectFilter === 'ALL' ? 'btn-primary' : ''}`}
+              onClick={() => {
+                setStageFilter('ALL');
+                setProjectFilter('ALL');
+                setCurrentIdx(0);
+              }}
+            >
+              全部 {STAGES.length} 阶段 ({QUIZ_QUESTIONS.length})
+            </button>
+            {STAGES.map((stage) => {
+              const count = QUIZ_QUESTIONS.filter((q) => q.stageId === stage.id).length;
+              return (
+                <button
+                  key={stage.id}
+                  type="button"
+                  className={`btn btn-sm ${stageFilter === stage.id && projectFilter === 'ALL' ? 'btn-primary' : ''}`}
+                  onClick={() => {
+                    setStageFilter(stage.id);
+                    setProjectFilter('ALL');
+                    setCurrentIdx(0);
+                  }}
+                >
+                  S{stage.number} · {stage.title.slice(0, 8)} ({count})
+                </button>
+              );
+            })}
+          </div>
+          <div className="flex-row flex-wrap" style={{ gap: '6px' }}>
+            <span className="text-muted" style={{ fontSize: '12px' }}>按实战项目实操筛选：</span>
+            {PROJECTS.map((p) => {
+              const count = QUIZ_QUESTIONS.filter((q) => q.projectId === p.id).length;
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  className={`btn btn-sm ${projectFilter === p.id ? 'btn-primary' : ''}`}
+                  onClick={() => {
+                    setProjectFilter(p.id);
+                    setStageFilter('ALL');
+                    setCurrentIdx(0);
+                  }}
+                >
+                  Level {p.level} 实操 ({count})
+                </button>
+              );
+            })}
+          </div>
         </div>
       )}
 
@@ -271,6 +323,11 @@ export const QuizView: React.FC<QuizViewProps> = ({
                   第 {safeIdx + 1} / {activeQuestions.length} 题
                 </span>
                 <span className="badge">{currentQuestion.tag}</span>
+                {currentQuestion.practiceKind && (
+                  <span className={`badge ${PRACTICE_KIND_LABELS[currentQuestion.practiceKind].badge}`}>
+                    {PRACTICE_KIND_LABELS[currentQuestion.practiceKind].text}
+                  </span>
+                )}
                 {isInWrongBook && <span className="badge badge-red">错题本中</span>}
               </div>
               <span className="text-muted mono" style={{ fontSize: '12px' }}>

@@ -1436,7 +1436,7 @@ textarea {
   }
 
   .main-content {
-    padding: 16px 14px calc(92px + env(safe-area-inset-bottom, 0px));
+    padding: 16px 14px calc(104px + env(safe-area-inset-bottom, 0px));
   }
 
   .grid-2,
@@ -1597,7 +1597,15 @@ textarea {
   .tutor-fab {
     right: 14px;
     bottom: calc(14px + env(safe-area-inset-bottom, 0px));
-    padding: 11px 16px;
+    width: 48px;
+    height: 48px;
+    padding: 0;
+    border-radius: 999px;
+    justify-content: center;
+  }
+
+  .tutor-fab-label {
+    display: none;
   }
 
   .tutor-panel {

@@ -1,5 +1,6 @@
 import React from 'react';
 import type { DiagramId } from '../../types';
+import { LEVEL_ZERO_BOM } from '../../data/levelZeroBom';
 
 interface EngineeringDiagramProps {
   diagramId: DiagramId;
@@ -24,7 +25,7 @@ const DIAGRAM_META: Record<DiagramId, { title: string; caption: string }> = {
   },
   'proj-l0': {
     title: 'Level 0 热身板架构：5V→3.3V LDO 稳压 + MOSFET 开关指示小板',
-    caption: '仅 12 颗常规大封装器件（0805 / SOT-23 / SOT-223 / 排针），半天走通 OrCAD→Allegro→Gerber 完整闭环',
+    caption: `共 ${LEVEL_ZERO_BOM.length} 个位号。5V_IN 在 D1 阴极，3V3 在 U1 输出端，LED2 由 Q1 控制。`,
   },
   'cadence-flow': {
     title: 'Cadence OrCAD + Allegro 端到端硬件工程流与文件体系',
@@ -265,34 +266,34 @@ function ProjectL0Svg() {
     <svg viewBox="0 0 860 205" role="img" aria-label="Level 0 稳压与 MOSFET 开关热身小板框图">
       <rect x={20} y={44} width={150} height={110} rx={8} fill="var(--panel)" stroke="var(--amber)" strokeWidth={1.6} />
       <text x={95} y={72} textAnchor="middle" fill="var(--amber)" fontSize={12} fontWeight={700}>① 5V 电源入口</text>
-      <text x={95} y={96} textAnchor="middle" fill="var(--text)" fontSize={10.5} fontFamily="var(--font-mono)">2.54mm 排针 / USB</text>
-      <text x={95} y={116} textAnchor="middle" fill="var(--muted)" fontSize={10}>SS14 肖特基防反接</text>
-      <text x={95} y={136} textAnchor="middle" fill="var(--muted)" fontSize={10}>500mA 自恢复保险丝</text>
+      <text x={95} y={96} textAnchor="middle" fill="var(--text)" fontSize={10.5} fontFamily="var(--font-mono)">J1 · 2.54 mm 排针</text>
+      <text x={95} y={116} textAnchor="middle" fill="var(--muted)" fontSize={10}>F1 · 500 mA PPTC</text>
+      <text x={95} y={136} textAnchor="middle" fill="var(--muted)" fontSize={10}>D1 · SS14 防反接</text>
 
       <rect x={218} y={44} width={174} height={110} rx={8} fill="var(--panel)" stroke="var(--green)" strokeWidth={1.6} />
       <text x={305} y={72} textAnchor="middle" fill="var(--green)" fontSize={12} fontWeight={700}>② AMS1117-3.3 稳压</text>
-      <text x={305} y={96} textAnchor="middle" fill="var(--text)" fontSize={10.5} fontFamily="var(--font-mono)">SOT-223 大封装</text>
-      <text x={305} y={116} textAnchor="middle" fill="var(--muted)" fontSize={10}>输入 10µF+0.1µF</text>
-      <text x={305} y={136} textAnchor="middle" fill="var(--muted)" fontSize={10}>输出 22µF+0.1µF</text>
+      <text x={305} y={96} textAnchor="middle" fill="var(--text)" fontSize={10.5} fontFamily="var(--font-mono)">U1 · SOT-223</text>
+      <text x={305} y={116} textAnchor="middle" fill="var(--muted)" fontSize={10}>C1 / C2 · 输入滤波</text>
+      <text x={305} y={136} textAnchor="middle" fill="var(--muted)" fontSize={10}>C3 / C4 · 输出滤波</text>
 
       <rect x={440} y={44} width={182} height={110} rx={8} fill="var(--panel)" stroke="var(--accent)" strokeWidth={1.6} />
       <text x={531} y={72} textAnchor="middle" fill="var(--accent)" fontSize={12} fontWeight={700}>③ 按键 + NMOS 开关</text>
-      <text x={531} y={96} textAnchor="middle" fill="var(--text)" fontSize={10.5} fontFamily="var(--font-mono)">AO3400 (SOT-23)</text>
-      <text x={531} y={116} textAnchor="middle" fill="var(--muted)" fontSize={10}>按键上拉 + RC 消抖</text>
-      <text x={531} y={136} textAnchor="middle" fill="var(--muted)" fontSize={10}>栅极 100Ω 限流 + 10k 下拉</text>
+      <text x={531} y={96} textAnchor="middle" fill="var(--text)" fontSize={10.5} fontFamily="var(--font-mono)">Q1 · AO3400</text>
+      <text x={531} y={116} textAnchor="middle" fill="var(--muted)" fontSize={10}>SW1 · R2 / C5 滤波</text>
+      <text x={531} y={136} textAnchor="middle" fill="var(--muted)" fontSize={10}>R1 · 100 Ω 栅极串阻</text>
 
       <rect x={670} y={44} width={170} height={110} rx={8} fill="var(--panel)" stroke="var(--red)" strokeWidth={1.5} />
       <text x={755} y={72} textAnchor="middle" fill="var(--red)" fontSize={12} fontWeight={700}>④ LED 指示与测点</text>
-      <text x={755} y={96} textAnchor="middle" fill="var(--text)" fontSize={10.5} fontFamily="var(--font-mono)">0805 LED + 1kΩ</text>
-      <text x={755} y={116} textAnchor="middle" fill="var(--muted)" fontSize={10}>电源灯 + 开关受控灯</text>
-      <text x={755} y={136} textAnchor="middle" fill="var(--muted)" fontSize={10}>5V/3.3V/GND 排针输出</text>
+      <text x={755} y={96} textAnchor="middle" fill="var(--text)" fontSize={10.5} fontFamily="var(--font-mono)">LED1 / LED2 · 0805</text>
+      <text x={755} y={116} textAnchor="middle" fill="var(--muted)" fontSize={10}>R3 / R4 · 1 kΩ</text>
+      <text x={755} y={136} textAnchor="middle" fill="var(--muted)" fontSize={10}>J2 · 5V_IN / 3V3 / GND</text>
 
       <line x1={170} y1={99} x2={218} y2={99} stroke="var(--amber)" strokeWidth={2} />
       <line x1={392} y1={99} x2={440} y2={99} stroke="var(--green)" strokeWidth={2} />
       <line x1={622} y1={99} x2={670} y2={99} stroke="var(--accent)" strokeWidth={2} />
 
       <text x={430} y={186} textAnchor="middle" fill="var(--muted)" fontSize={11}>
-        全部使用 0805 / SOT-23 / SOT-223 / 2.54mm 直插封装，零密脚、零差分，电烙铁轻松手焊！
+        按功能分成四块。具体接线见「原理图逐块拆解」，核对位号后再导出网表。
       </text>
     </svg>
   );

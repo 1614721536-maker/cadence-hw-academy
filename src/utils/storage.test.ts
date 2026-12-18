@@ -2,11 +2,18 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import type { UserProgress } from '../types';
 import {
   STORAGE_KEY,
+  clearRollbackSnapshot,
   createDefaultProgress,
+  diffProgressBackup,
+  loadLastVisited,
   loadProgress,
+  loadRollbackSnapshot,
+  saveLastVisited,
   saveProgress,
+  saveRollbackSnapshot,
   exportProgressJson,
   parseProgressBackup,
+  updateProgressInStorage,
   type StorageLike,
 } from './storage';
 
@@ -436,5 +443,115 @@ describe('parseProgressBackup', () => {
 
     const badRes = parseProgressBackup(JSON.stringify({ ...base, masteredCircuits: [42] }));
     expect(badRes.ok).toBe(false);
+  });
+
+  it('validates optional projectStepStatus and strips unsafe prototype keys', () => {
+    const base = makeSampleProgress();
+    const raw = JSON.stringify({
+      ...base,
+      projectStepStatus: {
+        'proj-l0': { 'l0-s1': 'read', 'l0-s2': 'solo' },
+      },
+    });
+    const okRes = parseProgressBackup(raw);
+    expect(okRes.ok).toBe(true);
+    if (okRes.ok) {
+      expect(okRes.data.projectStepStatus).toEqual({
+        'proj-l0': { 'l0-s1': 'read', 'l0-s2': 'solo' },
+      });
+    }
+
+    const badRes = parseProgressBackup(
+      JSON.stringify({ ...base, projectStepStatus: { 'proj-l0': { 'l0-s1': 'done' } } })
+    );
+    expect(badRes.ok).toBe(false);
+  });
+});
+
+describe('cross-tab safe merge, diff preview, resume and rollback', () => {
+  it('preserves Tab A note when stale Tab B checks a lesson via updateProgressInStorage', () => {
+    const shared = createMemoryStorage();
+    const initial = createDefaultProgress();
+    saveProgress(initial, shared);
+
+    // Tab A writes a note
+    const tabARes = updateProgressInStorage(
+      (prev) => ({ ...prev, lessonNotes: { ...prev.lessonNotes, 's0-1': '来自标签页 A 的笔记' } }),
+      initial,
+      shared
+    );
+    expect(tabARes.saved).toBe(true);
+
+    // Tab B holds stale `initial` fallback (no note yet) and toggles s0-1 completed
+    const tabBRes = updateProgressInStorage(
+      (prev) => ({ ...prev, completedLessons: [...prev.completedLessons, 's0-1'] }),
+      initial,
+      shared
+    );
+    expect(tabBRes.saved).toBe(true);
+    expect(tabBRes.next.completedLessons).toEqual(['s0-1']);
+    expect(tabBRes.next.lessonNotes['s0-1']).toBe('来自标签页 A 的笔记');
+
+    const persisted = loadProgress(shared);
+    expect(persisted.completedLessons).toEqual(['s0-1']);
+    expect(persisted.lessonNotes['s0-1']).toBe('来自标签页 A 的笔记');
+  });
+
+  it('reports saved=false without throwing when storage quota fails during updateProgressInStorage', () => {
+    const quotaStorage: StorageLike = {
+      getItem: () => null,
+      setItem: () => {
+        throw new Error('QuotaExceededError');
+      },
+    };
+    const initial = createDefaultProgress();
+    const res = updateProgressInStorage(
+      (prev) => ({ ...prev, completedLessons: ['s0-1'] }),
+      initial,
+      quotaStorage
+    );
+    expect(res.saved).toBe(false);
+    expect(res.next.completedLessons).toEqual(['s0-1']);
+  });
+
+  it('computes accurate diffProgressBackup counts and round-trips lastVisited and rollback snapshots', () => {
+    const current = makeSampleProgress({
+      lessonNotes: { 's0-1': 'keep', 's0-2': 'will change', 's0-3': 'will drop' },
+    });
+    const incoming = makeSampleProgress({
+      completedLessons: ['s0-1'],
+      lessonNotes: { 's0-1': 'keep', 's0-2': 'updated' },
+      projectChecks: { 'proj-l0': ['l0-c1', 'l0-c2', 'l0-c3'] },
+    });
+    const diff = diffProgressBackup(current, incoming);
+    expect(diff.lessonsBefore).toBe(2);
+    expect(diff.lessonsAfter).toBe(1);
+    expect(diff.notesBefore).toBe(3);
+    expect(diff.notesAfter).toBe(2);
+    expect(diff.notesOverwritten).toBe(2);
+    expect(diff.checksBefore).toBe(2);
+    expect(diff.checksAfter).toBe(3);
+
+    const shared = createMemoryStorage();
+    expect(loadLastVisited(shared)).toBeNull();
+    saveLastVisited(
+      {
+        section: 'projects',
+        projectId: 'proj-l0',
+        projectTab: 'practice',
+        scrollY: 320,
+        updatedAt: '2026-12-18T00:00:00.000Z',
+      },
+      shared
+    );
+    const loadedVisit = loadLastVisited(shared);
+    expect(loadedVisit?.section).toBe('projects');
+    expect(loadedVisit?.projectTab).toBe('practice');
+    expect(loadedVisit?.scrollY).toBe(320);
+
+    saveRollbackSnapshot(current, shared);
+    expect(loadRollbackSnapshot(shared)).toEqual(current);
+    clearRollbackSnapshot(shared);
+    expect(loadRollbackSnapshot(shared)).toBeNull();
   });
 });

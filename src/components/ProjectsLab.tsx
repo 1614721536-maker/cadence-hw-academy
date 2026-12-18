@@ -1,46 +1,93 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
+  Activity,
   AlertTriangle,
   Calculator,
   CheckSquare,
   CircuitBoard,
+  ClipboardCheck,
   Cpu,
   Layers,
   ListChecks,
   MessageCircleQuestion,
   Sliders,
 } from 'lucide-react';
-import type { CalcTab, CircuitBlockId, ProjectCheckItem, UserProgress } from '../types';
+import type {
+  CalcTab,
+  CircuitBlockId,
+  ProjectCheckItem,
+  StepProgressStatus,
+  UserProgress,
+} from '../types';
 import { PROJECTS } from '../data/projects';
+import { LEVEL_ZERO_BOM, LEVEL_ZERO_STEP_GUIDES } from '../data/levelZeroBom';
 import { EngineeringDiagram } from './diagrams/EngineeringDiagrams';
+import {
+  LevelZeroLayoutDrawing,
+  LevelZeroParts,
+  PowerEntryDrawing,
+  ProbePractice,
+} from './LevelZeroLab';
+import type { ExternalNetlistPayload } from './AutomationView';
+
+export type ProjectTab = 'arch' | 'schematic' | 'stackup' | 'layout' | 'checklist' | 'practice';
 
 interface ProjectsLabProps {
   selectedProjectId: string;
+  activeTab?: ProjectTab;
+  onTabChange?: (tab: ProjectTab) => void;
   progress: UserProgress;
   onSelectProject: (projectId: string) => void;
   onToggleCheck: (projectId: string, checkId: string) => void;
+  onUpdateStepStatus?: (projectId: string, stepId: string, status: StepProgressStatus | null) => void;
   onOpenCircuitBlock: (blockId: CircuitBlockId) => void;
   onOpenCalculator: (tab: CalcTab) => void;
+  onOpenNetlistInAuditor?: (payload: ExternalNetlistPayload) => void;
+  onOpenProjectQuiz?: (projectId: string) => void;
   onAskTutor?: (prompt: string) => void;
 }
 
-type ProjectTab = 'arch' | 'schematic' | 'stackup' | 'layout' | 'checklist';
+const STEP_STATUS_OPTIONS: { value: StepProgressStatus; label: string }[] = [
+  { value: 'read', label: '已读' },
+  { value: 'guided', label: '跟做完成' },
+  { value: 'solo', label: '独立完成' },
+];
 
 const PHASES: ProjectCheckItem['phase'][] = ['原理图', 'Layout', 'DFM/生产', '上电Debug'];
 
 export const ProjectsLab: React.FC<ProjectsLabProps> = ({
   selectedProjectId,
+  activeTab: controlledTab,
+  onTabChange,
   progress,
   onSelectProject,
   onToggleCheck,
+  onUpdateStepStatus,
   onOpenCircuitBlock,
   onOpenCalculator,
+  onOpenNetlistInAuditor,
+  onOpenProjectQuiz,
   onAskTutor,
 }) => {
-  const [activeTab, setActiveTab] = useState<ProjectTab>('arch');
+  const [internalTab, setInternalTab] = useState<ProjectTab>('arch');
+  const rawTab = controlledTab ?? internalTab;
+  const activeTab: ProjectTab =
+    rawTab === 'practice' && selectedProjectId !== 'proj-l0' ? 'arch' : rawTab;
+  const setActiveTab = (next: ProjectTab) => {
+    setInternalTab(next);
+    onTabChange?.(next);
+  };
   const [phaseFilter, setPhaseFilter] = useState<ProjectCheckItem['phase'] | 'ALL'>('ALL');
 
   const project = PROJECTS.find((p) => p.id === selectedProjectId) ?? PROJECTS[0];
+  const isLevelZero = project.id === 'proj-l0';
+
+  useEffect(() => {
+    if (!isLevelZero && rawTab === 'practice') {
+      setInternalTab('arch');
+      onTabChange?.('arch');
+    }
+  }, [isLevelZero, rawTab, onTabChange]);
   const checkedSet = new Set(progress.projectChecks[project.id] ?? []);
   const checkedCount = project.checklist.filter((item) => checkedSet.has(item.id)).length;
   const completionPct = Math.round((checkedCount / project.checklist.length) * 100);
@@ -56,7 +103,7 @@ export const ProjectsLab: React.FC<ProjectsLabProps> = ({
         <div>
           <h1 className="page-title">4 级硬件工程实战工坊（含 Level 0 热身板）</h1>
           <p className="page-subtitle">
-            从 12 颗大封装器件的 Level 0 热身小板起步，逐步进阶至 2 层 USB-C、4 层 STM32 工控板与 6 层 Artix-7 FPGA（附逐块原理图照画指南）
+            从 {LEVEL_ZERO_BOM.length} 个位号的大封装 Level 0 热身小板起步，逐步进阶至 2 层 USB-C、4 层 STM32 工控板与 6 层 Artix-7 FPGA（附逐块原理图照画指南）
           </p>
         </div>
       </div>
@@ -135,20 +182,32 @@ export const ProjectsLab: React.FC<ProjectsLabProps> = ({
               {project.summary}
             </p>
           </div>
-          {onAskTutor && (
-            <button
-              type="button"
-              className="btn btn-sm btn-primary"
-              onClick={() =>
-                onAskTutor(
-                  `请帮我按信号流和电源树拆解实战项目【Level ${project.level}：${project.title}】的原理图画板顺序、最容易画错烧板的 3 个坑，以及回板后万用表安全上电排查步骤`
-                )
-              }
-            >
-              <MessageCircleQuestion size={14} />
-              <span>问 AI：拆解本项目画板与 Debug</span>
-            </button>
-          )}
+          <div className="flex-row flex-wrap" style={{ gap: '8px' }}>
+            {onOpenProjectQuiz && (
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => onOpenProjectQuiz(project.id)}
+              >
+                <ClipboardCheck size={14} />
+                <span>做本项目 3 类实操题</span>
+              </button>
+            )}
+            {onAskTutor && (
+              <button
+                type="button"
+                className="btn btn-sm btn-primary"
+                onClick={() =>
+                  onAskTutor(
+                    `请帮我按信号流和电源树拆解实战项目【Level ${project.level}：${project.title}】的原理图画板顺序、最容易画错烧板的 3 个坑，以及回板后万用表安全上电排查步骤`
+                  )
+                }
+              >
+                <MessageCircleQuestion size={14} />
+                <span>问 AI：拆解本项目画板与 Debug</span>
+              </button>
+            )}
+          </div>
         </div>
 
         {/* Workspace Tabs */}
@@ -203,12 +262,25 @@ export const ProjectsLab: React.FC<ProjectsLabProps> = ({
             <ListChecks size={15} />
             <span>实战验收打卡清单 ({checkedCount}/{project.checklist.length})</span>
           </button>
+          {isLevelZero && (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'practice'}
+              className={`tab-btn ${activeTab === 'practice' ? 'active' : ''}`}
+              onClick={() => setActiveTab('practice')}
+            >
+              <Activity size={15} />
+              <span>模拟排故练习</span>
+            </button>
+          )}
         </div>
 
         {/* Tab 1: Architecture & Key ICs */}
         {activeTab === 'arch' && (
           <div className="stack-md">
             <EngineeringDiagram diagramId={project.diagramId} />
+            {isLevelZero && <LevelZeroParts onOpenInAuditor={onOpenNetlistInAuditor} />}
 
             <div className="stack-sm">
               <h3 className="card-title">核心硬件指标规格</h3>
@@ -256,6 +328,7 @@ export const ProjectsLab: React.FC<ProjectsLabProps> = ({
             <div className="callout callout-accent">
               新手画原理图秘诀：不要一口气画整张图！按下面拆好的 {project.schematicBlocks.length} 个独立功能小块，每画完一块对照「连线步骤」与「关键阻容值」核对无误，再进下一块。
             </div>
+            {isLevelZero && <LevelZeroParts onOpenInAuditor={onOpenNetlistInAuditor} />}
             <div className="stack-md">
               {project.schematicBlocks.map((blk) => (
                 <div key={blk.id} className="card-elevated stack-sm">
@@ -264,6 +337,16 @@ export const ProjectsLab: React.FC<ProjectsLabProps> = ({
                       {blk.title}
                     </h3>
                     <div className="flex-row flex-wrap" style={{ gap: '6px' }}>
+                      {blk.id === 'l0-b1' && (
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          onClick={() => onOpenCircuitBlock('pmos-reverse')}
+                        >
+                          <CircuitBoard size={13} />
+                          <span>对比 24V PMOS 方案</span>
+                        </button>
+                      )}
                       {blk.circuitBlockId && (
                         <button
                           type="button"
@@ -306,6 +389,8 @@ export const ProjectsLab: React.FC<ProjectsLabProps> = ({
                   <p className="text-muted" style={{ fontSize: '13px' }}>
                     作用：{blk.role}
                   </p>
+
+                  {blk.id === 'l0-b1' && <PowerEntryDrawing />}
 
                   <div className="stack-sm" style={{ gap: '6px' }}>
                     <div style={{ fontSize: '12.5px', fontWeight: 700 }}>具体引脚怎么连（照着画）：</div>
@@ -400,16 +485,73 @@ export const ProjectsLab: React.FC<ProjectsLabProps> = ({
 
         {/* Tab 3: Layout Step-by-Step */}
         {activeTab === 'layout' && (
-          <div className="stack-sm">
+          <div className="stack-md">
             <h3 className="card-title">Allegro 布局布线与 Review 分步执行指南</h3>
+            {isLevelZero && <LevelZeroLayoutDrawing />}
             <div className="step-list">
-              {project.layoutSteps.map((step, idx) => (
-                <div key={`${project.id}-layout-${idx}`} className="step-item">
-                  <span className="step-num">{idx + 1}</span>
-                  <div style={{ fontSize: '13.5px', lineHeight: 1.65 }}>{step}</div>
-                </div>
-              ))}
+              {project.layoutSteps.map((step, idx) => {
+                const guide = isLevelZero ? LEVEL_ZERO_STEP_GUIDES[idx] : undefined;
+                const stepId = guide?.id ?? `${project.id}-s${idx + 1}`;
+                const currentStatus = progress.projectStepStatus?.[project.id]?.[stepId] ?? null;
+                return (
+                  <div key={`${project.id}-layout-${idx}`} className="step-item">
+                    <span className="step-num">{idx + 1}</span>
+                    <div style={{ fontSize: '13.5px', lineHeight: 1.65, flex: 1 }}>
+                      <div>{step}</div>
+                      {guide && (
+                        <div className="l0-step-meta">
+                          <div className="l0-step-meta-item">
+                            <strong>Cadence 操作位置</strong>
+                            <span className="mono">{guide.menuPath}</span>
+                          </div>
+                          <div className="l0-step-meta-item">
+                            <strong>完成后应看到的画面</strong>
+                            <span>{guide.expectedScreen}</span>
+                          </div>
+                          <div className="l0-step-meta-item">
+                            <strong>要交的结果</strong>
+                            <span>{guide.deliverable}</span>
+                          </div>
+                          <div className="l0-step-meta-item">
+                            <strong>常见错误</strong>
+                            <span>{guide.commonMistake}</span>
+                          </div>
+                        </div>
+                      )}
+                      {onUpdateStepStatus && (
+                        <div className="l0-step-status" role="group" aria-label={`步骤 ${idx + 1} 完成状态`}>
+                          <span className="text-muted" style={{ fontSize: '11.5px' }}>进度标记：</span>
+                          {STEP_STATUS_OPTIONS.map((opt) => {
+                            const active = currentStatus === opt.value;
+                            return (
+                              <button
+                                key={opt.value}
+                                type="button"
+                                className={`btn btn-sm ${active ? (opt.value === 'solo' ? 'btn-success' : 'btn-primary') : ''}`}
+                                style={{ padding: '2px 8px', fontSize: '11.5px' }}
+                                aria-pressed={active}
+                                onClick={() =>
+                                  onUpdateStepStatus(project.id, stepId, active ? null : opt.value)
+                                }
+                              >
+                                {opt.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
+          </div>
+        )}
+
+        {/* Tab 6 (Level 0): Interactive Probe Troubleshooting */}
+        {activeTab === 'practice' && isLevelZero && (
+          <div className="stack-md">
+            <ProbePractice />
           </div>
         )}
 

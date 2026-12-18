@@ -39,6 +39,18 @@ export interface OrcadNetlistDesign {
 
 export type AuditSeverity = 'CRITICAL' | 'WARNING';
 
+export type RuleCheckStatus = 'not_checked' | 'not_applicable' | 'checked' | 'flagged';
+
+export interface OrcadRuleStatus {
+  code: string;
+  label: string;
+  status: RuleCheckStatus;
+  findingCount: number;
+  criticalCount: number;
+  warningCount: number;
+  note: string;
+}
+
 export interface OrcadAuditFinding {
   ruleId: string;
   severity: AuditSeverity;
@@ -223,11 +235,11 @@ function isPositivePowerNet(netName: string): boolean {
 export function parseOrcadNetlist(files: {
   pstchip?: string;
   pstxprt?: string;
-  pstxnet: string;
+  pstxnet?: string;
 }): OrcadNetlistDesign {
-  const primitives: Record<string, OrcadPrimitiveDef> = {};
-  const parts: Record<string, OrcadPartInstance> = {};
-  const nets: Record<string, OrcadNetDef> = {};
+  const primitives: Record<string, OrcadPrimitiveDef> = Object.create(null);
+  const parts: Record<string, OrcadPartInstance> = Object.create(null);
+  const nets: Record<string, OrcadNetDef> = Object.create(null);
 
   if (files.pstchip) {
     const cleanChip = stripPstComments(files.pstchip);
@@ -298,12 +310,13 @@ export function parseOrcadNetlist(files: {
     }
   }
 
-  const cleanNet = stripPstComments(files.pstxnet);
+  const cleanNet = stripPstComments(files.pstxnet ?? '');
   const netChunks = cleanNet.split(/\bNET_NAME\b/i).slice(1);
   for (const chunk of netChunks) {
     const nameM = /^\s*'([^']+)'/.exec(chunk);
     if (!nameM) continue;
     const netName = nameM[1].trim();
+    if (!netName) continue;
     const net = (nets[netName] = nets[netName] ?? { name: netName, nodes: [] });
 
     const nodeChunks = chunk.split(/\bNODE_NAME\b/i).slice(1);
@@ -346,9 +359,286 @@ function hasPrefix(refdes: string, prefixes: string[]): boolean {
   return m ? prefixes.includes(m[1].toUpperCase()) : false;
 }
 
+const I2C_NET_RE = /(^|_)(I2C\d*_|SMBUS_)?(SDA|SCL)\d*($|_)/i;
+const BOOT_PIN_RE = /^(BOOT|BST|VB|CBOOT)$/i;
+const SW_PIN_RE = /^(SW|LX|VS|PH|PHASE)$/i;
+const FB_PIN_RE = /^(FB|VFB|ADJ|SENSE)$/i;
+const RST_NET_RE = /(^|_)(N?RST|RESET_?N|MCU_RST)($|_)/i;
+
+// GND-referenced nominal V_FB table (V_OUT = V_FB * (1 + R_TOP / R_BOT)).
+// OUT-referenced ADJ regulators (e.g. LM317, AMS1117-ADJ) are intentionally excluded
+// so they fall through to R09-FB-REFERENCE-UNKNOWN for manual verification.
+const FIXED_VOUT_SUFFIX_RE = /[-_](?:3V3|3P3|5V0|5P0|1V8|2V5|1V2|3\.3|5\.0|1\.8)\b/i;
+const KNOWN_FB_REFS: readonly { pattern: RegExp; name: string; vfb: number; source: string }[] = [
+  { pattern: /^TPS54302(?:DDC[RT]?)?(?:$|[_-])/i, name: 'TPS54302', vfb: 0.596, source: 'TI TPS54302 datasheet' },
+  { pattern: /^TPS54202(?:DDC[RT]?)?(?:$|[_-])/i, name: 'TPS54202', vfb: 0.596, source: 'TI TPS54202 datasheet' },
+  { pattern: /^TPS54331(?:D[DR]?)?(?:$|[_-])/i, name: 'TPS54331', vfb: 0.8, source: 'TI TPS54331 datasheet' },
+  { pattern: /^TPS54360(?:DDA[RT]?)?(?:$|[_-])/i, name: 'TPS54360', vfb: 0.8, source: 'TI TPS54360 datasheet' },
+  { pattern: /^LMR36015(?:(?:A|F)?RNX[RT]?)?(?:$|[_-])/i, name: 'LMR36015', vfb: 1.0, source: 'TI LMR36015 datasheet' },
+  { pattern: /^LMR33630(?:(?:A|B|C)?RNX[RT]?|(?:A|B|C)?DDA[RT]?)?(?:$|[_-])/i, name: 'LMR33630', vfb: 1.0, source: 'TI LMR33630 datasheet' },
+  { pattern: /^TPS73101(?:DBV[RT]?|DRB[RT]?)?(?:$|[_-])/i, name: 'TPS73101', vfb: 1.204, source: 'TI TPS73101 datasheet' },
+];
+
+function lookupKnownFbRef(part: OrcadPartInstance) {
+  const candidates = [part.partName, part.value, part.primitiveName].map((s) => s.trim()).filter(Boolean);
+  if (candidates.some((c) => FIXED_VOUT_SUFFIX_RE.test(c))) return null;
+  for (const entry of KNOWN_FB_REFS) {
+    if (candidates.some((c) => entry.pattern.test(c))) return entry;
+  }
+  return null;
+}
+
+function buildPartNetsMap(design: OrcadNetlistDesign) {
+  const partNets: Record<string, { pinNumber: string; pinName: string; netName: string }[]> = Object.create(null);
+  for (const net of Object.values(design.nets)) {
+    for (const nd of net.nodes) {
+      (partNets[nd.refdes] = partNets[nd.refdes] ?? []).push({
+        pinNumber: nd.pinNumber,
+        pinName: nd.pinName,
+        netName: net.name,
+      });
+    }
+  }
+  return partNets;
+}
+
+const RULE_CATALOG: readonly { code: string; label: string }[] = [
+  { code: 'R01', label: '封装与位号编号' },
+  { code: 'R02', label: '单引脚悬空死网' },
+  { code: 'R03', label: 'MCU VCAP 核压电容' },
+  { code: 'R04', label: 'I2C 开漏上拉电阻' },
+  { code: 'R05', label: '电源轨 IC 去耦电容' },
+  { code: 'R06', label: '自动方向电平转换器' },
+  { code: 'R07', label: '无防倒灌 LDO 直连外部口' },
+  { code: 'R08', label: 'Buck/半桥自举电容' },
+  { code: 'R09', label: '反馈分压与轨压核对' },
+  { code: 'R10', label: '无源晶振负载电容' },
+  { code: 'R11', label: '复位网络 RC 滤波' },
+  { code: 'R12', label: '电容耐压降额' },
+  { code: 'R13', label: '跨隔离地短接' },
+  { code: 'R14', label: 'RS485/CAN 终端电阻' },
+];
+
+export function getOrcadRuleStatuses(
+  design: OrcadNetlistDesign,
+  findings: OrcadAuditFinding[] = auditOrcadDesign(design)
+): OrcadRuleStatus[] {
+  const scope = getOrcadAuditScope(design);
+  if (!scope.ready) {
+    return RULE_CATALOG.map(({ code, label }) => ({
+      code,
+      label,
+      status: 'not_checked',
+      findingCount: 0,
+      criticalCount: 0,
+      warningCount: 0,
+      note: '缺少有效 pstxnet.dat',
+    }));
+  }
+
+  const parts = Object.values(design.parts);
+  const nets = Object.values(design.nets);
+  const partNets = buildPartNetsMap(design);
+  const connectorNets = new Set(
+    nets
+      .filter((net) => net.nodes.some((nd) => hasPrefix(nd.refdes, ['J', 'P', 'CN', 'CON'])))
+      .map((net) => net.name)
+  );
+  const hasRealFootprints = parts.some((p) => p.jedecType !== 'UNKNOWN_NO_PSTXPRT');
+  const hasBootAndSw = parts.some((p) => {
+    if (!hasPrefix(p.refdes, ['U', 'IC'])) return false;
+    const pins = partNets[p.refdes] ?? [];
+    return pins.some((x) => BOOT_PIN_RE.test(x.pinName)) && pins.some((x) => SW_PIN_RE.test(x.pinName));
+  });
+  let fbDividerPairs = 0;
+  for (const part of parts) {
+    if (!hasPrefix(part.refdes, ['U', 'IC'])) continue;
+    const seen = new Set<string>();
+    for (const pin of partNets[part.refdes] ?? []) {
+      if (!FB_PIN_RE.test(pin.pinName) || seen.has(pin.netName)) continue;
+      if (isPositivePowerNet(pin.netName) || isGroundNet(pin.netName)) continue;
+      seen.add(pin.netName);
+      let top = 0;
+      let bot = 0;
+      for (const nd of design.nets[pin.netName]?.nodes ?? []) {
+        if (!hasPrefix(nd.refdes, ['R'])) continue;
+        const ohms = parseResistanceOhms(design.parts[nd.refdes]?.value ?? '');
+        if (!ohms || ohms <= 0) continue;
+        for (const other of partNets[nd.refdes] ?? []) {
+          if (other.netName === pin.netName) continue;
+          if (isGroundNet(other.netName)) bot += 1;
+          else if (parseRailVoltage(other.netName) !== null) top += 1;
+        }
+      }
+      if (top === 1 && bot === 1) fbDividerPairs += 1;
+    }
+  }
+  const hasAnyFbPin = parts.some(
+    (p) => hasPrefix(p.refdes, ['U', 'IC']) && (partNets[p.refdes] ?? []).some((x) => FB_PIN_RE.test(x.pinName) && !isPositivePowerNet(x.netName) && !isGroundNet(x.netName))
+  );
+  const railCaps = parts.filter((p) => {
+    if (!hasPrefix(p.refdes, ['C'])) return false;
+    const cn = Array.from(new Set((partNets[p.refdes] ?? []).map((x) => x.netName)));
+    if (cn.length !== 2) return false;
+    const gnd = cn.filter((n) => isGroundNet(n));
+    const pwr = cn.filter((n) => !isGroundNet(n));
+    return gnd.length === 1 && pwr.length === 1 && parseRailVoltage(pwr[0]) !== null;
+  });
+  const ratedRailCaps = railCaps.filter((p) => parseCapacitorVoltageRating(p.value) !== null);
+  const isoGnds = Object.keys(design.nets).filter((n) => isIsolatedGroundNet(n));
+  const priGnds = Object.keys(design.nets).filter((n) => isGroundNet(n) && !isIsolatedGroundNet(n));
+  const netUpper = new Set(Object.keys(design.nets).map((n) => n.toUpperCase()));
+  let hasDiffPair = false;
+  for (const nu of netUpper) {
+    const m485 = /^(.*485[_-]?)(A|P)$/.exec(nu);
+    if (m485 && netUpper.has(`${m485[1]}${m485[2] === 'A' ? 'B' : 'N'}`)) hasDiffPair = true;
+    const mcan = /^(.*CAN[_-]?)H$/.exec(nu);
+    if (mcan && netUpper.has(`${mcan[1]}L`)) hasDiffPair = true;
+  }
+
+  return RULE_CATALOG.map(({ code, label }) => {
+    const hits = findings.filter((f) => f.ruleId.startsWith(`${code}-`));
+    const criticalCount = hits.filter((f) => f.severity === 'CRITICAL').length;
+    const warningCount = hits.filter((f) => f.severity === 'WARNING').length;
+    if (hits.length > 0) {
+      const hasUnknownRef = hits.some((f) => f.ruleId === 'R09-FB-REFERENCE-UNKNOWN');
+      return {
+        code,
+        label,
+        status: 'flagged',
+        findingCount: hits.length,
+        criticalCount,
+        warningCount,
+        note: hasUnknownRef && criticalCount === 0 ? '含未知基准芯片，需人工核对' : `发现 ${hits.length} 项`,
+      };
+    }
+
+    let status: RuleCheckStatus = 'checked';
+    let note = '未发现异常';
+    switch (code) {
+      case 'R01':
+        if (!hasRealFootprints) {
+          status = 'not_checked';
+          note = '缺少 pstxprt.dat，未核对封装';
+        }
+        break;
+      case 'R02':
+        break;
+      case 'R03':
+        if (!nets.some((n) => n.name.toUpperCase().includes('VCAP') || n.nodes.some((nd) => nd.pinName.toUpperCase().includes('VCAP')))) {
+          status = 'not_applicable';
+          note = '无 VCAP 网络';
+        }
+        break;
+      case 'R04':
+        if (!nets.some((n) => I2C_NET_RE.test(n.name) || n.nodes.some((nd) => I2C_NET_RE.test(nd.pinName)))) {
+          status = 'not_applicable';
+          note = '无 I2C 信号';
+        }
+        break;
+      case 'R05':
+        if (!nets.some((n) => isPositivePowerNet(n.name) && n.nodes.some((nd) => hasPrefix(nd.refdes, ['U', 'IC'])))) {
+          status = 'not_applicable';
+          note = '无 IC 供电轨';
+        }
+        break;
+      case 'R06':
+        if (!parts.some((p) => /TX[SB]010[12468]/.test(`${p.partName} ${p.value} ${p.primitiveName}`.toUpperCase())) || connectorNets.size === 0) {
+          status = 'not_applicable';
+          note = '无相关转换器或外部口';
+        }
+        break;
+      case 'R07':
+        if (!parts.some((p) => /(1117|78M05|7805|LM317)/.test(`${p.partName} ${p.value} ${p.primitiveName}`.toUpperCase())) || connectorNets.size === 0) {
+          status = 'not_applicable';
+          note = '无相关 LDO 或外部口';
+        }
+        break;
+      case 'R08':
+        if (!hasBootAndSw) {
+          status = 'not_applicable';
+          note = '无自举/开关脚 IC';
+        }
+        break;
+      case 'R09':
+        if (!hasAnyFbPin) {
+          status = 'not_applicable';
+          note = '无 FB/ADJ 引脚';
+        } else if (fbDividerPairs === 0) {
+          status = 'not_checked';
+          note = '未识别到可计算分压阻值';
+        }
+        break;
+      case 'R10':
+        if (!parts.some((p) => hasPrefix(p.refdes, ['Y', 'X', 'XTAL']) && !(partNets[p.refdes] ?? []).some((x) => isPositivePowerNet(x.netName)))) {
+          status = 'not_applicable';
+          note = '无无源晶振';
+        }
+        break;
+      case 'R11':
+        if (!nets.some((n) => !isGroundNet(n.name) && !isPositivePowerNet(n.name) && (RST_NET_RE.test(n.name) || n.nodes.some((nd) => RST_NET_RE.test(nd.pinName))))) {
+          status = 'not_applicable';
+          note = '无复位网络';
+        }
+        break;
+      case 'R12':
+        if (railCaps.length === 0) {
+          status = 'not_applicable';
+          note = '无电源轨对地电容';
+        } else if (ratedRailCaps.length === 0) {
+          status = 'not_checked';
+          note = '电容未标耐压值';
+        } else if (ratedRailCaps.length < railCaps.length) {
+          note = `已查 ${ratedRailCaps.length}/${railCaps.length} 颗带耐压电容`;
+        }
+        break;
+      case 'R13':
+        if (isoGnds.length === 0 || priGnds.length === 0) {
+          status = 'not_applicable';
+          note = '无多地隔离域';
+        }
+        break;
+      case 'R14':
+        if (!hasDiffPair) {
+          status = 'not_applicable';
+          note = '无 RS485/CAN 对';
+        }
+        break;
+    }
+    return { code, label, status, findingCount: 0, criticalCount: 0, warningCount: 0, note };
+  });
+}
+
+export function getOrcadAuditScope(design: OrcadNetlistDesign) {
+  const nets = Object.values(design.nets);
+  if (!nets.some((net) => net.nodes.length)) {
+    return { ready: false, limitations: ['请提供有效的 pstxnet.dat，至少需要一个含 NODE_NAME 节点的 NET_NAME 网络。'] };
+  }
+  const limitations: string[] = [];
+  const parts = Object.values(design.parts);
+  if (!parts.length || parts.some((p) => p.jedecType === 'UNKNOWN_NO_PSTXPRT')) {
+    limitations.push('pstxprt.dat 缺失或位号不全，部分器件型号和封装无法核对。');
+  }
+  if (!Object.keys(design.primitives).length || parts.some((p) => !design.primitives[p.primitiveName])) {
+    limitations.push('pstchip.dat 缺失或器件定义不全，部分引脚、阻值和耐压无法核对。');
+  }
+  if (nets.some((net) => !net.nodes.length || net.nodes.some((node) => !node.pinName))) {
+    limitations.push('部分网络缺少节点或引脚名，连接检查可能遗漏。');
+  }
+  return { ready: true, limitations };
+}
+
 export function auditOrcadDesign(design: OrcadNetlistDesign): OrcadAuditFinding[] {
+  const scope = getOrcadAuditScope(design);
+  if (!scope.ready) {
+    return [{
+      ruleId: 'R00-NETLIST-INVALID', severity: 'WARNING', sourceTag: '输入检查', target: 'pstxnet.dat',
+      title: '未检查 · 没有可解析的电气连接', detail: scope.limitations[0],
+      fix: '重新导出同一版本的网表文件后再导入。',
+    }];
+  }
   const findings: OrcadAuditFinding[] = [];
-  const partNets: Record<string, { pinNumber: string; pinName: string; netName: string }[]> = {};
+  const partNets: Record<string, { pinNumber: string; pinName: string; netName: string }[]> = Object.create(null);
 
   for (const net of Object.values(design.nets)) {
     for (const nd of net.nodes) {
@@ -603,12 +893,11 @@ export function auditOrcadDesign(design: OrcadNetlistDesign): OrcadAuditFinding[
   }
 
   // R09 (atopile solver rule): FB divider vs rail voltage check
-  const commonRefs = [0.5, 0.6, 0.765, 0.8, 0.891, 1.0, 1.2, 1.222, 1.25, 2.5];
   const fbRe = /^(FB|VFB|ADJ|SENSE)$/i;
-  const checkedFb = new Set<string>();
 
   for (const part of Object.values(design.parts)) {
     if (!hasPrefix(part.refdes, ['U', 'IC'])) continue;
+    const checkedFb = new Set<string>();
     for (const pin of partNets[part.refdes] ?? []) {
       if (!fbRe.test(pin.pinName) || checkedFb.has(pin.netName)) continue;
       if (isPositivePowerNet(pin.netName) || isGroundNet(pin.netName)) continue;
@@ -638,17 +927,29 @@ export function auditOrcadDesign(design: OrcadNetlistDesign): OrcadAuditFinding[
         const rt = topRes[0];
         const rb = botRes[0];
         const impliedVfb = rt.vTarget * (rb.ohms / (rt.ohms + rb.ohms));
-        const ok = commonRefs.some((vr) => Math.abs(impliedVfb - vr) / vr <= 0.065);
-        if (!ok) {
-          const vAt06 = (0.6 * (1 + rt.ohms / rb.ohms)).toFixed(2);
-          const vAt08 = (0.8 * (1 + rt.ohms / rb.ohms)).toFixed(2);
+        const knownRef = lookupKnownFbRef(part);
+        if (!knownRef) {
+          findings.push({
+            ruleId: 'R09-FB-REFERENCE-UNKNOWN',
+            severity: 'WARNING',
+            sourceTag: 'R09 · 需人工核对',
+            target: `${part.refdes} (${pin.netName})`,
+            title: '芯片反馈基准未知，未判定分压是否匹配',
+            detail: `按 ${rt.rail} 和分压阻值反推需要 ${impliedVfb.toFixed(3)} V 对地基准，实际型号（${part.value || part.partName || part.primitiveName}）的基准与反馈拓扑需查手册。`,
+            fix: '核实器件型号和反馈拓扑（注意 LM317/AMS1117-ADJ 为输出参考而非对地参考），再用手册典型基准电压计算输出。',
+          });
+          continue;
+        }
+        // Nominal GND-referenced V_FB from vendor datasheet. The 6.5% threshold is an audit heuristic, not a device tolerance.
+        const vOut = knownRef.vfb * (1 + rt.ohms / rb.ohms);
+        if (Math.abs(vOut - rt.vTarget) / rt.vTarget > 0.065) {
           findings.push({
             ruleId: 'R09-FB-DIVIDER-MISMATCH',
             severity: 'CRITICAL',
             sourceTag: '开源进化 · atopile 约束反解',
             target: `${part.refdes} (${pin.netName})`,
-            title: '电源 FB 分压电阻与目标电源轨电压严重不符（阻值填反或错位！）',
-            detail: `${part.refdes} 反馈网 '${pin.netName}' 上拉 ${rt.refdes}=${formatOhmsLabel(rt.ohms)} (接 '${rt.rail}', 目标 ${rt.vTarget}V)、下拉 ${rb.refdes}=${formatOhmsLabel(rb.ohms)} (接 GND) → 反推 V_FB = ${impliedVfb.toFixed(3)}V，不匹配任何常见基准！若芯片基准 0.6V 实出 ${vAt06}V；基准 0.8V 实出 ${vAt08}V。`,
+            title: `${knownRef.name} 分压计算值与目标电源轨不符`,
+            detail: `${knownRef.name} 典型基准 ${knownRef.vfb} V（${knownRef.source}），上臂 ${rt.refdes}=${formatOhmsLabel(rt.ohms)}、下臂 ${rb.refdes}=${formatOhmsLabel(rb.ohms)}，估算输出 ${vOut.toFixed(3)} V，偏离 ${rt.rail} 目标 ${rt.vTarget} V 超过 6.5% 筛查阈值。`,
             fix: `核对 ${part.refdes} 手册 V_FB 基准电压，检查 ${rt.refdes} 与 ${rb.refdes} 是否上下放反或写错数量级。`,
           });
         }
@@ -854,7 +1155,9 @@ export function generateOrcadBatchTcl(opts: {
   trimFootprintSpaces: boolean;
 }): string {
   const props = opts.requiredProps.length > 0 ? opts.requiredProps : ['MPN'];
+  // Tcl parses both the braced procedure body and each double-quoted argument.
   const propChecks = props
+    .map((name) => name.replace(/[\\$"\[\]{}]/g, '\\$&'))
     .map(
       (p) => `                    set pName [DboTclHelper_sMakeCString "${p}"]
                     set pVal  [DboTclHelper_sMakeCString ""]
@@ -885,7 +1188,7 @@ proc hwAuditActiveDesign {} {
     DboSession -this $lSession
     set lDesign [GetActivePMDesign]
     if {$lDesign == "NULL"} {
-        puts "[HW-AUDIT] 请先在 Project Manager 中选中当前打开的 .dsn 工程！"
+        puts {[HW-AUDIT] 请先在 Project Manager 中选中当前打开的 .dsn 工程！}
         return
     }
 
@@ -922,14 +1225,14 @@ proc hwAuditActiveDesign {} {
                     set rawFp [DboTclHelper_sGetConstCharPtr $fpCStr]
                     set cleanFp [string trim $rawFp]${trimSnippet}
                     if {$cleanFp eq "" || [regexp {\\s|\\?} $cleanFp]} {
-                        puts "\[CRITICAL\] 页 $pageName | $refDes : 非法或空封装 '$rawFp' (触发 ALG0036)"
+                        puts "\\[CRITICAL\\] 页 $pageName | $refDes : 非法或空封装 '$rawFp' (触发 ALG0036)"
                         incr badFootprintCount
                     }
 
                     set missingProps [list]
 ${propChecks}
                     if {[llength $missingProps] > 0} {
-                        puts "\[WARN\]     页 $pageName | $refDes : 缺少属性 [join $missingProps ,]"
+                        puts "\\[WARN\\]     页 $pageName | $refDes : 缺少属性 [join $missingProps ,]"
                         incr missingPropCount
                     }
                 }
@@ -1013,102 +1316,170 @@ defun( hwHighlightPowerRails ()
 `;
 }
 
-export function generateAteScpiTestScript(opts: {
+interface AteScriptOptions {
   boardModel: string;
-  vinVolts: number;
-  currentLimitMa: number;
+  vinVolts: number | string;
+  currentLimitMa: number | string;
   comPort: string;
   railsCsv: string;
-}): string {
-  const model = opts.boardModel.trim() || 'ATE_SUBCARD';
-  const vin = Number.isFinite(opts.vinVolts) && opts.vinVolts > 0 ? opts.vinVolts : 24.0;
-  const ilimA = Math.max(0.05, (Number.isFinite(opts.currentLimitMa) ? opts.currentLimitMa : 150) / 1000);
-  const com = opts.comPort.trim() || 'COM3';
+}
+
+// These are bounds of this training template, not ratings for a board or power supply.
+function trainingVoltage(raw: number | string, field: string): number {
+  const text = String(raw).trim();
+  const value = Number(text);
+  if (!/^(?:\d+(?:\.\d{1,3})?|\.\d{1,3})$/.test(text) || value < 0.001 || value > 30) {
+    throw new RangeError(`${field}需为 0.001–30 V，最多 3 位小数。`);
+  }
+  return value;
+}
+
+export function generateAteScpiTestScript(opts: AteScriptOptions): string {
+  const model = opts.boardModel.trim();
+  const port = opts.comPort.trim();
+  if (!model || /[\u0000-\u001f\u007f]/.test(model)) {
+    throw new RangeError('请填写单行板卡型号。');
+  }
+  const vin = trainingVoltage(opts.vinVolts, '输入电压');
+  const ma = String(opts.currentLimitMa).trim();
+  if (!/^\d+$/.test(ma) || Number(ma) < 1 || Number(ma) > 3000) {
+    throw new RangeError('限流值需为 1–3000 mA 的整数。');
+  }
+  if (!/^(?:COM[1-9]\d*|\/dev\/[\w./-]+)$/i.test(port)) {
+    throw new RangeError('请填写串口号，例如 COM3 或 /dev/ttyUSB0。');
+  }
+
+  const seen = new Set<string>();
   const railPairs = opts.railsCsv
-    .split(/[,，\n]+/)
-    .map((s) => s.trim())
-    .filter(Boolean)
+    .split(/[,，\n]/)
     .map((entry) => {
-      const m = /^([^:=]+)[:=](\d+(?:\.\d+)?)$/.exec(entry);
-      if (m) {
-        const v = parseFloat(m[2]);
-        return `    "${m[1].trim()}": (${(v * 0.97).toFixed(2)}, ${(v * 1.03).toFixed(2)}),`;
+      const match = /^([^:=]+)[:=]([^:=]+)$/.exec(entry.trim());
+      if (!match || /[\u0000-\u001f\u007f]/.test(match[1])) {
+        throw new RangeError('电源轨需逐项填写网名与电压，例如 +3V3=3.3, +5V=5。');
       }
-      return `    "${entry}": (3.20, 3.40),`;
+      const name = match[1].trim();
+      if (seen.has(name.toUpperCase())) throw new RangeError(`电源轨 ${name} 重复，请只保留一项。`);
+      seen.add(name.toUpperCase());
+      const volts = trainingVoltage(match[2], `${name} 的标称电压`);
+      return `    ${JSON.stringify(name)}: ${volts.toFixed(3)},`;
     })
     .join('\n');
 
   return `#!/usr/bin/env python3
-"""
-L4 ATE 程控自动化上电验收脚本（OpenHTF 安全熔断架构 + PyVISA SCPI + 串口 Bring-up）
-依赖安装：pip install pyvisa pyvisa-py pyserial
-特点：
-  1. Phase 1 程控电源限流上电（${vin.toFixed(1)}V / ${(ilimA * 1000).toFixed(0)}mA 限流），触及限流立即熔断关电；
-  2. Phase 2 逐轨核查电源树精度窗口（±3%）；
-  3. Phase 3 自动读取 ${com} (115200 8N1) 串口 Bring-up 自测心跳与 I2C/SPI ID；
-  4. finally 强制发送 OUTP CH1,OFF，确保任何异常都不会让板子持续带电烧毁！
+"""ATE 上电教学脚本。直接运行只使用模拟数据，无需安装驱动。
+例如 python ate_bringup_test.py --case low-rail
+模拟范围和示例阈值不代表实际板卡额定值，不能据此决定实物能否上电。
 """
 
-import time
-import pyvisa
-import serial
+import argparse
+import math
 
-BOARD_MODEL = "${model}"
-PSU_VISA_ADDR = "USB0::0x1AB1::0x0E11::DP8C000001::INSTR"  # 用 rm.list_resources() 替换为你本机电源地址
-DMM_VISA_ADDR = "USB0::0x1AB1::0x09C4::DM3R000001::INSTR"  # 程控万用表地址（可选）
-UART_PORT = "${com}"
-UART_BAUD = 115200
-
-VIN_TARGET_V = ${vin.toFixed(2)}
-CURRENT_LIMIT_A = ${ilimA.toFixed(3)}
-RAIL_LIMITS_V = {
-${railPairs || '    "+3V3": (3.20, 3.40),\n    "+5V": (4.85, 5.15),'}
+BOARD_MODEL = ${JSON.stringify(model)}
+UART_PORT = ${JSON.stringify(port)}
+VIN_TARGET_V = ${vin.toFixed(3)}
+CURRENT_LIMIT_A = ${(Number(ma) / 1000).toFixed(3)}
+RAIL_TARGETS_V = {
+${railPairs}
 }
-EXPECTED_UART_TOKENS = ["status=OK", "Found I2C dev"]
 
 
-def run_ate_bringup():
-    rm = pyvisa.ResourceManager()
-    psu = rm.open_resource(PSU_VISA_ADDR)
-    psu.timeout = 3000
-    passed = True
-
+def run_ate_bringup(psu, read_uart, read_rail=None):
+    """仅对所列项目做抽查。返回 0 表示抽查未见异常，1 为异常，2 为缺测。
+    如需对接实际台架，由实验人员核对板卡、通道、保护和仪器命令后另行提供适配器。
+    psu 需要 write、query 和 verified_ch1，后者须在输出关闭时核对配置回读和保护设置。
+    read_uart(port) 返回文本，read_rail(name) 返回该测点电压或 None。
+    各适配器应设置超时，并由调用方负责关闭连接。软件采样不能替代硬件保护。
+    """
+    print(f"板卡 {BOARD_MODEL} | CH1 {VIN_TARGET_V:.3f} V | 限流 {CURRENT_LIMIT_A * 1000:.0f} mA")
+    print("I2C 和 SPI 总线均未实测。未完成整板验收。")
+    failed = missing = False
     try:
-        print(f"=== [{BOARD_MODEL}] 开始 L4 自动化上电验收 ===")
-        # Phase 1: 限流上电与静态电流检查
-        psu.write(f"APPL CH1,{VIN_TARGET_V:.3f},{CURRENT_LIMIT_A:.3f}")
-        psu.write("OUTP CH1,ON")
-        time.sleep(0.6)
-
-        v_meas = float(psu.query("MEAS:VOLT? CH1"))
-        i_meas = float(psu.query("MEAS:CURR? CH1"))
-        print(f"[Phase 1] 输入实测: {v_meas:.3f} V | {i_meas*1000:.1f} mA (限流 {CURRENT_LIMIT_A*1000:.0f} mA)")
-
-        if v_meas < VIN_TARGET_V * 0.92 or i_meas >= CURRENT_LIMIT_A * 0.95:
-            print("[STOP] 触发 CC 限流或严重跌压！立即断电，排查短路/反接！")
-            return False
-
-        # Phase 2: 串口读取 MCU Bring-up 自测输出
-        with serial.Serial(UART_PORT, UART_BAUD, timeout=2.5) as ser:
-            raw_log = ser.read(1024).decode("utf-8", errors="ignore")
-        print(f"[Phase 2] 串口回显:\\n{raw_log.strip()}")
-
-        for tok in EXPECTED_UART_TOKENS:
-            if tok not in raw_log:
-                print(f"[FAIL] 串口缺失预期标志: '{tok}'")
-                passed = False
-
-        print(f"=== 最终判定: {'PASS ✅' if passed else 'FAIL ❌'} ===")
-        return passed
-    finally:
-        # 无论 PASS / FAIL / 抛异常，强制切断程控电源输出！
         psu.write("OUTP CH1,OFF")
-        psu.close()
-        rm.close()
+        psu.write(f"APPL CH1,{VIN_TARGET_V:.3f},{CURRENT_LIMIT_A:.3f}")
+        if psu.verified_ch1(VIN_TARGET_V, CURRENT_LIMIT_A) is not True:
+            print("未核对通道设定与保护，停止。后续项目未测。")
+            return 2
+        psu.write("OUTP CH1,ON")
+        volts = float(psu.query("MEAS:VOLT? CH1"))
+        amps = float(psu.query("MEAS:CURR? CH1"))
+        print(f"输入读数 {volts:.3f} V | {amps * 1000:.2f} mA")
+        if not (0.92 * VIN_TARGET_V <= volts <= 1.08 * VIN_TARGET_V
+                and 0 <= amps < 0.95 * CURRENT_LIMIT_A):
+            print("输入异常或接近限流，停止。后续项目未测。")
+            return 1
+
+        for name, target in RAIL_TARGETS_V.items():
+            reading = read_rail(name) if read_rail else None
+            if reading is None:
+                print(f"[未测] {name}")
+                missing = True
+                continue
+            value = float(reading)
+            if not (math.isfinite(value) and 0.97 * target <= value <= 1.03 * target):
+                print(f"[异常] {name} {value:g} V 超出 {target:g} V ±3%。后续项目未测。")
+                return 1
+            print(f"[范围内] {name} {value:g} V")
+
+        log = read_uart(UART_PORT)
+        if not log:
+            print("[未测] 未读到串口信息")
+            missing = True
+        else:
+            for token in ("status=OK", "Found I2C dev"):
+                found = token in log
+                print(f"[串口文本] {token} {'已捕获' if found else '缺失'}")
+                failed |= not found
+    except Exception as exc:
+        print(f"采集异常，停止。剩余项目未测。{exc}")
+        return 1
+    finally:
+        # 断开通信时此命令也可能失败。不要吞掉断电异常。
+        psu.write("OUTP CH1,OFF")
+    return 1 if failed else 2 if missing else 0
+
+
+class SimulatedSupply:
+    def __init__(self, case):
+        self.case = case
+
+    def write(self, command):
+        print("[模拟指令]", command)
+
+    def verified_ch1(self, volts, amps):
+        return self.case != "unverified"
+
+    def query(self, command):
+        if self.case == "timeout":
+            raise TimeoutError("模拟通信超时")
+        if command == "MEAS:VOLT? CH1":
+            return VIN_TARGET_V
+        if command == "MEAS:CURR? CH1":
+            return CURRENT_LIMIT_A * (1 if self.case == "overcurrent" else 0.2)
+        raise ValueError(command)
 
 
 if __name__ == "__main__":
-    raise SystemExit(0 if run_ate_bringup() else 1)
+    parser = argparse.ArgumentParser(description="离线模拟，不连接电源、串口或万用表")
+    parser.add_argument("--case", default="nominal", choices=[
+        "nominal", "unverified", "overcurrent", "timeout", "low-rail", "missing-rail", "no-uart"
+    ])
+    case = parser.parse_args().case
+    print(f"[离线模拟] {case}，未连接仪器")
+
+    def simulated_rail(name):
+        if name == next(iter(RAIL_TARGETS_V)):
+            if case == "missing-rail":
+                return None
+            if case == "low-rail":
+                return RAIL_TARGETS_V[name] * 0.9
+        return RAIL_TARGETS_V[name]
+
+    def simulated_uart(port):
+        return "" if case == "no-uart" else "status=OK\\nFound I2C dev"
+
+    result = run_ate_bringup(SimulatedSupply(case), simulated_uart, simulated_rail)
+    print("[离线模拟]", ("抽查项在范围内", "发现异常", "检查不完整")[result])
+    raise SystemExit(result)
 `;
 }
 
@@ -1320,7 +1691,7 @@ primitive 'TPS54302_SOT23_6';
   body PART_NAME='TPS54302'; JEDEC_TYPE='SOT23_6'; VALUE='TPS54302'; end_body;
 end_primitive;
 primitive 'INA226_MSOP10';
-  pin 'SCL': PIN_NUMBER='(3)'; 'SDA': PIN_NUMBER='(4)'; 'GND': PIN_NUMBER='(5)'; 'VDD': PIN_NUMBER='(6)'; end_pin;
+  pin 'SCL': PIN_NUMBER='(5)'; 'SDA': PIN_NUMBER='(4)'; 'GND': PIN_NUMBER='(7)'; 'VS': PIN_NUMBER='(6)'; end_pin;
   body PART_NAME='INA226'; JEDEC_TYPE='MSOP10'; VALUE='INA226'; end_body;
 end_primitive;
 primitive 'SN74LVC1T45_SC70_6';
@@ -1370,7 +1741,7 @@ END.`,
   pstxnet: `FILE_TYPE=EXPANDEDNETLIST;
 NET_NAME 'GND' '@D:GND':;
 NODE_NAME U1 1 '@D:U1': 'GND':;
-NODE_NAME U2 5 '@D:U2': 'GND':;
+NODE_NAME U2 7 '@D:U2': 'GND':;
 NODE_NAME U3 2 '@D:U3': 'GND':;
 NODE_NAME R_BOT 2 '@D:RB': '2':;
 NODE_NAME C_IN 2 '@D:CI': '2':;
@@ -1395,7 +1766,7 @@ NET_NAME '+3V3' '@D:3V3':;
 NODE_NAME L1 2 '@D:L1': '2':;
 NODE_NAME R_TOP 1 '@D:RT': '1':;
 NODE_NAME C_OUT 1 '@D:CO': '1':;
-NODE_NAME U2 6 '@D:U2': 'VDD':;
+NODE_NAME U2 6 '@D:U2': 'VS':;
 NODE_NAME U3 1 '@D:U3': 'VCCA':;
 NODE_NAME U3 3 '@D:U3': 'A':;
 NODE_NAME U3 5 '@D:U3': 'DIR':;
@@ -1420,7 +1791,7 @@ NODE_NAME U2 4 '@D:U2': 'SDA':;
 NODE_NAME R_SDA 2 '@D:RSDA': '2':;
 
 NET_NAME 'I2C1_SCL' '@D:SCL':;
-NODE_NAME U2 3 '@D:U2': 'SCL':;
+NODE_NAME U2 5 '@D:U2': 'SCL':;
 NODE_NAME R_SCL 2 '@D:RSCL': '2':;
 END.`,
 };

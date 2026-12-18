@@ -22,10 +22,85 @@ import { COMPOSITE_CIRCUITS } from '../data/compositeCircuits';
 import { SENIOR_TOPICS } from '../data/seniorTopics';
 import { PROJECTS } from '../data/projects';
 import { QUIZ_QUESTIONS } from '../data/quiz';
-import { exportProgressJson, parseProgressBackup } from '../utils/storage';
+import {
+  diffProgressBackup,
+  exportProgressJson,
+  parseProgressBackup,
+  type LastVisitedState,
+  type ProgressDiffSummary,
+} from '../utils/storage';
+
+const PROJECT_TAB_LABELS: Record<NonNullable<LastVisitedState['projectTab']>, string> = {
+  arch: '系统架构与选型',
+  schematic: '原理图逐块拆解',
+  stackup: '叠层与 CM 规则',
+  layout: 'Layout 分步要点',
+  checklist: '实战验收清单',
+  practice: '模拟排故练习',
+};
+
+function describeLastVisited(last: LastVisitedState): { badge: string; title: string; detail: string } {
+  switch (last.section) {
+    case 'curriculum': {
+      const lesson = LESSONS.find((l) => l.id === last.lessonId) ?? LESSONS[0];
+      return {
+        badge: '接着上次学 · 课程',
+        title: `${lesson.code} ${lesson.title}`,
+        detail: `直接回到该节正文并默认折叠目录（预计 ${lesson.durationMin} 分钟），随时可点击展开目录。`,
+      };
+    }
+    case 'projects': {
+      const proj = PROJECTS.find((p) => p.id === last.projectId) ?? PROJECTS[0];
+      const tabLabel = last.projectTab ? PROJECT_TAB_LABELS[last.projectTab] : '项目工作区';
+      return {
+        badge: `接着上次学 · Level ${proj.level}`,
+        title: `${proj.title}`,
+        detail: `恢复到「${tabLabel}」标签页及上次阅读位置。`,
+      };
+    }
+    case 'circuits': {
+      const blk = CIRCUIT_BLOCKS.find((b) => b.id === last.circuitBlockId) ?? CIRCUIT_BLOCKS[0];
+      return {
+        badge: '接着上次学 · 核心电路',
+        title: blk.title,
+        detail: '返回上次查看的单元电路原理图与器件拆解。',
+      };
+    }
+    case 'composite': {
+      const comp = COMPOSITE_CIRCUITS.find((c) => c.id === last.compositeId) ?? COMPOSITE_CIRCUITS[0];
+      return {
+        badge: '接着上次学 · 进阶整图',
+        title: comp.title,
+        detail: '返回上次查看的联合子系统整图与设计指南。',
+      };
+    }
+    case 'senior': {
+      const topic = SENIOR_TOPICS.find((t) => t.id === last.seniorTopicId) ?? SENIOR_TOPICS[0];
+      return {
+        badge: '接着上次学 · 高级专题',
+        title: topic.title,
+        detail: '返回上次研读的高级工程专题与整改清单。',
+      };
+    }
+    case 'automation':
+      return { badge: '接着上次学 · 自动化工坊', title: 'OrCAD 审图器与脚本工坊', detail: '返回硬件自动化工坊。' };
+    case 'quiz':
+      return { badge: '接着上次学 · 自测题库', title: '硬件工程自测题库与错题本', detail: '返回刷题与错题重练。' };
+    case 'calculators':
+      return { badge: '接着上次学 · 计算器', title: '6 合 1 硬件工程计算器', detail: '返回离线工程计算工作台。' };
+    case 'cheatsheet':
+      return { badge: '接着上次学 · 速查辞典', title: '速查、选型与 DRC 辞典', detail: '返回速查工具页。' };
+    default:
+      return { badge: '接着上次学', title: '学习首页', detail: '' };
+  }
+}
 
 interface DashboardProps {
   progress: UserProgress;
+  lastVisited?: LastVisitedState | null;
+  onResumeLastVisited?: () => void;
+  hasRollback?: boolean;
+  onRollbackImport?: () => void;
   onNavigate: (section: NavSection) => void;
   onOpenLesson: (lessonId: string) => void;
   onOpenProject: (projectId: string) => void;
@@ -35,6 +110,10 @@ interface DashboardProps {
 
 export const Dashboard: React.FC<DashboardProps> = ({
   progress,
+  lastVisited,
+  onResumeLastVisited,
+  hasRollback = false,
+  onRollbackImport,
   onNavigate,
   onOpenLesson,
   onOpenProject,
@@ -46,7 +125,14 @@ export const Dashboard: React.FC<DashboardProps> = ({
     type: 'success' | 'error';
     text: string;
   } | null>(null);
+  const [pendingImport, setPendingImport] = useState<{
+    fileName: string;
+    data: UserProgress;
+    diff: ProgressDiffSummary;
+  } | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
+  const canResume = Boolean(lastVisited && lastVisited.section !== 'dashboard' && onResumeLastVisited);
+  const resumeInfo = canResume && lastVisited ? describeLastVisited(lastVisited) : null;
 
   const completedSet = new Set(progress.completedLessons);
   const completedLessonsCount = LESSONS.filter((l) => completedSet.has(l.id)).length;
@@ -116,12 +202,14 @@ export const Dashboard: React.FC<DashboardProps> = ({
       const content = typeof reader.result === 'string' ? reader.result : '';
       const parsed = parseProgressBackup(content);
       if (parsed.ok) {
-        onImportProgress(parsed.data);
-        setStatusMessage({
-          type: 'success',
-          text: `成功导入进度备份：已完成 ${parsed.data.completedLessons.length} 节课程，记录 ${Object.keys(parsed.data.lessonNotes).length} 篇笔记。`,
+        setPendingImport({
+          fileName: file.name,
+          data: parsed.data,
+          diff: diffProgressBackup(progress, parsed.data),
         });
+        setStatusMessage(null);
       } else {
+        setPendingImport(null);
         setStatusMessage({
           type: 'error',
           text: `导入失败：${parsed.error}`,
@@ -148,13 +236,24 @@ export const Dashboard: React.FC<DashboardProps> = ({
           </p>
         </div>
         <div className="flex-row flex-wrap">
+          {canResume && onResumeLastVisited && (
+            <button
+              type="button"
+              className="btn btn-primary"
+              data-testid="resume-last-btn"
+              onClick={onResumeLastVisited}
+            >
+              <ArrowRight size={15} />
+              <span>接着上次学</span>
+            </button>
+          )}
           <button
             type="button"
-            className="btn btn-primary"
+            className={`btn ${canResume ? '' : 'btn-primary'}`}
             onClick={() => onOpenLesson(nextLesson.id)}
           >
             <BookOpen size={15} />
-            <span>继续学习 {nextLesson.code}</span>
+            <span>推荐下一课 {nextLesson.code}</span>
           </button>
           <button type="button" className="btn" onClick={() => onNavigate('circuits')}>
             <CircuitBoard size={15} />
@@ -179,8 +278,85 @@ export const Dashboard: React.FC<DashboardProps> = ({
         </div>
       </div>
 
+      {/* Current Tasks: Resume + Recommended Next Lesson + Active Project (shown before KPI stats) */}
+      <div className="stack-md" data-testid="dashboard-primary-tasks">
+        {resumeInfo && onResumeLastVisited && (
+          <div className="card flex-between flex-wrap" style={{ gap: '12px', borderColor: 'var(--accent)' }}>
+            <div className="stack-sm" style={{ gap: '4px', flex: 1, minWidth: '220px' }}>
+              <span className="badge badge-accent" style={{ alignSelf: 'flex-start' }}>
+                {resumeInfo.badge}
+              </span>
+              <h2 style={{ fontSize: '16px' }}>{resumeInfo.title}</h2>
+              <p className="text-muted" style={{ fontSize: '12.5px' }}>{resumeInfo.detail}</p>
+            </div>
+            <button type="button" className="btn btn-primary" onClick={onResumeLastVisited}>
+              <span>接着上次学</span>
+              <ArrowRight size={14} />
+            </button>
+          </div>
+        )}
+
+        <div className="grid-2">
+          <div className="card stack-md">
+            <div className="flex-between flex-wrap" style={{ gap: '6px' }}>
+              <span className="badge badge-accent">推荐下一课</span>
+              <span className="badge">{nextLesson.difficulty} · 预计 {nextLesson.durationMin} 分钟</span>
+            </div>
+            <div className="stack-sm">
+              <h2 style={{ fontSize: '17px' }}>
+                {nextLesson.code} {nextLesson.title}
+              </h2>
+              <p className="text-muted" style={{ fontSize: '13px' }}>
+                {nextLesson.summary}
+              </p>
+            </div>
+            <div className="flex-between flex-wrap" style={{ marginTop: 'auto', gap: '8px' }}>
+              <span style={{ fontSize: '12px', color: 'var(--muted)' }}>
+                产出：{nextLesson.cadenceSteps.length} 步 Cadence 操作指南 · {nextLesson.pitfalls.length} 个避坑要点
+              </span>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={() => onOpenLesson(nextLesson.id)}
+              >
+                <span>开始阅读</span>
+                <ArrowRight size={14} />
+              </button>
+            </div>
+          </div>
+
+          <div className="card stack-md">
+            <div className="flex-between flex-wrap" style={{ gap: '6px' }}>
+              <span className="badge badge-green">当前推荐实战项目 · Level {activeProject.level}</span>
+              <span className="badge mono">
+                {activeProjectDone} / {activeProject.checklist.length} 验收项
+              </span>
+            </div>
+            <div className="stack-sm">
+              <h2 style={{ fontSize: '17px' }}>{activeProject.title}</h2>
+              <p className="text-muted" style={{ fontSize: '13px' }}>
+                {activeProject.summary}
+              </p>
+            </div>
+            <div className="flex-between flex-wrap" style={{ marginTop: 'auto', gap: '8px' }}>
+              <span style={{ fontSize: '12px', color: 'var(--muted)' }}>
+                产出：{activeProject.layers} · 原理图 + 布局 + 验收清单
+              </span>
+              <button
+                type="button"
+                className="btn btn-success btn-sm"
+                onClick={() => onOpenProject(activeProject.id)}
+              >
+                <span>进入项目工坊</span>
+                <ArrowRight size={14} />
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
       {/* 4 KPI Cards */}
-      <div className="grid-4">
+      <div className="grid-4" data-testid="dashboard-kpi-grid">
         <div className="kpi-card">
           <div className="kpi-label">
             <span>系统课程进度</span>
@@ -242,63 +418,6 @@ export const Dashboard: React.FC<DashboardProps> = ({
             {Object.values(progress.lessonNotes).filter((n) => n.trim().length > 0).length}
           </div>
           <div className="kpi-sub">错题本待复习数 / 已记录课程笔记篇数</div>
-        </div>
-      </div>
-
-      {/* Recommended Next Actions */}
-      <div className="grid-2">
-        <div className="card stack-md">
-          <div className="flex-between">
-            <span className="badge badge-accent">推荐下一节课程</span>
-            <span className="badge">{nextLesson.difficulty} · {nextLesson.durationMin} 分钟</span>
-          </div>
-          <div className="stack-sm">
-            <h2 style={{ fontSize: '17px' }}>
-              {nextLesson.code} {nextLesson.title}
-            </h2>
-            <p className="text-muted" style={{ fontSize: '13px' }}>
-              {nextLesson.summary}
-            </p>
-          </div>
-          <div className="flex-between flex-wrap" style={{ marginTop: 'auto' }}>
-            <span style={{ fontSize: '12px', color: 'var(--muted)' }}>
-              包含 {nextLesson.cadenceSteps.length} 步 Cadence 操作指南与 {nextLesson.pitfalls.length} 个避坑要点
-            </span>
-            <button
-              type="button"
-              className="btn btn-primary btn-sm"
-              onClick={() => onOpenLesson(nextLesson.id)}
-            >
-              <span>开始阅读</span>
-              <ArrowRight size={14} />
-            </button>
-          </div>
-        </div>
-
-        <div className="card stack-md">
-          <div className="flex-between">
-            <span className="badge badge-green">当前推荐实战项目 · Level {activeProject.level}</span>
-            <span className="badge mono">
-              {activeProjectDone} / {activeProject.checklist.length} 验收项
-            </span>
-          </div>
-          <div className="stack-sm">
-            <h2 style={{ fontSize: '17px' }}>{activeProject.title}</h2>
-            <p className="text-muted" style={{ fontSize: '13px' }}>
-              {activeProject.summary}
-            </p>
-          </div>
-          <div className="flex-between flex-wrap" style={{ marginTop: 'auto' }}>
-            <span style={{ fontSize: '12px', color: 'var(--muted)' }}>{activeProject.layers}</span>
-            <button
-              type="button"
-              className="btn btn-success btn-sm"
-              onClick={() => onOpenProject(activeProject.id)}
-            >
-              <span>进入项目工坊</span>
-              <ArrowRight size={14} />
-            </button>
-          </div>
         </div>
       </div>
 
@@ -385,6 +504,23 @@ export const Dashboard: React.FC<DashboardProps> = ({
               style={{ display: 'none' }}
               onChange={handleFileImport}
             />
+            {hasRollback && onRollbackImport && (
+              <button
+                type="button"
+                className="btn btn-sm"
+                data-testid="rollback-import-btn"
+                onClick={() => {
+                  onRollbackImport();
+                  setStatusMessage({
+                    type: 'success',
+                    text: '已撤销上一次导入，恢复为导入前的本地学习进度与笔记。',
+                  });
+                }}
+              >
+                <RotateCcw size={14} />
+                <span>撤销导入（恢复原进度）</span>
+              </button>
+            )}
             {!confirmReset ? (
               <button
                 type="button"
@@ -421,6 +557,56 @@ export const Dashboard: React.FC<DashboardProps> = ({
             )}
           </div>
         </div>
+
+        {pendingImport && (
+          <div className="callout callout-amber stack-sm" data-testid="import-diff-preview" role="region" aria-label="导入备份差异预览">
+            <strong>确认导入「{pendingImport.fileName}」？请先核对变化：</strong>
+            <div className="flex-row flex-wrap" style={{ gap: '8px', fontSize: '12.5px' }}>
+              <span className="badge mono">
+                已完成课程：{pendingImport.diff.lessonsBefore} → {pendingImport.diff.lessonsAfter}
+              </span>
+              <span className="badge mono">
+                非空笔记：{pendingImport.diff.notesBefore} → {pendingImport.diff.notesAfter}
+              </span>
+              <span className="badge mono">
+                项目验收：{pendingImport.diff.checksBefore} → {pendingImport.diff.checksAfter}
+              </span>
+              <span className="badge mono">
+                测验作答：{pendingImport.diff.quizBefore} → {pendingImport.diff.quizAfter}（错题 {pendingImport.diff.wrongBefore} → {pendingImport.diff.wrongAfter}）
+              </span>
+            </div>
+            {pendingImport.diff.notesOverwritten > 0 && (
+              <div style={{ fontSize: '12.5px' }}>
+                注意：当前有 {pendingImport.diff.notesOverwritten} 篇笔记与备份不同或将被清空。确认后系统会自动保留一份导入前副本，可一键撤销。
+              </div>
+            )}
+            <div className="flex-row flex-wrap" style={{ gap: '8px' }}>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                data-testid="confirm-import-btn"
+                onClick={() => {
+                  const chosen = pendingImport.data;
+                  onImportProgress(chosen);
+                  setPendingImport(null);
+                  setStatusMessage({
+                    type: 'success',
+                    text: `已导入备份（已完成 ${chosen.completedLessons.length} 节课程，${Object.values(chosen.lessonNotes).filter((v) => v.trim().length > 0).length} 篇非空笔记）。如需恢复请点“撤销导入”。`,
+                  });
+                }}
+              >
+                确认导入并覆盖（保留回退副本）
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => setPendingImport(null)}
+              >
+                取消导入
+              </button>
+            </div>
+          </div>
+        )}
 
         {statusMessage && (
           <div

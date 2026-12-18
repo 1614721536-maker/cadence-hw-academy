@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Check,
@@ -23,22 +23,64 @@ import {
   generateAllegroPrefabSkill,
   generateAteScpiTestScript,
   generateOrcadBatchTcl,
+  getOrcadAuditScope,
+  getOrcadRuleStatuses,
   parseOrcadNetlist,
   solveE96FeedbackDivider,
+  type RuleCheckStatus,
 } from '../utils/orcadAuditor';
 
 export type AutomationTab = 'auditor' | 'diff' | 'solver' | 'scripts';
+
+const emptyNetlist = { pstchip: '', pstxprt: '', pstxnet: '' };
+
+async function readNetlistFiles(list: FileList) {
+  const files: Partial<typeof emptyNetlist> = {};
+  const names: string[] = [];
+  for (const file of Array.from(list)) {
+    const lower = file.name.toLowerCase();
+    const content = await file.text();
+    if (lower.includes('pstchip') || /FILE_TYPE\s*=\s*LIBRARY_PARTS/i.test(content)) {
+      files.pstchip = content;
+    } else if (lower.includes('pstxprt') || /FILE_TYPE\s*=\s*EXPANDEDPARTLIST/i.test(content)) {
+      files.pstxprt = content;
+    } else if (lower.includes('pstxnet') || /FILE_TYPE\s*=\s*EXPANDEDNETLIST/i.test(content)) {
+      files.pstxnet = content;
+    } else {
+      continue;
+    }
+    names.push(file.name);
+  }
+  return { files, names };
+}
+
+export interface ExternalNetlistPayload {
+  pstchip: string;
+  pstxprt: string;
+  pstxnet: string;
+  label: string;
+  nonce: number;
+}
+
+const RULE_STATUS_META: Record<RuleCheckStatus, { text: string; badge: string }> = {
+  checked: { text: '已检查', badge: 'badge-green' },
+  flagged: { text: '发现异常', badge: 'badge-red' },
+  not_applicable: { text: '不适用', badge: '' },
+  not_checked: { text: '未检查', badge: 'badge-amber' },
+};
 
 interface AutomationViewProps {
   activeTab?: AutomationTab;
   onTabChange?: (tab: AutomationTab) => void;
   onAskTutor?: (prompt: string) => void;
+  externalNetlist?: ExternalNetlistPayload | null;
 }
 
 export const AutomationView: React.FC<AutomationViewProps> = ({
   activeTab,
   onTabChange,
   onAskTutor,
+  externalNetlist,
 }) => {
   const [internalTab, setInternalTab] = useState<AutomationTab>('auditor');
   const tab = activeTab ?? internalTab;
@@ -57,6 +99,16 @@ export const AutomationView: React.FC<AutomationViewProps> = ({
   );
   const [showRawEditors, setShowRawEditors] = useState<boolean>(false);
   const [dragActive, setDragActive] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (!externalNetlist) return;
+    setPstchip(externalNetlist.pstchip);
+    setPstxprt(externalNetlist.pstxprt);
+    setPstxnet(externalNetlist.pstxnet);
+    setIsSampleData(true);
+    setDatasetLabel(externalNetlist.label);
+    setInternalTab('auditor');
+  }, [externalNetlist]);
 
   // --- Tab 2: Rev A vs Rev B Netlist Diff State ---
   const [revAFiles, setRevAFiles] = useState<{ pstchip: string; pstxprt: string; pstxnet: string }>(
@@ -78,12 +130,13 @@ export const AutomationView: React.FC<AutomationViewProps> = ({
 
   // --- Tab 3: OrCAD Tcl & Allegro SKILL Script Generator State ---
   const [requiredPropsInput, setRequiredPropsInput] = useState<string>('MPN, Voltage');
-  const [trimFpSpaces, setTrimFpSpaces] = useState<boolean>(true);
+  const [trimFpSpaces, setTrimFpSpaces] = useState<boolean>(false);
   const [skillCmdName, setSkillCmdName] = useState<string>('prefab_check');
   const [powerNetsInput, setPowerNetsInput] = useState<string>('+24V, +12V, +5V, +3V3, +1V8');
   const [ateBoardModel, setAteBoardModel] = useState<string>('ATE_24V_SUBCARD');
-  const [ateVinVolts, setAteVinVolts] = useState<number>(24);
-  const [ateCurrentLimitMa, setAteCurrentLimitMa] = useState<number>(150);
+  // Keep the raw values until validated. Clearing an input must never restore a setpoint.
+  const [ateVinVolts, setAteVinVolts] = useState('24');
+  const [ateCurrentLimitMa, setAteCurrentLimitMa] = useState('150');
   const [ateComPort, setAteComPort] = useState<string>('COM3');
   const [ateRailsCsv, setAteRailsCsv] = useState<string>('+24V_PROT=24.0, +5V=5.0, +3V3=3.3, +1V8=1.8');
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -94,6 +147,21 @@ export const AutomationView: React.FC<AutomationViewProps> = ({
   );
 
   const findings = useMemo(() => auditOrcadDesign(parsedDesign), [parsedDesign]);
+  const scope = useMemo(() => getOrcadAuditScope(parsedDesign), [parsedDesign]);
+  const ruleStatuses = useMemo(
+    () => getOrcadRuleStatuses(parsedDesign, findings),
+    [parsedDesign, findings]
+  );
+  const ruleSummary = useMemo(
+    () => ({
+      checked: ruleStatuses.filter((r) => r.status === 'checked').length,
+      flagged: ruleStatuses.filter((r) => r.status === 'flagged').length,
+      notApplicable: ruleStatuses.filter((r) => r.status === 'not_applicable').length,
+      notChecked: ruleStatuses.filter((r) => r.status === 'not_checked').length,
+    }),
+    [ruleStatuses]
+  );
+  const needsReview = scope.limitations.length > 0 || findings.some((f) => f.ruleId === 'R09-FB-REFERENCE-UNKNOWN');
   const criticalCount = findings.filter((f) => f.severity === 'CRITICAL').length;
   const warningCount = findings.filter((f) => f.severity === 'WARNING').length;
   const partCount = Object.keys(parsedDesign.parts).length;
@@ -102,46 +170,22 @@ export const AutomationView: React.FC<AutomationViewProps> = ({
   const netlistDiff = useMemo(() => {
     const oldD = parseOrcadNetlist(revAFiles);
     const newD = parseOrcadNetlist(revBFiles);
+    if (revAIsSample !== revBIsSample || !getOrcadAuditScope(oldD).ready || !getOrcadAuditScope(newD).ready) return null;
     return diffOrcadDesigns(oldD, newD);
-  }, [revAFiles, revBFiles]);
+  }, [revAFiles, revBFiles, revAIsSample, revBIsSample]);
 
   const loadRevFiles = async (which: 'A' | 'B', fileList: FileList | null) => {
     if (!fileList || fileList.length === 0) return;
-    let chip = '';
-    let prt = '';
-    let net = '';
-    const names: string[] = [];
-    for (const file of Array.from(fileList)) {
-      const lower = file.name.toLowerCase();
-      const content = await file.text();
-      if (lower.includes('pstchip') || content.includes('FILE_TYPE=LIBRARY_PARTS')) {
-        chip = content;
-        names.push(file.name);
-      } else if (lower.includes('pstxprt') || content.includes('FILE_TYPE=EXPANDEDPARTLIST')) {
-        prt = content;
-        names.push(file.name);
-      } else if (lower.includes('pstxnet') || content.includes('FILE_TYPE=EXPANDEDNETLIST')) {
-        net = content;
-        names.push(file.name);
-      }
-    }
-    if (!chip && !prt && !net) return;
+    const { files, names } = await readNetlistFiles(fileList);
+    const label = names.join(' + ') || '未识别文件，请重新选择';
     if (which === 'A') {
-      setRevAFiles((prev) =>
-        revAIsSample
-          ? { pstchip: chip, pstxprt: prt, pstxnet: net }
-          : { pstchip: chip || prev.pstchip, pstxprt: prt || prev.pstxprt, pstxnet: net || prev.pstxnet }
-      );
+      setRevAFiles((prev) => ({ ...(revAIsSample || !names.length ? emptyNetlist : prev), ...files }));
       setRevAIsSample(false);
-      setRevALabel(`本地 Rev A：${names.join(' + ')}`);
+      setRevALabel(`本地 Rev A · ${label}`);
     } else {
-      setRevBFiles((prev) =>
-        revBIsSample
-          ? { pstchip: chip, pstxprt: prt, pstxnet: net }
-          : { pstchip: chip || prev.pstchip, pstxprt: prt || prev.pstxprt, pstxnet: net || prev.pstxnet }
-      );
+      setRevBFiles((prev) => ({ ...(revBIsSample || !names.length ? emptyNetlist : prev), ...files }));
       setRevBIsSample(false);
-      setRevBLabel(`本地 Rev B：${names.join(' + ')}`);
+      setRevBLabel(`本地 Rev B · ${label}`);
     }
   };
 
@@ -172,58 +216,42 @@ export const AutomationView: React.FC<AutomationViewProps> = ({
     });
   }, [skillCmdName, powerNetsInput]);
 
-  const ateScpiScript = useMemo(
-    () =>
-      generateAteScpiTestScript({
+  const atePreview = useMemo(() => {
+    try {
+      const script = generateAteScpiTestScript({
         boardModel: ateBoardModel,
         vinVolts: ateVinVolts,
         currentLimitMa: ateCurrentLimitMa,
         comPort: ateComPort,
         railsCsv: ateRailsCsv,
-      }),
-    [ateBoardModel, ateVinVolts, ateCurrentLimitMa, ateComPort, ateRailsCsv]
-  );
+      });
+      return { script, error: '' };
+    } catch (error) {
+      return { script: '', error: error instanceof RangeError ? error.message : '无法生成脚本。' };
+    }
+  }, [ateBoardModel, ateVinVolts, ateCurrentLimitMa, ateComPort, ateRailsCsv]);
+  const ateCopied = !!atePreview.script && copiedId === atePreview.script;
 
   const handleFilesSelected = async (fileList: FileList | null) => {
     if (!fileList || fileList.length === 0) return;
-    let nextChip = '';
-    let nextPrt = '';
-    let nextNet = '';
-    const loadedNames: string[] = [];
+    const { files, names } = await readNetlistFiles(fileList);
+    // An explicitly empty file replaces the old content. Never fill local gaps with demo data.
+    const base = isSampleData || !names.length ? emptyNetlist : { pstchip, pstxprt, pstxnet };
+    const next = { ...base, ...files };
+    setPstchip(next.pstchip);
+    setPstxprt(next.pstxprt);
+    setPstxnet(next.pstxnet);
+    setIsSampleData(false);
+    setDatasetLabel(names.length ? `本次导入 · ${names.join(' + ')}` : '未识别文件，请选择 OrCAD 导出的 pst*.dat。');
+  };
 
-    for (const file of Array.from(fileList)) {
-      const lower = file.name.toLowerCase();
-      const content = await file.text();
-      if (lower.includes('pstchip') || content.includes('FILE_TYPE=LIBRARY_PARTS')) {
-        nextChip = content;
-        loadedNames.push(file.name);
-      } else if (lower.includes('pstxprt') || content.includes('FILE_TYPE=EXPANDEDPARTLIST')) {
-        nextPrt = content;
-        loadedNames.push(file.name);
-      } else if (lower.includes('pstxnet') || content.includes('FILE_TYPE=EXPANDEDNETLIST')) {
-        nextNet = content;
-        loadedNames.push(file.name);
-      }
-    }
-
-    if (nextNet || nextChip || nextPrt) {
-      // Prevent sample fixture data from leaking into user's real local netlist!
-      if (isSampleData) {
-        setPstchip(nextChip);
-        setPstxprt(nextPrt);
-        setPstxnet(nextNet);
-        setIsSampleData(false);
-      } else {
-        if (nextChip) setPstchip(nextChip);
-        if (nextPrt) setPstxprt(nextPrt);
-        if (nextNet) setPstxnet(nextNet);
-      }
-      const missingHint =
-        nextNet && (!nextChip || !nextPrt)
-          ? '（提示：若需同时检查封装名与阻值，建议把 pstchip.dat + pstxprt.dat + pstxnet.dat 一起选中拖入）'
-          : '';
-      setDatasetLabel(`当前加载本地文件：${loadedNames.join(' + ')}${missingHint}`);
-    }
+  const clearNetlist = () => {
+    setPstchip('');
+    setPstxprt('');
+    setPstxnet('');
+    setIsSampleData(false);
+    setDatasetLabel('空白网表 · 请导入或粘贴同一版设计的文件');
+    setShowRawEditors(true);
   };
 
   const copyText = async (key: string, text: string) => {
@@ -310,7 +338,7 @@ export const AutomationView: React.FC<AutomationViewProps> = ({
           onClick={() => setTab('scripts')}
         >
           <Terminal size={15} />
-          <span>OrCAD Tcl & Allegro SKILL 脚本生成</span>
+          <span>Tcl / SKILL 脚本与 ATE 模拟</span>
         </button>
       </div>
 
@@ -388,7 +416,7 @@ export const AutomationView: React.FC<AutomationViewProps> = ({
                     setPstxprt(SAMPLE_CLEAN_ORCAD_TRIPLE.pstxprt);
                     setPstxnet(SAMPLE_CLEAN_ORCAD_TRIPLE.pstxnet);
                     setIsSampleData(true);
-                    setDatasetLabel('当前加载：内置修正版良品网表（0 报错标准参考）');
+                    setDatasetLabel('修正教学样例 · INA226 仅展示供电和 I²C 引脚，省略地址与测量连接，不可直接投板。');
                   }}
                 >
                   <CheckCircle2 size={13} className="text-green" />
@@ -403,6 +431,9 @@ export const AutomationView: React.FC<AutomationViewProps> = ({
                   <FileCode2 size={14} />
                   <span>{showRawEditors ? '收起网表源码' : '查看/粘贴网表源码'}</span>
                 </button>
+                <button type="button" className="btn btn-sm btn-ghost" onClick={clearNetlist}>
+                  清空并粘贴
+                </button>
               </div>
             </div>
 
@@ -414,7 +445,7 @@ export const AutomationView: React.FC<AutomationViewProps> = ({
                     className="textarea mono"
                     style={{ minHeight: '150px', fontSize: '11.5px' }}
                     value={pstchip}
-                    onChange={(e) => setPstchip(e.target.value)}
+                    onChange={(e) => { setPstchip(e.target.value); setDatasetLabel(isSampleData ? '正在编辑教学样例' : '正在编辑本地网表'); }}
                   />
                 </label>
                 <label className="field">
@@ -423,7 +454,7 @@ export const AutomationView: React.FC<AutomationViewProps> = ({
                     className="textarea mono"
                     style={{ minHeight: '150px', fontSize: '11.5px' }}
                     value={pstxprt}
-                    onChange={(e) => setPstxprt(e.target.value)}
+                    onChange={(e) => { setPstxprt(e.target.value); setDatasetLabel(isSampleData ? '正在编辑教学样例' : '正在编辑本地网表'); }}
                   />
                 </label>
                 <label className="field">
@@ -432,7 +463,7 @@ export const AutomationView: React.FC<AutomationViewProps> = ({
                     className="textarea mono"
                     style={{ minHeight: '150px', fontSize: '11.5px' }}
                     value={pstxnet}
-                    onChange={(e) => setPstxnet(e.target.value)}
+                    onChange={(e) => { setPstxnet(e.target.value); setDatasetLabel(isSampleData ? '正在编辑教学样例' : '正在编辑本地网表'); }}
                   />
                 </label>
               </div>
@@ -444,7 +475,7 @@ export const AutomationView: React.FC<AutomationViewProps> = ({
             <div className="kpi-card">
               <span className="kpi-label">解析器件实例</span>
               <span className="kpi-value">{partCount}</span>
-              <span className="kpi-sub">来自 pstxprt / pstchip</span>
+              <span className="kpi-sub">含由连接表识别的位号</span>
             </div>
             <div className="kpi-card">
               <span className="kpi-label">电气网络总数</span>
@@ -453,34 +484,89 @@ export const AutomationView: React.FC<AutomationViewProps> = ({
             </div>
             <div className="kpi-card">
               <span className="kpi-label">CRITICAL 致命隐患</span>
-              <span className={`kpi-value ${criticalCount > 0 ? 'text-red' : 'text-green'}`}>
-                {criticalCount}
+              <span className={`kpi-value ${criticalCount > 0 ? 'text-red' : ''}`}>
+                {scope.ready ? criticalCount : '—'}
               </span>
-              <span className="kpi-sub">必烧板或必卡网表项</span>
+              <span className="kpi-sub">优先核实的高风险项</span>
             </div>
             <div className="kpi-card">
               <span className="kpi-label">WARNING 工程警告</span>
-              <span className={`kpi-value ${warningCount > 0 ? 'text-amber' : 'text-green'}`}>
-                {warningCount}
+              <span className={`kpi-value ${scope.ready && warningCount > 0 ? 'text-amber' : ''}`}>
+                {scope.ready ? warningCount : '—'}
               </span>
               <span className="kpi-sub">死网 / 退耦 / ATE 端口隐患</span>
             </div>
           </div>
 
-          {/* Findings List */}
-          {findings.length === 0 ? (
-            <div className="card callout-green stack-sm" style={{ padding: '24px' }}>
-              <div className="flex-row" style={{ gap: '8px', fontWeight: 700, fontSize: '16px' }}>
-                <CheckCircle2 size={20} className="text-green" />
-                <span className="text-green">
-                  全部 14 类硬件防呆规则审查通过！未检出封装非法、VCAP 误接、自举电容接错、分压比失配、电容耐压降额不足、跨隔离域短接或漏上拉/端接隐患。
-                </span>
-              </div>
-              <p className="text-muted" style={{ fontSize: '13px' }}>
-                建议继续在 Allegro 中运行右侧标签生成的 <span className="inline-code">prefab_check</span> 四零终检 SKILL 脚本后再出光绘。
-              </p>
+          <div className={`callout ${needsReview ? 'callout-amber' : 'callout-accent'} stack-sm`} role="status">
+            <strong>
+              {!scope.ready ? '未检查 · 没有可解析的电气连接'
+                : `${needsReview ? '检查范围受限' : '已检查可识别的连接'} · ${findings.length ? `发现 ${findings.length} 项需复核` : '在已检查范围内未发现异常'}`}
+            </strong>
+            {scope.limitations.map((note) => <div key={note}>{note}</div>)}
+            {scope.ready && (
+              <div>只对可识别的器件和参数执行适用规则。未覆盖的连接、额定值和实际封装仍需按手册复核。</div>
+            )}
+          </div>
+
+          <details className="card stack-sm" open data-testid="rule-status-matrix">
+            <summary
+              className="flex-between flex-wrap"
+              style={{ cursor: 'pointer', gap: '8px', listStyle: 'none' }}
+            >
+              <strong style={{ fontSize: '14px' }}>14 类规则逐项检查状态（R01–R14）</strong>
+              <span className="flex-row flex-wrap" style={{ gap: '6px', fontSize: '12px' }}>
+                <span className="badge badge-green">已检查 {ruleSummary.checked}</span>
+                <span className="badge badge-red">发现异常 {ruleSummary.flagged}</span>
+                <span className="badge badge-amber">未检查 {ruleSummary.notChecked}</span>
+                <span className="badge">不适用 {ruleSummary.notApplicable}</span>
+              </span>
+            </summary>
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))',
+                gap: '8px',
+                marginTop: '6px',
+              }}
+            >
+              {ruleStatuses.map((rule) => {
+                const meta =
+                  rule.status === 'flagged' && rule.criticalCount === 0
+                    ? { text: '需复核', badge: 'badge-amber' }
+                    : RULE_STATUS_META[rule.status];
+                return (
+                  <div
+                    key={rule.code}
+                    data-rule-code={rule.code}
+                    data-rule-status={rule.status}
+                    style={{
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '4px',
+                      padding: '8px 10px',
+                      borderRadius: 'var(--radius-sm)',
+                      border: '1px solid var(--border)',
+                      background: 'var(--surface-2)',
+                    }}
+                  >
+                    <div className="flex-between" style={{ gap: '6px' }}>
+                      <span style={{ fontSize: '12.5px', fontWeight: 600 }}>
+                        <span className="mono">{rule.code}</span> · {rule.label}
+                      </span>
+                      <span className={`badge ${meta.badge}`} style={{ flexShrink: 0 }}>
+                        {meta.text}
+                      </span>
+                    </div>
+                    <span className="text-muted" style={{ fontSize: '11.5px' }}>
+                      {rule.note}
+                    </span>
+                  </div>
+                );
+              })}
             </div>
-          ) : (
+          </details>
+          {scope.ready && findings.length > 0 && (
             <div className="stack-md">
               {findings.map((f, idx) => (
                 <article
@@ -594,6 +680,12 @@ export const AutomationView: React.FC<AutomationViewProps> = ({
             </div>
           </div>
 
+          {!netlistDiff ? (
+            <div className="callout callout-amber" role="status">
+              未对比 · 请为两个版本分别导入可解析的 pstxnet.dat，本地网表不会与教学样例混合比较。
+            </div>
+          ) : (
+          <>
           <div className="grid-4">
             <div className="kpi-card">
               <span className="kpi-label">新增器件</span>
@@ -695,6 +787,8 @@ export const AutomationView: React.FC<AutomationViewProps> = ({
                 )}
             </div>
           </div>
+          </>
+          )}
         </div>
       )}
 
@@ -859,7 +953,7 @@ export const AutomationView: React.FC<AutomationViewProps> = ({
                     <span>OrCAD Capture Tcl 封装清洗与属性审查脚本</span>
                   </h2>
                   <span className="text-muted" style={{ fontSize: '12px' }}>
-                    一键遍历全工程所有原理图页，自动裁掉封装首尾空格（根治 ALG0036）并列出漏填属性器件
+                    遍历原理图页，检查封装名与器件属性。勾选自动修复后会修改当前工程，建议先备份。
                   </span>
                 </div>
               </div>
@@ -969,36 +1063,44 @@ export const AutomationView: React.FC<AutomationViewProps> = ({
             </div>
           </div>
 
-          {/* L4 ATE SCPI + Serial Automated Bench Bring-up Script Generator */}
-          <div className="card stack-md">
+          {/* ATE script generator. Command-line runs never access connected devices. */}
+          <div className="card stack-md" data-testid="ate-generator">
             <div className="flex-between flex-wrap" style={{ gap: '10px' }}>
               <div className="stack-sm" style={{ gap: '2px' }}>
                 <h2 className="card-title">
                   <ShieldAlert size={16} className="text-amber" />
-                  <span>L4 ATE 程控电源 + 串口自动化上电验收脚本（OpenHTF 熔断架构 · PyVISA SCPI）</span>
+                  <span>ATE 上电模拟实验 · Python 与 SCPI</span>
+                  <span className="badge badge-accent">离线模拟</span>
                 </h2>
                 <span className="text-muted" style={{ fontSize: '12px' }}>
-                  借鉴 Google OpenHTF 安全门禁：限流上电触及 CC 立即熔断关电，配合 Bring-up 固件自动验收电源轨与 I2C/SPI，并在 finally 强制下电防烧板
+                  直接运行只使用模拟读数，无需驱动。练习判断输入异常、电源轨偏差和串口标志，缺测会单独标记。
                 </span>
               </div>
               <div className="flex-row flex-wrap" style={{ gap: '8px' }}>
                 <button
                   type="button"
-                  className={`btn btn-sm ${copiedId === 'scpi' ? 'btn-success' : 'btn-primary'}`}
-                  onClick={() => void copyText('scpi', ateScpiScript)}
+                  className={`btn btn-sm ${ateCopied ? 'btn-success' : 'btn-primary'}`}
+                  disabled={!atePreview.script}
+                  onClick={() => void copyText(atePreview.script, atePreview.script)}
                 >
-                  {copiedId === 'scpi' ? <Check size={14} /> : <Copy size={14} />}
-                  <span>{copiedId === 'scpi' ? '已复制 Python 脚本' : '复制 Python 脚本'}</span>
+                  {ateCopied ? <Check size={14} /> : <Copy size={14} />}
+                  <span>{ateCopied ? '已复制 Python 脚本' : '复制 Python 脚本'}</span>
                 </button>
                 <button
                   type="button"
                   className="btn btn-sm"
-                  onClick={() => downloadScript('ate_bringup_test.py', ateScpiScript)}
+                  disabled={!atePreview.script}
+                  onClick={() => downloadScript('ate_bringup_test.py', atePreview.script)}
                 >
                   <Download size={14} />
                   <span>下载 ate_bringup_test.py</span>
                 </button>
               </div>
+            </div>
+
+            <div className="callout callout-amber">
+              练习参数只用于模拟。脚本不会自动连接仪器，也不会验证实板的 I2C 或 SPI 通信。
+              若要接入真实台架，需另行核对板卡额定值、仪器命令与硬件保护，并提供测量适配器。
             </div>
 
             <div className="grid-4">
@@ -1012,24 +1114,28 @@ export const AutomationView: React.FC<AutomationViewProps> = ({
                 />
               </label>
               <label className="field">
-                <span className="field-label">程控上电电压 (V)</span>
+                <span className="field-label">输入电压 (V)</span>
                 <input
-                  type="number"
-                  step="0.5"
+                  type="text"
+                  inputMode="decimal"
                   className="input mono"
                   value={ateVinVolts}
-                  onChange={(e) => setAteVinVolts(parseFloat(e.target.value) || 0)}
+                  onChange={(e) => setAteVinVolts(e.target.value)}
+                  placeholder="0.001–30 V"
                 />
+                <span className="text-muted" style={{ fontSize: '12px' }}>0.001–30 V，最多 3 位小数</span>
               </label>
               <label className="field">
-                <span className="field-label">防冒烟限流阈值 (mA)</span>
+                <span className="field-label">限流值 (mA)</span>
                 <input
-                  type="number"
-                  step="10"
+                  type="text"
+                  inputMode="numeric"
                   className="input mono"
                   value={ateCurrentLimitMa}
-                  onChange={(e) => setAteCurrentLimitMa(parseFloat(e.target.value) || 50)}
+                  onChange={(e) => setAteCurrentLimitMa(e.target.value)}
+                  placeholder="1–3000 mA"
                 />
+                <span className="text-muted" style={{ fontSize: '12px' }}>1–3000 mA，整数</span>
               </label>
               <label className="field">
                 <span className="field-label">Bring-up 串口号</span>
@@ -1052,9 +1158,23 @@ export const AutomationView: React.FC<AutomationViewProps> = ({
               />
             </label>
 
-            <pre className="code-block" style={{ maxHeight: '340px', overflowY: 'auto' }}>
-              {ateScpiScript}
-            </pre>
+            {atePreview.error ? (
+              <div className="callout callout-red" role="alert">
+                {atePreview.error} 修正后才能生成、复制或下载脚本。
+              </div>
+            ) : (
+              <>
+                <div className="callout callout-accent stack-sm">
+                  <strong>模拟设定 · CH1 输入 {ateVinVolts.trim()} V，限流 {ateCurrentLimitMa.trim()} mA</strong>
+                  <span>下载后用 Python 3 运行以下命令。第一条模拟正常读数，第二条模拟首条电源轨低于标称值 10%，观察 ±3% 判定和关断指令。</span>
+                  <code style={{ overflowWrap: 'anywhere' }}>python ate_bringup_test.py</code>
+                  <code style={{ overflowWrap: 'anywhere' }}>python ate_bringup_test.py --case low-rail</code>
+                </div>
+                <pre className="code-block" style={{ maxHeight: '340px', overflowY: 'auto' }}>
+                  {atePreview.script}
+                </pre>
+              </>
+            )}
           </div>
         </div>
       )}

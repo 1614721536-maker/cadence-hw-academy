@@ -1,4 +1,5 @@
 import type { ProjectSpec } from '../types';
+import { LEVEL_ZERO_BOM, levelZeroValues } from './levelZeroBom';
 
 export const PROJECTS: ProjectSpec[] = [
   {
@@ -6,17 +7,17 @@ export const PROJECTS: ProjectSpec[] = [
     level: 0,
     badge: 'Level 0 · 零压力热身',
     title: '2 层 5V→3.3V 稳压电源 + MOSFET 开关指示热身小板',
-    subtitle: '专为首次用 Cadence 画板的新人设计：仅 12 颗常规大封装器件，半天完整走通原理图→封装→布板→出 Gerber 闭环',
-    layers: '2 层 · 1.6mm FR4 · 1oz（全 0805/SOT 大封装）',
+    subtitle: `用 ${LEVEL_ZERO_BOM.length} 个位号练习 OrCAD 画图、封装核对、Allegro 布板与 Gerber 导出`,
+    layers: '2 层 · 1.6mm FR4 · 1oz（以 0805、SOT 为主）',
     summary:
-      '如果一上来画 USB-C 或单片机觉得压力太大，先拿这块 50mm×35mm 的实用供电与开关测试小板热身！整板没有 BGA、没有 QFN、没有高速差分线，全部选用手焊极轻松的 0805 阻容、SOT-223 稳压芯片、SOT-23 MOS 管与 2.54mm 排针。画完并打样回板后，既是一块桌面随手可用的 5V/3.3V 电源转接小板，又能让你彻底克服“不敢动手画第一张原理图和第一块 PCB”的心理障碍。',
+      '从 5 V 输入开始，沿着保险丝和防反接二极管找到稳压器，再画出按键控制的指示灯。先用参考 BOM 核对位号，再做一次模拟排故，判断 LED2 为什么不亮。',
     diagramId: 'proj-l0',
     specs: [
-      { label: '板层与尺寸', value: '2 层 1.6mm FR4，1oz，50mm × 35mm（嘉立创免费打样尺寸内）' },
-      { label: '器件规模', value: '仅约 12~15 颗器件，零密脚、零差分，电烙铁轻松手焊' },
-      { label: '供电输入与保护', value: '5V 排针/USB-A 输入，串 SS14 防反接二极管 + 500mA 自恢复保险丝' },
-      { label: '稳压输出', value: 'AMS1117-3.3（SOT-223）输出 3.3V / 500mA，带测试排针' },
-      { label: '开关控制练习', value: '轻触按键 + RC 硬件消抖 + AO3400 NMOS 低边开关控制 LED 负载' },
+      { label: '板层与尺寸', value: '2 层 1.6mm FR4，1oz，50mm × 35mm' },
+      { label: '器件规模', value: `共 ${LEVEL_ZERO_BOM.length} 个位号，无密脚器件和差分线` },
+      { label: '供电输入与保护', value: 'J1 排针输入 5 V，经 F1 自恢复保险丝、D1 肖特基二极管到 5V_IN' },
+      { label: '稳压输出', value: 'U1 目标输出 3.3 V。接外部负载前须核算 F1、D1 压降、稳压器压差与散热' },
+      { label: '开关控制练习', value: '轻触按键 + RC 滤波 + AO3400 NMOS 低边开关控制 LED 负载' },
       { label: '核心练习目标', value: '跑通 OrCAD 建库/DRC/网表 → Allegro 布局/铺铜/丝印 → Gerber 出图' },
     ],
     keyChips: [
@@ -28,12 +29,12 @@ export const PROJECTS: ProjectSpec[] = [
       {
         part: 'AO3400',
         role: '逻辑电平 NMOS 低边开关（SOT-23）',
-        reason: '3.3V 栅压即可彻底导通，外围配 100Ω 串阻 + 10kΩ 下拉电阻，是最经典的硬件入门开关积木。',
+        reason: '按下 SW1 后栅源电压约 3.3 V。核对数据手册在低栅压下的导通电阻，别把阈值电压当成充分导通的条件。',
       },
       {
-        part: 'SS14 (1N5819)',
-        role: '1A 40V 肖特基防反接二极管（SMA）',
-        reason: '正向压降仅约 0.35V，接错电源极性时不导通保护后级，练习有极性器件的丝印阴极横杠标注。',
+        part: 'SS14',
+        role: '1A 40V 肖特基防反接二极管（Vishay SS14 / SMA, DO-214AC）',
+        reason: '色带端为阴极。重复峰值反向电压 V_RRM = 40 V、平均正向电流 I_F(AV) = 1 A（条件与降额曲线见 Vishay SS12–SS16 数据手册）；正向压降随电流和温度变化，因此 5V_IN 低于 J1 输入电压。',
       },
       {
         part: '0805 阻容 & LED + 2.54mm 排针',
@@ -47,12 +48,11 @@ export const PROJECTS: ProjectSpec[] = [
         title: '模块 1：5V 电源入口与防反接保护',
         role: '从外部接入 5V 直流电，防止新手插反红黑电源线烧坏整板',
         connections: [
-          '输入排针 J1 Pin1（VIN_5V_RAW）→ 串联 500mA 自恢复保险丝 F1 → 串联 SS14 阳极（A），SS14 阴极（K）输出为 5V_IN',
+          '输入排针 J1 Pin1（VIN_5V_RAW）→ 串联 500mA 自恢复保险丝 F1 → 串联 D1（SS14）阳极（A），D1 阴极（K）输出为 5V_IN',
           '输入排针 J1 Pin2 直接接全板公共地 GND',
         ],
-        keyValues: ['F1 = 500mA PPTC (1206)', 'D1 = SS14 肖特基二极管 (SMA)'],
+        keyValues: levelZeroValues(1),
         beginnerTrap: '注意 SS14 阴极（带白杠一端）朝向后级 5V_IN！如果二极管方向画反，正常供电时整板永远没电。',
-        circuitBlockId: 'pmos-reverse',
       },
       {
         id: 'l0-b2',
@@ -60,23 +60,23 @@ export const PROJECTS: ProjectSpec[] = [
         role: '把 5V 稳定降压为干净的 3.3V 供后级开关和排针输出使用',
         connections: [
           'U1 Pin3 (VIN) 接 5V_IN，紧贴引脚并联 C1 (10µF/16V) + C2 (0.1µF) 到 GND',
-          'U1 Pin1 (GND) 接 GND；U1 Pin2 与 Pin4 (大散热 Tab) 同时连到 3V3',
-          '3V3 输出端紧贴引脚并联 C3 (22µF/10V) + C4 (0.1µF) 到 GND',
+          'U1 Pin1 接 GND，Pin2 和散热片同接 3V3。库中散热片可能与 2 脚共号或单列为 4 脚，需核对焊盘映射',
+          '3V3 输出端就近并联 C3（22 µF 固体钽，正极接 3V3）和 C4（0.1 µF）到 GND，按所选稳压器手册核对稳定性要求',
         ],
-        keyValues: ['C1 = 10µF/16V (0805)', 'C3 = 22µF/10V (0805)', 'C2/C4 = 0.1µF/16V (0805)'],
-        beginnerTrap: '千万不要把 AMS1117 顶部大散热片（Pin 4 Tab）接到 GND！它内部和 Pin 2 VOUT 相连，接地会直接把 3.3V 短路。',
+        keyValues: levelZeroValues(2),
+        beginnerTrap: '千万不要把 AMS1117 散热片（Tab）接到 GND！它内部和 Pin 2 VOUT 相连，接地会直接把 3.3V 短路。',
         circuitBlockId: 'ldo-basic',
       },
       {
         id: 'l0-b3',
-        title: '模块 3：按键消抖 + AO3400 NMOS 低边开关',
+        title: '模块 3：按键滤波 + AO3400 NMOS 低边开关',
         role: '按下按键把 3.3V 送给 NMOS 栅极使其导通，松开后由 10kΩ 下拉自动关断',
         connections: [
           '按键 SW1 一端接 3V3，另一端输出 KEY_SIG 串联 R1 (100Ω) 连到 Q1 (AO3400) 的 Gate (Pin 1)',
-          'KEY_SIG 节点接 R2 (10kΩ) 下拉到 GND，同时并联 C5 (0.1µF) 到 GND 做消抖滤波',
+          'KEY_SIG 节点接 R2 (10kΩ) 下拉到 GND，同时并联 C5 (0.1µF) 到 GND 作滤波。松开后 R2 与 C5 的标称时间常数为 1 ms，无法保证消除所有触点抖动',
           'Q1 的 Source (Pin 2) 直接接 GND；Drain (Pin 3) 接负载 LED2 的阴极（低边开关）',
         ],
-        keyValues: ['R1 = 100Ω (0805)', 'R2 = 10kΩ (0805)', 'C5 = 0.1µF (0805)', 'Q1 = AO3400 (SOT-23)'],
+        keyValues: levelZeroValues(3),
         beginnerTrap: '如果用四脚轻触开关，务必先用万用表或看手册确认哪两脚平时是连通的，切勿把内部常通的两脚当成开关两端。',
         circuitBlockId: 'nmos-lowside',
         recommendedCalc: 'rc',
@@ -84,13 +84,13 @@ export const PROJECTS: ProjectSpec[] = [
       {
         id: 'l0-b4',
         title: '模块 4：电源指示灯、受控负载灯与测试排针',
-        role: '直观观察 3.3V 电源是否正常以及开关是否导通，并引出 5V/3.3V/GND 供平时面包板使用',
+        role: '直观观察 3.3V 电源是否正常以及开关是否导通，从 J2 引出 5V_IN、3V3 和 GND 供测量',
         connections: [
           '电源灯 LED1：3V3 → R3 (1kΩ) → LED1 阳极 → LED1 阴极 → GND（通电即亮）',
           '受控灯 LED2：5V_IN → R4 (1kΩ) → LED2 阳极 → LED2 阴极 → Q1 Drain（按按键即亮，体验 3.3V 控 5V！）',
           '输出排针 J2：3Pin 2.54mm 排针依次引出 5V_IN、3V3、GND，旁边加丝印文字',
         ],
-        keyValues: ['R3 = 1kΩ (3.3V 红灯约 1.5mA)', 'R4 = 1kΩ (5V 绿灯约 3mA)', 'LED1/LED2 = 0805 贴片发光管'],
+        keyValues: levelZeroValues(4),
         beginnerTrap: '贴片 LED 背面通常有绿色小箭头或 T 字标记指向阴极（负极），画封装时丝印务必清楚标出阴极竖杠。',
         recommendedCalc: 'led',
       },
@@ -99,7 +99,7 @@ export const PROJECTS: ProjectSpec[] = [
       {
         layer: 'L1 (TOP)',
         name: '顶层器件与主走线层',
-        usage: '全部 12~15 颗器件放在顶层，电源线加粗走 25~30mil，控制信号走 10~12mil',
+        usage: `全部 ${LEVEL_ZERO_BOM.length} 个器件放在顶层，电源线走 25~30mil，控制信号走 10~12mil`,
         thickness: '1oz (35μm / 1.4mil)',
       },
       {
@@ -124,7 +124,7 @@ export const PROJECTS: ProjectSpec[] = [
       {
         rule: '5V / 3.3V 电源线宽',
         value: '≥ 25mil（AMS1117 散热焊盘周边局部铺铜）',
-        note: '轻松满足 500mA 载流并帮助 SOT-223 散热',
+        note: '线宽按实际电流和允许温升复核，散热片铜皮接 3V3',
       },
       {
         rule: '常规过孔',
@@ -138,23 +138,23 @@ export const PROJECTS: ProjectSpec[] = [
       },
     ],
     layoutSteps: [
-      '照着「原理图逐块拆解」中的 4 个模块，在 OrCAD Capture 中画出全部 12~15 颗器件并完成 Annotate 自动编号与 DRC 零报错。',
-      '给每个器件填好封装名（R0805、C0805、LED0805、SOT23、SOT223、SMA、HDR1X3），运行 Create Netlist 生成第一方网表导入 Allegro。',
+      `照着「原理图逐块拆解」中的 4 个模块，在 OrCAD Capture 中放置 ${LEVEL_ZERO_BOM.length} 个器件。运行 Annotate 后逐条核对位号和引脚，再执行 DRC。`,
+      '按参考 BOM 为每个器件填写本地库中的 PCB Footprint，核对 C3 正极、D1 阴极和 U1 散热片。运行 Create Netlist 并将网表导入 Allegro。',
       '画 50mm×35mm 板框和四个角 M3 定位孔，按信号流向从左到右一字排开：最左输入排针/保险丝/SS14 → 中左 AMS1117 与滤波电容 → 中右按键/AO3400 → 最右 LED 与输出排针。',
       '先连 25mil 粗电源线（5V_IN → AMS1117 → 3V3），注意 C1/C2 紧贴输入脚、C3/C4 紧贴输出脚；再连 10mil 开关控制线。',
       '在 L2 底层整面铺设 GND 动态铜皮（Dynamic Shape），在每个 GND 焊盘旁打一颗 0.3/0.6mm 过孔直连底层地，并在 AMS1117 3V3 散热 Tab 周围加一点顶层散热铜皮。',
       '整理丝印文字（清清楚楚标上 5V、3V3、GND、KEY、LED1、LED2 和板子版本号），检查 Status 全部归零后导出 Gerber 与钻孔文件，发给板厂免费打样！',
     ],
     checklist: [
-      { id: 'l0-c1', phase: '原理图', text: 'SS14 防反接二极管方向正确（阴极朝向后级 5V_IN），AMS1117 Pin4 大散热盘连到 3V3 而非 GND' },
+      { id: 'l0-c1', phase: '原理图', text: 'SS14 防反接二极管方向正确（阴极朝向后级 5V_IN），U1 散热片与 2 脚同接 3V3，C3 正极接 3V3' },
       { id: 'l0-c2', phase: '原理图', text: 'AO3400 栅极具备 100Ω 串阻与 10kΩ 下拉电阻，两颗 LED 均已串联 1kΩ 限流电阻' },
       { id: 'l0-c3', phase: '原理图', text: 'OrCAD DRC 检查零报错，全部器件均已正确填写 PCB Footprint' },
       { id: 'l0-c4', phase: 'Layout', text: '所有去耦电容（C1~C4）紧靠 AMS1117 引脚摆放，5V 与 3.3V 主电源线宽 ≥ 25mil' },
       { id: 'l0-c5', phase: 'Layout', text: 'L2 底层完整铺设 GND 动态铜皮，所有接地焊盘均已就近打过孔连接' },
-      { id: 'l0-c6', phase: 'Layout', text: '丝印文字不压焊盘，极性器件（SS14 / LED1 / LED2）阴极标识清晰，排针 5V/3V3/GND 标明丝印' },
+      { id: 'l0-c6', phase: 'Layout', text: '丝印文字不压焊盘，极性器件（SS14 / LED1 / LED2）阴极与 C3 正极标识清晰，排针 5V/3V3/GND 标明丝印' },
       { id: 'l0-c7', phase: 'DFM/生产', text: 'Allegro Status 检查 Unplaced=0、Unrouted=0、DRC=0、Out of date shapes=0' },
       { id: 'l0-c8', phase: 'DFM/生产', text: '成功导出全部 Gerber 光绘文件与钻孔文件，并在免费看图软件（或板厂下单预览）中确认图形无缺失' },
-      { id: 'l0-c9', phase: '上电Debug', text: '焊接完成后先用万用表蜂鸣档确认 5V_IN 与 3V3 对 GND 均无短路，再接入 5V 供电' },
+      { id: 'l0-c9', phase: '上电Debug', text: '断电并确认放电后检查 5V_IN、3V3 对地阻值与器件极性，排除短路并按设计核对供电电压和限流值' },
       { id: 'l0-c10', phase: '上电Debug', text: '上电后电源灯 LED1 常亮、实测 3V3 在 3.25V~3.35V 之间；按下 SW1 时受控灯 LED2 点亮、松开即灭' },
     ],
   },

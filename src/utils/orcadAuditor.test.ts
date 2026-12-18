@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { LEVEL_ZERO_BOM, LEVEL_ZERO_NETLIST_SAMPLE } from '../data/levelZeroBom';
 import {
   SAMPLE_BUGGY_ORCAD_TRIPLE,
   SAMPLE_CLEAN_ORCAD_TRIPLE,
@@ -7,6 +8,8 @@ import {
   generateAllegroPrefabSkill,
   generateAteScpiTestScript,
   generateOrcadBatchTcl,
+  getOrcadAuditScope,
+  getOrcadRuleStatuses,
   parseCapacitorVoltageRating,
   parseOrcadNetlist,
   parseRailVoltage,
@@ -160,5 +163,100 @@ END.`,
     expect(diff.removedParts).toEqual(['R_BR']);
     expect(diff.changedParts.map((c) => c.refdes)).toEqual(['C1']);
     expect(diff.changedNets.length).toBe(2);
+  });
+
+  it('rejects empty or unparseable pstxnet.dat and marks all 14 rules as not_checked', () => {
+    for (const badNet of ['', 'FILE_TYPE=EXPANDEDNETLIST;\nEND.', 'NET_NAME \'EMPTY\' \'@D:E\':;\nEND.']) {
+      const design = parseOrcadNetlist({
+        pstchip: SAMPLE_CLEAN_ORCAD_TRIPLE.pstchip,
+        pstxprt: SAMPLE_CLEAN_ORCAD_TRIPLE.pstxprt,
+        pstxnet: badNet,
+      });
+      expect(getOrcadAuditScope(design).ready).toBe(false);
+      const findings = auditOrcadDesign(design);
+      expect(findings).toHaveLength(1);
+      expect(findings[0].ruleId).toBe('R00-NETLIST-INVALID');
+      const statuses = getOrcadRuleStatuses(design, findings);
+      expect(statuses).toHaveLength(14);
+      expect(statuses.every((s) => s.status === 'not_checked')).toBe(true);
+    }
+  });
+
+  it('contrasts TPS54302 45.3K (pass) vs 31.6K (2.479V mismatch) and flags unknown or OUT-referenced refs', () => {
+    const clean = parseOrcadNetlist(SAMPLE_CLEAN_ORCAD_TRIPLE);
+    expect(auditOrcadDesign(clean)).toHaveLength(0);
+
+    // 0.596 * (1 + 31.6 / 10) = 2.47936 V vs 3.3 V -> must flag R09-FB-DIVIDER-MISMATCH
+    const wrong31p6 = parseOrcadNetlist({
+      ...SAMPLE_CLEAN_ORCAD_TRIPLE,
+      pstchip: SAMPLE_CLEAN_ORCAD_TRIPLE.pstchip.replace("VALUE='45.3K'", "VALUE='31.6K'"),
+    });
+    const wrongFindings = auditOrcadDesign(wrong31p6);
+    expect(wrongFindings).toHaveLength(1);
+    expect(wrongFindings[0].ruleId).toBe('R09-FB-DIVIDER-MISMATCH');
+    expect(wrongFindings[0].detail).toContain('2.479 V');
+
+    // LMR36015 (V_FB = 1.0 V): 40.2K / 10K -> 5.02 V on +5V rail -> pass
+    const lmrPass = parseOrcadNetlist({
+      pstchip: `FILE_TYPE=LIBRARY_PARTS;
+primitive 'LMR36015_WSON12'; pin 'GND': PIN_NUMBER='(1)'; 'FB': PIN_NUMBER='(4)'; end_pin;
+  body PART_NAME='LMR36015'; JEDEC_TYPE='WSON12'; VALUE='LMR36015'; end_body; end_primitive;
+primitive 'RT'; pin '1': PIN_NUMBER='(1)'; '2': PIN_NUMBER='(2)'; end_pin;
+  body PART_NAME='RES'; JEDEC_TYPE='R0603'; VALUE='40.2K'; end_body; end_primitive;
+primitive 'RB'; pin '1': PIN_NUMBER='(1)'; '2': PIN_NUMBER='(2)'; end_pin;
+  body PART_NAME='RES'; JEDEC_TYPE='R0603'; VALUE='10K'; end_body; end_primitive;
+primitive 'C1'; pin '1': PIN_NUMBER='(1)'; '2': PIN_NUMBER='(2)'; end_pin;
+  body PART_NAME='CAP'; JEDEC_TYPE='C0603'; VALUE='10uF_16V'; end_body; end_primitive;
+END.`,
+      pstxprt: `FILE_TYPE=EXPANDEDPARTLIST;
+PART_NAME U1 'LMR36015_WSON12':; PART_NAME R1 'RT':; PART_NAME R2 'RB':; PART_NAME C1 'C1':; END.`,
+      pstxnet: `FILE_TYPE=EXPANDEDNETLIST;
+NET_NAME 'GND' '@D:G':; NODE_NAME U1 1 '@D:U1': 'GND':; NODE_NAME R2 2 '@D:R2': '2':; NODE_NAME C1 2 '@D:C1': '2':;
+NET_NAME '+5V' '@D:5':; NODE_NAME R1 1 '@D:R1': '1':; NODE_NAME C1 1 '@D:C1': '1':;
+NET_NAME 'FB_NET' '@D:F':; NODE_NAME U1 4 '@D:U1': 'FB':; NODE_NAME R1 2 '@D:R1': '2':; NODE_NAME R2 1 '@D:R2': '1':;
+END.`,
+    });
+    expect(auditOrcadDesign(lmrPass)).toHaveLength(0);
+
+    // Unknown chip and OUT-referenced LM317 must emit R09-FB-REFERENCE-UNKNOWN (never fake-pass)
+    for (const part of ['MYSTERY_BUCK', 'LM317']) {
+      const unknown = parseOrcadNetlist({
+        ...SAMPLE_CLEAN_ORCAD_TRIPLE,
+        pstchip: SAMPLE_CLEAN_ORCAD_TRIPLE.pstchip.replace(/TPS54302/g, part),
+        pstxprt: SAMPLE_CLEAN_ORCAD_TRIPLE.pstxprt.replace(/TPS54302/g, part),
+      });
+      const ids = auditOrcadDesign(unknown).map((f) => f.ruleId);
+      expect(ids).toContain('R09-FB-REFERENCE-UNKNOWN');
+    }
+
+    // Per-rule status accuracy on SAMPLE_CLEAN_ORCAD_TRIPLE
+    const statuses = new Map(getOrcadRuleStatuses(clean).map((s) => [s.code, s.status]));
+    expect(statuses.get('R01')).toBe('checked');
+    expect(statuses.get('R04')).toBe('checked');
+    expect(statuses.get('R09')).toBe('checked');
+    expect(statuses.get('R10')).toBe('not_applicable');
+    expect(statuses.get('R12')).toBe('not_checked'); // caps in clean sample omit voltage ratings
+    expect(statuses.get('R14')).toBe('not_applicable');
+  });
+
+  it('uses TI INA226 DGS (MSOP-10) pin numbers 4=SDA, 5=SCL, 6=VS, 7=GND in clean sample', () => {
+    const clean = parseOrcadNetlist(SAMPLE_CLEAN_ORCAD_TRIPLE);
+    const prim = clean.primitives['INA226_MSOP10'];
+    expect(prim.pinsByNum['4']?.logicalName).toBe('SDA');
+    expect(prim.pinsByNum['5']?.logicalName).toBe('SCL');
+    expect(prim.pinsByNum['6']?.logicalName).toBe('VS');
+    expect(prim.pinsByNum['7']?.logicalName).toBe('GND');
+    expect(clean.nets['I2C1_SDA'].nodes.some((n) => n.refdes === 'U2' && n.pinNumber === '4')).toBe(true);
+    expect(clean.nets['I2C1_SCL'].nodes.some((n) => n.refdes === 'U2' && n.pinNumber === '5')).toBe(true);
+    expect(clean.nets['+3V3'].nodes.some((n) => n.refdes === 'U2' && n.pinNumber === '6')).toBe(true);
+    expect(clean.nets['GND'].nodes.some((n) => n.refdes === 'U2' && n.pinNumber === '7')).toBe(true);
+  });
+
+  it('audits Level 0 18-part reference netlist with zero CRITICAL and the expected R07 backfeed note', () => {
+    const design = parseOrcadNetlist(LEVEL_ZERO_NETLIST_SAMPLE);
+    expect(Object.keys(design.parts).sort()).toEqual(LEVEL_ZERO_BOM.map((p) => p.ref).sort());
+    const findings = auditOrcadDesign(design);
+    expect(findings.filter((f) => f.severity === 'CRITICAL')).toHaveLength(0);
+    expect(findings.map((f) => f.ruleId)).toEqual(['R07-DUT-LDO-BACKFEED']);
   });
 });

@@ -38,6 +38,7 @@ interface CurriculumViewProps {
   onOpenCompositeCircuit?: (compositeId: CompositeCircuitId) => void;
   onOpenSeniorTopic?: (topicId: SeniorTopicId) => void;
   onAskTutor?: (prompt: string) => void;
+  startCollapsed?: boolean;
 }
 
 const CALC_LABELS: Record<CalcTab, string> = {
@@ -60,8 +61,16 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
   onOpenCompositeCircuit,
   onOpenSeniorTopic,
   onAskTutor,
+  startCollapsed = false,
 }) => {
-  const [showToc, setShowToc] = useState(true);
+  const [showToc, setShowToc] = useState<boolean>(() =>
+    startCollapsed ? false : typeof window === 'undefined' ? true : window.innerWidth > 1080
+  );
+  useEffect(() => {
+    if (startCollapsed) {
+      setShowToc(false);
+    }
+  }, [startCollapsed]);
   const articleRef = useRef<HTMLElement>(null);
   const currentIndex = Math.max(
     0,

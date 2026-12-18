@@ -359,7 +359,7 @@ describe('UI views and diagrams smoke rendering', () => {
         onOpenLesson={noop}
       />
     );
-    expect(quizHtml).toContain('第 1 / 36 题');
+    expect(quizHtml).toContain('第 1 / 48 题');
     expect(quizHtml).toContain('随机 10 题模考');
 
     const modalHtml = renderToStaticMarkup(

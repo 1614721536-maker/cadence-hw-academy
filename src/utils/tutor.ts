@@ -335,7 +335,7 @@ export function resolveStudyContext(ctx: StudyContext): ResolvedStudyContext {
         '【当前模块】硬件自动化工坊（100% 浏览器本地执行）',
         '1. OrCAD 网表自动审图器：解析 pstchip.dat / pstxprt.dat / pstxnet.dat，内置 14 类防呆规则（R01 非法封装防 ALG0036、R02 单端死网、R03 VCAP 误接电源或漏电容、R04 I2C 漏上拉或阻值越界、R05 电源轨漏去耦电容、R06 Glasgow ATE 自动方向电平转换自激预警、R07 Glasgow 无防倒灌 LDO 直连外部端口预警、R08 Libre Solar 半桥自举电容 BOOT-SW 漏接或误接地、R09 atopile 约束反解 FB 分压比与电源轨电压不匹配、R10 无源晶振漏接对地负载电容、R11 NRST/RESET_N 复位网缺少上拉与滤波电容、R12 电源轨电容耐压超标/降额不足、R13 非隔离器件误短接原边地与隔离地 GND_ISO、R14 RS485/CAN 工业差分总线缺少 120Ω 终端电阻）。',
         '2. Rev A / B 改版网表一键 Diff：对比改版前后两套 pst*.dat，秒列增删改器件与网络引脚变化，防手抖改坏老功能。',
-        '3. E96 反馈分压约束求解器与 OrCAD Tcl / Allegro SKILL / L4 ATE SCPI 脚本生成器。',
+        '3. E96 反馈分压约束求解器与 OrCAD Tcl / Allegro SKILL / ATE SCPI 脚本生成器。默认仅离线模拟，不能据此判定实板通过，缺少测量数据时须标为未测。',
       ].join('\n'),
       quickPrompts: [
         '为什么 24V 电源轨上的 MLCC 电容不能只选 25V 耐压？必须选 50V 吗？',

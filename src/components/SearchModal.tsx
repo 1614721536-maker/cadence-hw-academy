@@ -354,7 +354,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
       {
         id: 'auto-auditor',
         badge: '自动化 · 网表审图',
-        title: 'OrCAD 物理网表自动防呆审图器（14 类烧板/投板隐患秒查）',
+        title: 'OrCAD 物理网表自动防呆审图器（14 类规则与检查范围）',
         subtitle: '本地解析 pstchip/pstxprt/pstxnet：自动拦截耐压降额不足、跨隔离域短接、RS485/CAN 缺120Ω、自举电容接地与 ALG0036',
         kw: 'orcad 网表 自动审图 pstxnet pstxprt pstchip vcap 自举 fb 分压 i2c alg0036 晶振 xtal nrst 复位 耐压 降额 隔离 rs485 can 120 硬件自动化',
       },
@@ -375,8 +375,8 @@ export const SearchModal: React.FC<SearchModalProps> = ({
       {
         id: 'auto-scripts',
         badge: '自动化 · Tcl/SKILL/SCPI',
-        title: 'OrCAD Tcl 封装清洗 · Allegro SKILL 四零门禁 · L4 ATE SCPI 测板脚本生成',
-        subtitle: '一键定制下载 .tcl（防 ALG0036）、.il（prefab_check 四零终检）与 .py（PyVISA 程控电源限流上电 + 串口验收）',
+        title: 'OrCAD Tcl 封装清洗 · Allegro SKILL 四零门禁 · ATE SCPI 上电模拟',
+        subtitle: '一键定制下载 .tcl（防 ALG0036）、.il（prefab_check 四零终检）与 .py（离线预演电源指令、串口标志与电源轨判读）',
         kw: 'orcad tcl allegro skill 脚本 批处理 四零 prefab_check hilite_pwr scpi pyvisa openhtf ate 程控电源 硬件自动化',
       },
     ];

@@ -413,11 +413,15 @@ export interface QuizQuestion {
   stageId: string;
   lessonId: string;
   tag: string;
+  projectId?: string;
+  practiceKind?: 'fault-spot' | 'probe-predict' | 'reading-debug';
   question: string;
   options: [string, string, string, string];
   answerIndex: 0 | 1 | 2 | 3;
   explanation: string;
 }
+
+export type StepProgressStatus = 'read' | 'guided' | 'solo';
 
 export interface UserProgress {
   version: 1;
@@ -428,6 +432,7 @@ export interface UserProgress {
   masteredSeniorTopics?: string[];
   lessonNotes: Record<string, string>;
   projectChecks: Record<string, string[]>;
+  projectStepStatus?: Record<string, Record<string, StepProgressStatus>>;
   quizHistory: {
     totalAnswered: number;
     totalCorrect: number;

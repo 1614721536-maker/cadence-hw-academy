@@ -41,6 +41,8 @@ interface CircuitBlocksViewProps {
   onOpenCalculator: (tab: CalcTab) => void;
   onOpenCompositeSection?: () => void;
   onAskTutor?: (prompt: string) => void;
+  returnLabel?: string;
+  onReturn?: () => void;
 }
 
 const CATEGORIES: ('ALL' | CircuitBlock['category'])[] = [
@@ -76,6 +78,8 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
   onOpenCalculator,
   onOpenCompositeSection,
   onAskTutor,
+  returnLabel,
+  onReturn,
 }) => {
   const [category, setCategory] = useState<'ALL' | CircuitBlock['category']>('ALL');
   const [difficulty, setDifficulty] = useState<'ALL' | CircuitBlock['difficulty']>('ALL');
@@ -233,6 +237,17 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
           </p>
         </div>
         <div className="flex-row flex-wrap">
+          {onReturn && returnLabel && (
+            <button
+              type="button"
+              className="btn btn-sm btn-primary"
+              data-testid="return-to-project"
+              onClick={onReturn}
+            >
+              <ArrowLeft size={14} />
+              <span>{returnLabel}</span>
+            </button>
+          )}
           <button
             type="button"
             className={`btn btn-sm ${beginnerMode ? 'btn-success' : ''}`}

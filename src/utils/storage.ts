@@ -1,6 +1,43 @@
-import type { UserProgress } from '../types';
+import type {
+  CircuitBlockId,
+  CompositeCircuitId,
+  NavSection,
+  SeniorTopicId,
+  StepProgressStatus,
+  UserProgress,
+} from '../types';
 
 export const STORAGE_KEY = 'cadence-hw-academy:progress:v1';
+export const RESUME_STORAGE_KEY = 'cadence-hw-academy:resume:v1';
+export const ROLLBACK_STORAGE_KEY = 'cadence-hw-academy:rollback:v1';
+
+export type StoredProjectTab = 'arch' | 'schematic' | 'stackup' | 'layout' | 'checklist' | 'practice';
+
+export interface LastVisitedState {
+  section: NavSection;
+  lessonId?: string;
+  projectId?: string;
+  projectTab?: StoredProjectTab;
+  circuitBlockId?: CircuitBlockId;
+  compositeId?: CompositeCircuitId;
+  seniorTopicId?: SeniorTopicId;
+  scrollY?: number;
+  updatedAt: string;
+}
+
+export interface ProgressDiffSummary {
+  lessonsBefore: number;
+  lessonsAfter: number;
+  notesBefore: number;
+  notesAfter: number;
+  notesOverwritten: number;
+  checksBefore: number;
+  checksAfter: number;
+  quizBefore: number;
+  quizAfter: number;
+  wrongBefore: number;
+  wrongAfter: number;
+}
 
 export interface StorageLike {
   getItem(key: string): string | null;
@@ -162,6 +199,38 @@ export function parseProgressBackup(rawText: string): BackupParseResult {
     projectChecks[projectId] = uniqueChecks;
   }
 
+  let projectStepStatus: Record<string, Record<string, StepProgressStatus>> | undefined;
+  if (parsed.projectStepStatus !== undefined) {
+    if (!isPlainObject(parsed.projectStepStatus)) {
+      return { ok: false, error: '备份数据无效：projectStepStatus（步骤状态）必须为键值对象' };
+    }
+    const validStatuses = new Set<StepProgressStatus>(['read', 'guided', 'solo']);
+    projectStepStatus = {};
+    for (const [projectId, stepMap] of Object.entries(parsed.projectStepStatus)) {
+      if (!isSafeRecordKey(projectId)) continue;
+      if (!isPlainObject(stepMap)) {
+        return {
+          ok: false,
+          error: `备份数据无效：projectStepStatus["${projectId}"] 必须为对象`,
+        };
+      }
+      const cleanSteps: Record<string, StepProgressStatus> = {};
+      for (const [stepId, st] of Object.entries(stepMap)) {
+        if (!isSafeRecordKey(stepId)) continue;
+        if (typeof st !== 'string' || !validStatuses.has(st as StepProgressStatus)) {
+          return {
+            ok: false,
+            error: `备份数据无效：projectStepStatus["${projectId}"]["${stepId}"] 必须为 read、guided 或 solo`,
+          };
+        }
+        cleanSteps[stepId] = st as StepProgressStatus;
+      }
+      if (Object.keys(cleanSteps).length > 0) {
+        projectStepStatus[projectId] = cleanSteps;
+      }
+    }
+  }
+
   if (!isPlainObject(parsed.quizHistory)) {
     return { ok: false, error: '备份数据无效：quizHistory（测验记录）必须为对象' };
   }
@@ -207,6 +276,7 @@ export function parseProgressBackup(rawText: string): BackupParseResult {
       ...(masteredSeniorTopics !== undefined ? { masteredSeniorTopics } : {}),
       lessonNotes,
       projectChecks,
+      ...(projectStepStatus !== undefined ? { projectStepStatus } : {}),
       quizHistory: {
         totalAnswered,
         totalCorrect,
@@ -251,4 +321,170 @@ export function saveProgress(progress: UserProgress, storage?: StorageLike | nul
 
 export function exportProgressJson(progress: UserProgress): string {
   return JSON.stringify(progress, null, 2);
+}
+
+/**
+ * Read-modify-write against the latest persisted progress so independent edits
+ * made in another tab (e.g. Tab A writes a note while Tab B checks a lesson)
+ * are preserved instead of overwritten by stale React state.
+ */
+export function updateProgressInStorage(
+  updater: (latest: UserProgress) => UserProgress,
+  fallback: UserProgress,
+  storage?: StorageLike | null
+): { next: UserProgress; saved: boolean } {
+  const target = resolveStorage(storage);
+  let base = fallback;
+  if (target) {
+    try {
+      const raw = target.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = parseProgressBackup(raw);
+        if (parsed.ok) base = parsed.data;
+      }
+    } catch {
+      // Keep fallback in memory if reading storage fails
+    }
+  }
+  const next: UserProgress = {
+    ...updater(base),
+    updatedAt: new Date().toISOString(),
+  };
+  const saved = saveProgress(next, target);
+  return { next, saved };
+}
+
+function countNonEmptyNotes(notes: Record<string, string>): number {
+  return Object.values(notes).filter((v) => v.trim().length > 0).length;
+}
+
+function countProjectChecks(checks: Record<string, string[]>): number {
+  return Object.values(checks).reduce((sum, list) => sum + list.length, 0);
+}
+
+export function diffProgressBackup(
+  current: UserProgress,
+  incoming: UserProgress
+): ProgressDiffSummary {
+  let notesOverwritten = 0;
+  for (const [lessonId, text] of Object.entries(current.lessonNotes)) {
+    const trimmed = text.trim();
+    if (!trimmed) continue;
+    const nextTrimmed = (incoming.lessonNotes[lessonId] ?? '').trim();
+    if (nextTrimmed !== trimmed) {
+      notesOverwritten += 1;
+    }
+  }
+  return {
+    lessonsBefore: current.completedLessons.length,
+    lessonsAfter: incoming.completedLessons.length,
+    notesBefore: countNonEmptyNotes(current.lessonNotes),
+    notesAfter: countNonEmptyNotes(incoming.lessonNotes),
+    notesOverwritten,
+    checksBefore: countProjectChecks(current.projectChecks),
+    checksAfter: countProjectChecks(incoming.projectChecks),
+    quizBefore: current.quizHistory.totalAnswered,
+    quizAfter: incoming.quizHistory.totalAnswered,
+    wrongBefore: current.quizHistory.wrongQuestionIds.length,
+    wrongAfter: incoming.quizHistory.wrongQuestionIds.length,
+  };
+}
+
+const VALID_SECTIONS = new Set<NavSection>([
+  'dashboard',
+  'curriculum',
+  'circuits',
+  'composite',
+  'senior',
+  'projects',
+  'cheatsheet',
+  'calculators',
+  'automation',
+  'quiz',
+]);
+const VALID_PROJECT_TABS = new Set<StoredProjectTab>([
+  'arch',
+  'schematic',
+  'stackup',
+  'layout',
+  'checklist',
+  'practice',
+]);
+
+export function loadLastVisited(storage?: StorageLike | null): LastVisitedState | null {
+  const target = resolveStorage(storage);
+  if (!target) return null;
+  try {
+    const raw = target.getItem(RESUME_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed: unknown = JSON.parse(raw);
+    if (!isPlainObject(parsed) || typeof parsed.section !== 'string') return null;
+    if (!VALID_SECTIONS.has(parsed.section as NavSection)) return null;
+    const out: LastVisitedState = {
+      section: parsed.section as NavSection,
+      updatedAt:
+        typeof parsed.updatedAt === 'string' && !Number.isNaN(Date.parse(parsed.updatedAt))
+          ? parsed.updatedAt
+          : new Date().toISOString(),
+    };
+    if (typeof parsed.lessonId === 'string') out.lessonId = parsed.lessonId;
+    if (typeof parsed.projectId === 'string') out.projectId = parsed.projectId;
+    if (typeof parsed.projectTab === 'string' && VALID_PROJECT_TABS.has(parsed.projectTab as StoredProjectTab)) {
+      out.projectTab = parsed.projectTab as StoredProjectTab;
+    }
+    if (typeof parsed.circuitBlockId === 'string') out.circuitBlockId = parsed.circuitBlockId as CircuitBlockId;
+    if (typeof parsed.compositeId === 'string') out.compositeId = parsed.compositeId as CompositeCircuitId;
+    if (typeof parsed.seniorTopicId === 'string') out.seniorTopicId = parsed.seniorTopicId as SeniorTopicId;
+    if (typeof parsed.scrollY === 'number' && Number.isFinite(parsed.scrollY) && parsed.scrollY >= 0) {
+      out.scrollY = Math.round(parsed.scrollY);
+    }
+    return out;
+  } catch {
+    return null;
+  }
+}
+
+export function saveLastVisited(state: LastVisitedState, storage?: StorageLike | null): boolean {
+  const target = resolveStorage(storage);
+  if (!target) return false;
+  try {
+    target.setItem(RESUME_STORAGE_KEY, JSON.stringify(state));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function saveRollbackSnapshot(progress: UserProgress, storage?: StorageLike | null): boolean {
+  const target = resolveStorage(storage);
+  if (!target) return false;
+  try {
+    target.setItem(ROLLBACK_STORAGE_KEY, JSON.stringify(progress));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function loadRollbackSnapshot(storage?: StorageLike | null): UserProgress | null {
+  const target = resolveStorage(storage);
+  if (!target) return null;
+  try {
+    const raw = target.getItem(ROLLBACK_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = parseProgressBackup(raw);
+    return parsed.ok ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
+export function clearRollbackSnapshot(storage?: StorageLike | null): void {
+  const target = resolveStorage(storage);
+  if (!target || typeof target.removeItem !== 'function') return;
+  try {
+    target.removeItem(ROLLBACK_STORAGE_KEY);
+  } catch {
+    // Ignore storage removal errors
+  }
 }
