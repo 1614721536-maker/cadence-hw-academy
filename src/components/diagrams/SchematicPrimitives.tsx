@@ -82,7 +82,8 @@ export const ResH: React.FC<{
   labelBelow?: boolean;
   color?: string;
 }> = ({ cx, cy, refDes, val, labelBelow = false, color = SIG }) => (
-  <g>
+  <g data-schematic-part={refDes || undefined}>
+    <rect x={cx - 22} y={cy - 10} width={44} height={20} fill="transparent" stroke="none" />
     <path
       d={`M ${cx - 22} ${cy} L ${cx - 17} ${cy} L ${cx - 14} ${cy - 7} L ${cx - 8} ${cy + 7} L ${cx - 2} ${cy - 7} L ${cx + 4} ${cy + 7} L ${cx + 10} ${cy - 7} L ${cx + 15} ${cy + 7} L ${cx + 18} ${cy} L ${cx + 22} ${cy}`}
       fill="none"
@@ -105,6 +106,7 @@ export const ResH: React.FC<{
     )}
     {val && (
       <text
+        className="svg-part-val"
         x={cx}
         y={labelBelow ? cy + 31 : cy + 20}
         textAnchor="middle"
@@ -130,7 +132,8 @@ export const ResV: React.FC<{
   const tx = labelLeft ? cx - 12 : cx + 12;
   const anchor = labelLeft ? 'end' : 'start';
   return (
-    <g>
+    <g data-schematic-part={refDes || undefined}>
+      <rect x={cx - 10} y={cy - 22} width={20} height={44} fill="transparent" stroke="none" />
       <path
         d={`M ${cx} ${cy - 22} L ${cx} ${cy - 17} L ${cx - 7} ${cy - 14} L ${cx + 7} ${cy - 8} L ${cx - 7} ${cy - 2} L ${cx + 7} ${cy + 4} L ${cx - 7} ${cy + 10} L ${cx + 7} ${cy + 15} L ${cx} ${cy + 18} L ${cx} ${cy + 22}`}
         fill="none"
@@ -153,6 +156,7 @@ export const ResV: React.FC<{
       )}
       {val && (
         <text
+          className="svg-part-val"
           x={tx}
           y={cy + 9}
           textAnchor={anchor}
@@ -180,7 +184,8 @@ export const CapV: React.FC<{
   const tx = labelLeft ? cx - 15 : cx + 15;
   const anchor = labelLeft ? 'end' : 'start';
   return (
-    <g>
+    <g data-schematic-part={refDes || undefined}>
+      <rect x={cx - 12} y={cy - 16} width={24} height={32} fill="transparent" stroke="none" />
       <line x1={cx} y1={cy - 16} x2={cx} y2={cy - 4} stroke={WIRE} strokeWidth={1.8} />
       <line x1={cx - 11} y1={cy - 4} x2={cx + 11} y2={cy - 4} stroke={color} strokeWidth={2.5} />
       {polarized ? (
@@ -203,7 +208,7 @@ export const CapV: React.FC<{
         </text>
       )}
       {val && (
-        <text x={tx} y={cy + 10} textAnchor={anchor} fill={color} fontSize={9.5} fontFamily="var(--font-mono)">
+        <text className="svg-part-val" x={tx} y={cy + 10} textAnchor={anchor} fill={color} fontSize={9.5} fontFamily="var(--font-mono)">
           {val}
         </text>
       )}
@@ -219,7 +224,8 @@ export const CapH: React.FC<{
   val?: string;
   color?: string;
 }> = ({ cx, cy, refDes, val, color = GND_COL }) => (
-  <g>
+  <g data-schematic-part={refDes || undefined}>
+    <rect x={cx - 16} y={cy - 12} width={32} height={24} fill="transparent" stroke="none" />
     <line x1={cx - 16} y1={cy} x2={cx - 4} y2={cy} stroke={WIRE} strokeWidth={1.8} />
     <line x1={cx - 4} y1={cy - 11} x2={cx - 4} y2={cy + 11} stroke={color} strokeWidth={2.5} />
     <line x1={cx + 4} y1={cy - 11} x2={cx + 4} y2={cy + 11} stroke={color} strokeWidth={2.5} />
@@ -230,7 +236,7 @@ export const CapH: React.FC<{
       </text>
     )}
     {val && (
-      <text x={cx} y={cy + 22} textAnchor="middle" fill={color} fontSize={9.5} fontFamily="var(--font-mono)">
+      <text className="svg-part-val" x={cx} y={cy + 22} textAnchor="middle" fill={color} fontSize={9.5} fontFamily="var(--font-mono)">
         {val}
       </text>
     )}
@@ -245,7 +251,8 @@ export const InductorH: React.FC<{
   val?: string;
   core?: boolean;
 }> = ({ cx, cy, refDes, val, core = true }) => (
-  <g>
+  <g data-schematic-part={refDes || undefined}>
+    <rect x={cx - 26} y={cy - 12} width={52} height={22} fill="transparent" stroke="none" />
     <path
       d={`M ${cx - 26} ${cy} L ${cx - 20} ${cy} A 5 6 0 0 1 ${cx - 10} ${cy} A 5 6 0 0 1 ${cx} ${cy} A 5 6 0 0 1 ${cx + 10} ${cy} A 5 6 0 0 1 ${cx + 20} ${cy} L ${cx + 26} ${cy}`}
       fill="none"
@@ -261,7 +268,7 @@ export const InductorH: React.FC<{
       </text>
     )}
     {val && (
-      <text x={cx} y={cy + 16} textAnchor="middle" fill={PWR} fontSize={9.5} fontFamily="var(--font-mono)">
+      <text className="svg-part-val" x={cx} y={cy + 16} textAnchor="middle" fill={PWR} fontSize={9.5} fontFamily="var(--font-mono)">
         {val}
       </text>
     )}
@@ -280,7 +287,8 @@ export const DiodeH: React.FC<{
 }> = ({ cx, cy, kind = 'standard', reverse = false, refDes, val, color = PWR }) => {
   const dir = reverse ? -1 : 1;
   return (
-    <g>
+    <g data-schematic-part={refDes || undefined}>
+      <rect x={cx - 18} y={cy - 12} width={36} height={24} fill="transparent" stroke="none" />
       <line x1={cx - 18} y1={cy} x2={cx - 8} y2={cy} stroke={WIRE} strokeWidth={1.8} />
       <line x1={cx + 8} y1={cy} x2={cx + 18} y2={cy} stroke={WIRE} strokeWidth={1.8} />
       <polygon
@@ -315,7 +323,7 @@ export const DiodeH: React.FC<{
         </text>
       )}
       {val && (
-        <text x={cx} y={cy + 21} textAnchor="middle" fill={color} fontSize={9.5} fontFamily="var(--font-mono)">
+        <text className="svg-part-val" x={cx} y={cy + 21} textAnchor="middle" fill={color} fontSize={9.5} fontFamily="var(--font-mono)">
           {val}
         </text>
       )}
@@ -338,7 +346,8 @@ export const DiodeV: React.FC<{
   const tx = labelLeft ? cx - 14 : cx + 14;
   const anchor = labelLeft ? 'end' : 'start';
   return (
-    <g>
+    <g data-schematic-part={refDes || undefined}>
+      <rect x={cx - 12} y={cy - 18} width={24} height={36} fill="transparent" stroke="none" />
       <line x1={cx} y1={cy - 18} x2={cx} y2={cy - 8} stroke={WIRE} strokeWidth={1.8} />
       <line x1={cx} y1={cy + 8} x2={cx} y2={cy + 18} stroke={WIRE} strokeWidth={1.8} />
       {kind === 'tvs' ? (
@@ -377,7 +386,7 @@ export const DiodeV: React.FC<{
         </text>
       )}
       {val && (
-        <text x={tx} y={cy + 10} textAnchor={anchor} fill={color} fontSize={9.5} fontFamily="var(--font-mono)">
+        <text className="svg-part-val" x={tx} y={cy + 10} textAnchor={anchor} fill={color} fontSize={9.5} fontFamily="var(--font-mono)">
           {val}
         </text>
       )}
@@ -395,7 +404,7 @@ export const NmosSym: React.FC<{
   refDes?: string;
   part?: string;
 }> = ({ cx, cy, refDes = 'Q1', part = 'AO3400' }) => (
-  <g>
+  <g data-schematic-part={refDes || undefined}>
     <circle cx={cx} cy={cy} r={22} fill={PANEL} stroke={SIG} strokeWidth={1.4} />
     {/* Gate */}
     <line x1={cx - 26} y1={cy + 8} x2={cx - 10} y2={cy + 8} stroke={WIRE} strokeWidth={1.8} />
@@ -432,7 +441,7 @@ export const PmosH: React.FC<{
   refDes?: string;
   part?: string;
 }> = ({ cx, cy, leftIsDrain = false, refDes = 'Q1', part = 'AO3401' }) => (
-  <g>
+  <g data-schematic-part={refDes || undefined}>
     <circle cx={cx} cy={cy + 2} r={24} fill={PANEL} stroke={SIG} strokeWidth={1.4} />
     {/* Horizontal gate bar */}
     <line x1={cx - 12} y1={cy + 14} x2={cx + 12} y2={cy + 14} stroke={SIG} strokeWidth={2.2} />
@@ -483,7 +492,7 @@ export const NpnSym: React.FC<{
   refDes?: string;
   part?: string;
 }> = ({ cx, cy, refDes = 'Q1', part = 'S8050' }) => (
-  <g>
+  <g data-schematic-part={refDes || undefined}>
     <circle cx={cx} cy={cy} r={20} fill={PANEL} stroke={SIG} strokeWidth={1.4} />
     <line x1={cx - 24} y1={cy} x2={cx - 7} y2={cy} stroke={WIRE} strokeWidth={1.8} />
     <line x1={cx - 7} y1={cy - 11} x2={cx - 7} y2={cy + 11} stroke={SIG} strokeWidth={2.4} />
@@ -511,7 +520,7 @@ export const OpAmpSym: React.FC<{
   plusOnTop?: boolean;
   label?: string;
 }> = ({ x, cy, plusOnTop = true, label = 'U1' }) => (
-  <g>
+  <g data-schematic-part={label || undefined}>
     <polygon
       points={`${x},${cy - 32} ${x},${cy + 32} ${x + 62},${cy}`}
       fill={PANEL}

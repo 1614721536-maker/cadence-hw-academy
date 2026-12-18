@@ -2,6 +2,16 @@ import { describe, it, expect } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { CIRCUIT_BLOCKS } from '../data/circuitBlocks';
 import { CircuitBlockDiagram } from '../components/diagrams/CircuitBlockDiagrams';
+import { COMPOSITE_CIRCUITS } from '../data/compositeCircuits';
+import { COMPOSITE_DESIGN_GUIDES } from '../data/compositeDesignGuides';
+import {
+  COMPOSITE_CARD_VALUES,
+  COMPOSITE_REF_CONDITIONS,
+  COMPOSITE_SINGLE_PARTS,
+  findOwningCardRefDes,
+} from '../data/compositePartValues';
+import { CompositeSchematic } from '../components/diagrams/CompositeSchematics';
+import { buildCompositeQueryTokens, matchCompositePartAttr } from './compositeHighlight';
 import {
   extractPartMatchTokens,
   extractStepHighlightRef,
@@ -115,5 +125,78 @@ describe('schematicHighlight component-to-SVG token matcher', () => {
     );
     expect(step3?.matchedLabels).toContain('COUT');
     expect(step3?.matchedLabels).toContain('Rtop / Rbot');
+  });
+});
+
+describe('compositeHighlight exact single-part targeting & reference value coverage', () => {
+  it('matches strict refdes boundaries without false collisions (R1 vs R10, U4A vs U4B, R_C vs R_CS)', () => {
+    expect(matchCompositePartAttr('R7', buildCompositeQueryTokens('R7'))).toBe(true);
+    expect(matchCompositePartAttr('R7', buildCompositeQueryTokens('R6'))).toBe(false);
+    expect(matchCompositePartAttr('R10', buildCompositeQueryTokens('R1'))).toBe(false);
+    expect(matchCompositePartAttr('C1/C2', buildCompositeQueryTokens('C1'))).toBe(true);
+    expect(matchCompositePartAttr('C1/C2', buildCompositeQueryTokens('C2'))).toBe(true);
+    expect(matchCompositePartAttr('U4A', buildCompositeQueryTokens('U4B'))).toBe(false);
+    expect(matchCompositePartAttr('R_CS', buildCompositeQueryTokens('R_C'))).toBe(false);
+    expect(matchCompositePartAttr('R_PU1~4', buildCompositeQueryTokens('R_PU1~4'))).toBe(true);
+    expect(matchCompositePartAttr('R_PU1~4', buildCompositeQueryTokens('R_PU1'))).toBe(true);
+    expect(matchCompositePartAttr('R_C / C_C / D_C', buildCompositeQueryTokens('D_C'))).toBe(true);
+    expect(matchCompositePartAttr('C_BULK', buildCompositeQueryTokens('C_BLK'))).toBe(true);
+  });
+
+  it('covers 100% of componentMatrix cards and single-part pills with matching SVG data-schematic-part tags across all 12 sheets', () => {
+    const bannedMetaphors = ['水池', '水库', '溢洪道', '水龙头', '游泳池', '菜市场', '小蹦床', '水管', '水桶', '蓄水池', '储水', '补水', '泄洪', '海绵', '交通警察'];
+    let totalCards = 0;
+    let totalSingleParts = 0;
+
+    for (const comp of COMPOSITE_CIRCUITS) {
+      expect(COMPOSITE_REF_CONDITIONS[comp.id].length).toBeGreaterThan(10);
+      const guide = COMPOSITE_DESIGN_GUIDES[comp.id];
+      const cardVals = COMPOSITE_CARD_VALUES[comp.id];
+      const singles = COMPOSITE_SINGLE_PARTS[comp.id];
+      expect(singles.length).toBeGreaterThanOrEqual(10);
+
+      const html = renderToStaticMarkup(
+        <CompositeSchematic compositeId={comp.id} activeBlockIds={[]} showZones={true} showValues={true} />
+      );
+      const partAttrs = [...html.matchAll(/data-schematic-part="([^"]+)"/g)].map((m) => m[1]);
+      expect(partAttrs.length, `${comp.id} should tag rendered SVG parts`).toBeGreaterThanOrEqual(10);
+
+      // Every componentMatrix card must have a typical value AND match at least one tagged SVG element
+      for (const card of guide.componentMatrix) {
+        totalCards += 1;
+        const val = cardVals[card.refDes];
+        expect(val && val.trim().length > 0, `${comp.id} missing typical value for card "${card.refDes}"`).toBe(true);
+        for (const word of bannedMetaphors) {
+          expect(val, `${comp.id} ${card.refDes} contains banned metaphor ${word}`).not.toContain(word);
+        }
+        const qTokens = buildCompositeQueryTokens(card.refDes);
+        const hit = partAttrs.some((attr) => matchCompositePartAttr(attr, qTokens));
+        expect(hit, `${comp.id} card "${card.refDes}" matched 0 tagged SVG elements`).toBe(true);
+      }
+
+      // Every quick-locate single-part pill must match at least one tagged SVG element
+      for (const sp of singles) {
+        totalSingleParts += 1;
+        expect(sp.shortVal.trim().length).toBeGreaterThan(0);
+        const qTokens = buildCompositeQueryTokens(sp.refDes);
+        const hit = partAttrs.some((attr) => matchCompositePartAttr(attr, qTokens));
+        expect(hit, `${comp.id} single pill "${sp.refDes}" matched 0 tagged SVG elements`).toBe(true);
+      }
+
+      // Verify owning-card reverse lookup for a few combined parts
+      if (comp.id === 'comp-power-tree-24v') {
+        expect(findOwningCardRefDes(guide.componentMatrix, 'R7')?.refDes).toBe('R6 / R7 / C6');
+        expect(findOwningCardRefDes(guide.componentMatrix, 'C1/C2')?.refDes).toBe('C1 / C2');
+      }
+    }
+
+    expect(totalCards).toBe(120);
+    expect(totalSingleParts).toBeGreaterThanOrEqual(190);
+
+    // Ensure showValues=false adds svg-hide-values class
+    const hiddenHtml = renderToStaticMarkup(
+      <CompositeSchematic compositeId="comp-power-tree-24v" activeBlockIds={[]} showZones={true} showValues={false} />
+    );
+    expect(hiddenHtml).toContain('svg-hide-values');
   });
 });

@@ -125,6 +125,12 @@ describe('UI views and diagrams smoke rendering', () => {
       );
       expect(compHtml).toContain('进阶 · 联合整图拆解与独立设计');
       expect(compHtml).toContain('已吃透 1 / 12 套');
+      expect(compHtml).toContain('显示参考值：开');
+      expect(compHtml).toContain('精准定位：');
+      if (tab === 'deep') {
+        expect(compHtml).toContain('典型参考值：');
+        expect(compHtml).toContain('在图上定位');
+      }
       expect(compHtml).not.toContain('NaN');
     }
 

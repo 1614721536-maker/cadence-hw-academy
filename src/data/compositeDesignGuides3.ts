@@ -313,7 +313,7 @@ export const COMPOSITE_DESIGN_GUIDES_3: Record<
         phase: '阶段 2 · 窗口合格放行与多轨时序启动',
         trigger: 'V_BUS_SAFE 升过 V_UV 且仍低于 V_OV，落入合法电压窗口。',
         causalChain: [
-          '三电阻分压链（R1/R2/R3）的上抽头（接 U4A 反相端）低于 V_REF，U4A 开漏截止；下抽头（接 U4B 同相端）高于 V_REF，U4B 开漏也截止。',
+          '三电阻分压链（R1/R2/R3）的下抽头 V_L（接 U4A 反相端，用于判 OV）低于 V_REF，U4A 开漏截止；上抽头 V_H（接 U4B 同相端，用于判 UV）高于 V_REF，U4B 开漏也截止（注意 V_H > V_REF > V_L 才落在合法窗口内）。',
           '两路开漏“线与”同时释放，上拉电阻 R_PU 把 POK 拉高。',
           'POK 撤销掉电泄放管 Q3，并经延时网络 R_DLY/C_DLY 按严格先后顺序逐级开启后级核心轨、辅助轨与 IO 轨，随后 U6 延迟释放 WDT_RST# 让 MCU 开始运行。',
         ],
@@ -334,7 +334,7 @@ export const COMPOSITE_DESIGN_GUIDES_3: Record<
         trigger: '后级某颗电容击穿短路，或外部适配器故障输出电压飙升超过 V_OV。',
         causalChain: [
           '若后级短路：流经 U3 的电流超过 R_ILIM 设定门槛，若为硬短路 U3 触发快断路器在微秒级关断内部开关，把短路板卡与健壮的 PSU_A/B 隔离，并拉低 FLT# 报错。',
-          '若母线持续过压：U3 的 OVLO 钳位/关断，同时 U4A 上抽头冲破 V_REF 立即拉低 POK 封锁后级所有使能轨，避免高压砸坏下游芯片。',
+          '若母线持续过压：U3 的 OVLO 钳位/关断，同时下抽头 V_L 冲破 V_REF 使 U4A 立即拉低 POK 封锁后级所有使能轨，避免高压砸坏下游芯片。',
           '注意：U3 硬切断大电流瞬间，输入线缆电感产生正压尖峰由输入 TVS 吸收，输出线缆电感产生负压下冲由输出反向续流肖特基吸收。',
         ],
         keyNodeState: 'U3 切断故障或 U4A 拉低 POK；FLT# 告警；上下游免于连环烧毁。',
@@ -372,7 +372,7 @@ export const COMPOSITE_DESIGN_GUIDES_3: Record<
         stepTitle: '第 3 步：精确计算三电阻窗口比较器（R1 / R2 / R3）',
         specToConfirm: '目标欠压门槛 V_UV、过压门槛 V_OV、内部基准电压 V_REF（常用 TL431 或低功耗专用基准）。',
         principleAndRule:
-          '三颗串联电阻形成上抽头 V_H（接 U4A 反相端）与下抽头 V_L（接 U4B 同相端）。先定总串联阻值 R_total = R1 + R2 + R3（兼顾低功耗与抗比较器偏置电流），再分别令 V_BUS = V_OV 时 V_H = V_REF、V_BUS = V_UV 时 V_L = V_REF，即可唯一解出 R1、R2、R3！必须选用 0.1%~1% 精度电阻并考虑少量滞回防门槛抖动。',
+          '三颗串联电阻形成上抽头 V_H（接 U4B 同相端，判欠压 UV）与下抽头 V_L（接 U4A 反相端，判过压 OV），始终满足 V_H > V_L。先定总串联阻值 R_total = R1 + R2 + R3（兼顾低功耗与抗比较器偏置电流），再分别令 V_BUS = V_OV 时 V_L = V_REF、V_BUS = V_UV 时 V_H = V_REF，即可唯一解出 R1、R2、R3！必须选用 0.1%~1% 精度电阻并考虑少量滞回防门槛抖动。',
         keyConstraint: 'R3 / R_total = V_REF / V_OV；(R2 + R3) / R_total = V_REF / V_UV；R1 = R_total − R2 − R3（保证 V_OV > V_UV > V_REF）。',
         datasheetFocus: '比较器必须为**开漏输出**（如 LM393）才能直接“线与”接在一起；若想省面积可直接选用集成窗口监控芯片（如 TPS3700/TPS3702）。',
         commonMistake: '错把推挽输出比较器（如 TLV3501）直接并联“线与”（一个输出高、一个输出低直接硬短路烧毁芯片！）；忘了加滞回在阈值边缘反复重启。',

@@ -31,14 +31,14 @@ export const ZoneBox: React.FC<ZoneBoxProps> = ({
   labelX,
 }) => {
   if (!show && !active) {
-    return <rect x={x} y={y} width={w} height={h} rx={9} fill="transparent" stroke="none" />;
+    return <rect data-zone-box="true" x={x} y={y} width={w} height={h} rx={9} fill="transparent" stroke="none" />;
   }
   const isRight = labelPos.endsWith('right');
   const isBottom = labelPos.startsWith('bottom');
   const tx = labelX ?? (isRight ? x + w - 8 : x + 8);
   const ty = isBottom ? y + h - 8 : y + 14;
   return (
-    <g>
+    <g data-zone-box="true">
       <rect
         x={x}
         y={y}

@@ -1182,6 +1182,144 @@ textarea {
   animation: svgHighlightPulse 1.3s ease-in-out infinite;
 }
 
+/* Composite Schematic: compact reference values & nested single-part spotlight */
+.composite-svg {
+  width: 100%;
+  min-width: 0;
+}
+
+.composite-svg svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 0 auto;
+}
+
+.composite-svg .svg-part-val {
+  font-size: 7.4px;
+}
+
+.composite-svg.svg-hide-values .svg-part-val {
+  display: none;
+}
+
+.composite-svg [data-schematic-part] {
+  cursor: pointer;
+}
+
+.composite-svg g[data-schematic-part] {
+  pointer-events: bounding-box;
+}
+
+.composite-svg svg.svg-composite-part-focus > *:not(.svg-block-has-active):not(.svg-part-active):not(.svg-part-highlight-ring):not(.svg-part-highlight-tag) {
+  opacity: 0.17 !important;
+  transition: opacity 150ms ease;
+}
+
+.composite-svg svg.svg-composite-part-focus g.svg-block-has-active {
+  opacity: 1 !important;
+}
+
+.composite-svg svg.svg-composite-part-focus g.svg-block-has-active > *:not(.svg-block-has-active):not(.svg-part-active):not(.svg-part-highlight-ring):not(.svg-part-highlight-tag) {
+  opacity: 0.2 !important;
+  transition: opacity 150ms ease;
+}
+
+.composite-svg svg.svg-composite-part-focus .svg-part-active {
+  opacity: 1 !important;
+  filter: drop-shadow(0 0 5px rgba(56, 189, 248, 0.92));
+}
+
+.svg-part-highlight-tag {
+  pointer-events: none;
+}
+
+.svg-part-highlight-tag rect {
+  fill: var(--accent);
+  stroke: var(--panel);
+  stroke-width: 1.2;
+}
+
+.svg-part-highlight-tag text {
+  fill: #06131f;
+  font-family: var(--font-mono);
+  font-size: 8px;
+  font-weight: 800;
+}
+
+[data-theme='light'] .svg-part-highlight-tag text {
+  fill: #ffffff;
+}
+
+/* Compact single-line scrollable quick-locate refDes strip */
+.composite-part-strip {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  overflow-x: auto;
+  flex-wrap: nowrap;
+  padding-bottom: 4px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+.composite-part-strip::-webkit-scrollbar {
+  height: 4px;
+}
+
+.composite-part-strip::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.composite-part-strip::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 999px;
+}
+
+.composite-part-pill {
+  flex-shrink: 0;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--elevated);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.5;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color var(--transition), background-color var(--transition), color var(--transition);
+}
+
+.composite-part-pill:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.composite-part-pill.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #06131f;
+}
+
+[data-theme='light'] .composite-part-pill.active {
+  color: #ffffff;
+}
+
+.composite-val-row {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 5px 9px;
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--amber);
+}
+
 .flex-row {
   display: flex;
   align-items: center;

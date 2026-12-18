@@ -11,6 +11,7 @@ import {
   CircuitBoard,
   Compass,
   Cpu,
+  Crosshair,
   Eye,
   EyeOff,
   GitBranch,
@@ -23,6 +24,7 @@ import {
   PinOff,
   RotateCcw,
   Scale,
+  Tag,
   Wrench,
   X,
   ZoomIn,
@@ -31,6 +33,16 @@ import {
 import type { CircuitBlockId, CompositeCircuitId, CompositeFlowTrace } from '../types';
 import { COMPOSITE_CIRCUITS } from '../data/compositeCircuits';
 import { COMPOSITE_DESIGN_GUIDES } from '../data/compositeDesignGuides';
+import {
+  COMPOSITE_CARD_VALUES,
+  COMPOSITE_REF_CONDITIONS,
+  COMPOSITE_SINGLE_PARTS,
+  findOwningCardRefDes,
+  lookupCompositeSinglePart,
+  normalizeCompositeRefDes,
+  splitCompositeRefDes,
+} from '../data/compositePartValues';
+import { buildCompositeQueryTokens, type SvgPartBounds } from '../utils/compositeHighlight';
 import { CompositeSchematic } from './diagrams/CompositeSchematics';
 import { RichText } from './RichText';
 
@@ -68,12 +80,19 @@ export const CompositeCircuitsView: React.FC<CompositeCircuitsViewProps> = ({
 }) => {
   const [showDirectory, setShowDirectory] = useState(true);
   const [showZones, setShowZones] = useState(true);
+  const [showValues, setShowValues] = useState(true);
   const [stickyDock, setStickyDock] = useState(true);
   const [focusedBlockId, setFocusedBlockId] = useState<string | null>(null);
   const [activeTraceId, setActiveTraceId] = useState<string | null>(null);
+  const [focusedPartRef, setFocusedPartRef] = useState<string | null>(null);
+  const [partBounds, setPartBounds] = useState<SvgPartBounds | null>(null);
+  const [zoomPartBounds, setZoomPartBounds] = useState<SvgPartBounds | null>(null);
   const [studyTab, setStudyTab] = useState<CompositeStudyTab>(initialTab);
   const [shownHints, setShownHints] = useState<Record<number, boolean>>({});
   const [shownAnswers, setShownAnswers] = useState<Record<number, boolean>>({});
+
+  const partCardRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const pendingScrollCardRef = useRef<string | null>(null);
 
   // Fullscreen pan & wheel-zoom modal state
   const [zoomOpen, setZoomOpen] = useState(false);
@@ -86,27 +105,83 @@ export const CompositeCircuitsView: React.FC<CompositeCircuitsViewProps> = ({
     startY: number;
     originX: number;
     originY: number;
+    moved: boolean;
   } | null>(null);
+  const ignoreZoomClickRef = useRef(false);
+  const pendingAutoCenterRef = useRef(false);
   const zoomStageRef = useRef<HTMLDivElement>(null);
+  const zoomCanvasRef = useRef<HTMLDivElement>(null);
 
   const resetZoomView = () => {
     setZoomScale(1);
     setZoomPan({ x: 0, y: 0 });
   };
 
+  const centerZoomOnBounds = (bounds: SvgPartBounds | null) => {
+    const canvas = zoomCanvasRef.current;
+    if (!canvas || !bounds || bounds.matchCount === 0 || bounds.width <= 0 || bounds.height <= 0) {
+      return;
+    }
+    const cw = canvas.offsetWidth || canvas.clientWidth;
+    const ch = canvas.offsetHeight || (cw * bounds.vbH) / bounds.vbW;
+    if (cw <= 0 || ch <= 0) return;
+
+    const targetScale = clampZoom(
+      Math.min(
+        2.35,
+        Math.max(1.65, Math.min(bounds.vbW / (bounds.width * 3.6), bounds.vbH / (bounds.height * 3.6)))
+      )
+    );
+    const dx = (bounds.x + bounds.width / 2) / bounds.vbW - 0.5;
+    const dy = (bounds.y + bounds.height / 2) / bounds.vbH - 0.5;
+    setZoomScale(targetScale);
+    setZoomPan({
+      x: Math.round(-dx * cw * targetScale),
+      y: Math.round(-dy * ch * targetScale),
+    });
+  };
+
   useEffect(() => {
     setFocusedBlockId(null);
     setActiveTraceId(null);
+    setFocusedPartRef(null);
+    setPartBounds(null);
+    setZoomPartBounds(null);
     setShownHints({});
     setShownAnswers({});
     setZoomOpen(false);
+    partCardRefs.current = {};
+    pendingScrollCardRef.current = null;
   }, [selectedCompositeId]);
 
   useEffect(() => {
-    if (zoomOpen) {
+    if (zoomOpen && !pendingAutoCenterRef.current) {
       resetZoomView();
+    } else if (!zoomOpen) {
+      setZoomPartBounds(null);
+      pendingAutoCenterRef.current = false;
     }
   }, [zoomOpen]);
+
+  useEffect(() => {
+    if (!zoomOpen || !pendingAutoCenterRef.current || !zoomPartBounds) return;
+    if (zoomPartBounds.matchCount > 0 && zoomPartBounds.width > 0) {
+      pendingAutoCenterRef.current = false;
+      requestAnimationFrame(() => centerZoomOnBounds(zoomPartBounds));
+    }
+  }, [zoomOpen, zoomPartBounds]);
+
+  useEffect(() => {
+    if (studyTab !== 'deep' || !pendingScrollCardRef.current) return;
+    const targetRef = pendingScrollCardRef.current;
+    pendingScrollCardRef.current = null;
+    requestAnimationFrame(() => {
+      const cardEl = partCardRefs.current[targetRef];
+      if (cardEl && typeof cardEl.scrollIntoView === 'function') {
+        cardEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    });
+  }, [studyTab, selectedCompositeId, focusedPartRef]);
 
   useEffect(() => {
     const el = zoomStageRef.current;
@@ -146,6 +221,31 @@ export const CompositeCircuitsView: React.FC<CompositeCircuitsViewProps> = ({
     activeIndex < COMPOSITE_CIRCUITS.length - 1 ? COMPOSITE_CIRCUITS[activeIndex + 1] : null;
 
   const guide = COMPOSITE_DESIGN_GUIDES[active.id];
+  const cardValues = COMPOSITE_CARD_VALUES[active.id];
+  const singleParts = COMPOSITE_SINGLE_PARTS[active.id];
+  const refCondition = COMPOSITE_REF_CONDITIONS[active.id];
+
+  const focusedSinglePart = useMemo(
+    () => (focusedPartRef ? lookupCompositeSinglePart(active.id, focusedPartRef) : null),
+    [active.id, focusedPartRef]
+  );
+
+  const focusedOwningCard = useMemo(
+    () => (focusedPartRef ? findOwningCardRefDes(guide.componentMatrix, focusedPartRef) : null),
+    [guide.componentMatrix, focusedPartRef]
+  );
+
+  const focusedQueryTokens = useMemo(
+    () => (focusedPartRef ? new Set(buildCompositeQueryTokens(focusedPartRef)) : null),
+    [focusedPartRef]
+  );
+
+  const isPillActive = (pillRef: string): boolean => {
+    if (!focusedPartRef) return false;
+    if (normalizeCompositeRefDes(focusedPartRef).toUpperCase() === pillRef.toUpperCase()) return true;
+    if (!focusedQueryTokens) return false;
+    return buildCompositeQueryTokens(pillRef).some((t) => focusedQueryTokens.has(t));
+  };
 
   const masteredSet = useMemo(() => new Set(masteredComposites), [masteredComposites]);
   const masteredCount = COMPOSITE_CIRCUITS.filter((c) => masteredSet.has(c.id)).length;
@@ -177,12 +277,59 @@ export const CompositeCircuitsView: React.FC<CompositeCircuitsViewProps> = ({
 
   const handleToggleBlock = (blockId: string) => {
     setActiveTraceId(null);
+    setFocusedPartRef(null);
     setFocusedBlockId((prev) => (prev === blockId ? null : blockId));
   };
 
   const handleToggleTrace = (traceId: string) => {
     setFocusedBlockId(null);
+    setFocusedPartRef(null);
     setActiveTraceId((prev) => (prev === traceId ? null : traceId));
+  };
+
+  const handleFocusPart = (refDes: string, toggle = true, autoCenterZoom = false) => {
+    const clean = normalizeCompositeRefDes(refDes);
+    if (!clean) return;
+    setFocusedBlockId(null);
+    setActiveTraceId(null);
+    setFocusedPartRef((prev) => {
+      const same = prev !== null && normalizeCompositeRefDes(prev).toUpperCase() === clean.toUpperCase();
+      if (toggle && same) {
+        return null;
+      }
+      if (autoCenterZoom) {
+        pendingAutoCenterRef.current = true;
+      }
+      return clean;
+    });
+  };
+
+  const handleClearFocus = () => {
+    setFocusedBlockId(null);
+    setActiveTraceId(null);
+    setFocusedPartRef(null);
+  };
+
+  const handleJumpToPartCard = (cardRefDes: string) => {
+    setZoomOpen(false);
+    pendingScrollCardRef.current = cardRefDes;
+    if (studyTab !== 'deep') {
+      setStudyTab('deep');
+    } else {
+      requestAnimationFrame(() => {
+        const cardEl = partCardRefs.current[cardRefDes];
+        if (cardEl && typeof cardEl.scrollIntoView === 'function') {
+          cardEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+      });
+    }
+  };
+
+  const handleOpenZoomFocused = () => {
+    if (focusedPartRef) {
+      pendingAutoCenterRef.current = true;
+    }
+    setZoomOpen(true);
   };
 
   return (
@@ -299,6 +446,14 @@ export const CompositeCircuitsView: React.FC<CompositeCircuitsViewProps> = ({
             )}
             <button
               type="button"
+              className={`btn btn-sm ${showValues ? 'btn-success' : ''}`}
+              onClick={() => setShowValues((prev) => !prev)}
+            >
+              <Tag size={14} />
+              <span>{showValues ? '显示参考值：开' : '显示参考值：关'}</span>
+            </button>
+            <button
+              type="button"
               className={`btn btn-sm ${!showZones ? 'btn-primary' : ''}`}
               onClick={() => setShowZones((prev) => !prev)}
             >
@@ -313,7 +468,7 @@ export const CompositeCircuitsView: React.FC<CompositeCircuitsViewProps> = ({
               {stickyDock ? <Pin size={14} /> : <PinOff size={14} />}
               <span>{stickyDock ? '整图吸顶对照：开' : '开启整图吸顶'}</span>
             </button>
-            <button type="button" className="btn btn-sm" onClick={() => setZoomOpen(true)}>
+            <button type="button" className="btn btn-sm" onClick={handleOpenZoomFocused}>
               <Maximize2 size={14} />
               <span>全屏放大看图</span>
             </button>
@@ -352,16 +507,40 @@ export const CompositeCircuitsView: React.FC<CompositeCircuitsViewProps> = ({
             flexShrink: 0,
             padding: '0 12px',
             borderRadius: 'var(--radius-sm)',
-            background: activeBlockIds.length > 0 ? 'var(--accent-soft)' : 'var(--elevated)',
+            background:
+              focusedPartRef || activeBlockIds.length > 0 ? 'var(--accent-soft)' : 'var(--elevated)',
             border:
-              activeBlockIds.length > 0 ? '1px solid var(--accent)' : '1px solid var(--border)',
+              focusedPartRef || activeBlockIds.length > 0
+                ? '1px solid var(--accent)'
+                : '1px solid var(--border)',
             fontSize: '12.5px',
             gap: '8px',
             overflow: 'hidden',
           }}
         >
-          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-            {activeTrace ? (
+          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>
+            {focusedPartRef ? (
+              <>
+                <strong className="text-accent">精准定位器件：</strong>
+                <span className="mono" style={{ fontWeight: 700, color: 'var(--text)' }}>
+                  {focusedPartRef}
+                </span>
+                {(focusedSinglePart?.name || focusedOwningCard?.name) && (
+                  <span> · {focusedSinglePart?.name ?? focusedOwningCard?.name}</span>
+                )}
+                {(focusedSinglePart?.shortVal ||
+                  (focusedOwningCard && cardValues[focusedOwningCard.refDes])) && (
+                  <span className="mono text-amber" style={{ marginLeft: '6px', fontWeight: 600 }}>
+                    [参考值：{focusedSinglePart?.shortVal ?? cardValues[focusedOwningCard!.refDes]}]
+                  </span>
+                )}
+                {partBounds && partBounds.matchCount === 0 && (
+                  <span className="text-muted" style={{ marginLeft: '6px' }}>
+                    （示意图简略未单独画出）
+                  </span>
+                )}
+              </>
+            ) : activeTrace ? (
               <>
                 <strong className="text-accent">正在追踪链路：</strong>
                 <span>
@@ -377,23 +556,43 @@ export const CompositeCircuitsView: React.FC<CompositeCircuitsViewProps> = ({
               </>
             ) : (
               <span className="text-muted">
-                全景视角：直接点击图上任意模块区域，或点下方链路按钮透视高亮（文字太小可点「全屏放大看图」）
+                全景视角：直接点图上任意单颗器件可精准锁定，点空白分区框透视模块（点「全屏放大看图」可自动居中聚焦）
               </span>
             )}
           </span>
-          {activeBlockIds.length > 0 && (
-            <button
-              type="button"
-              className="btn btn-sm btn-ghost"
-              style={{ flexShrink: 0, padding: '2px 8px' }}
-              onClick={() => {
-                setFocusedBlockId(null);
-                setActiveTraceId(null);
-              }}
-            >
-              恢复全景
-            </button>
-          )}
+          <div className="flex-row" style={{ gap: '4px', flexShrink: 0 }}>
+            {focusedPartRef && focusedOwningCard && (
+              <button
+                type="button"
+                className="btn btn-sm"
+                style={{ padding: '2px 8px', fontSize: '11.5px' }}
+                onClick={() => handleJumpToPartCard(focusedOwningCard.refDes)}
+              >
+                看精讲卡片
+              </button>
+            )}
+            {focusedPartRef && (
+              <button
+                type="button"
+                className="btn btn-sm"
+                style={{ padding: '2px 8px', fontSize: '11.5px' }}
+                onClick={handleOpenZoomFocused}
+              >
+                <Crosshair size={12} />
+                <span>放大聚焦</span>
+              </button>
+            )}
+            {(focusedPartRef || activeBlockIds.length > 0) && (
+              <button
+                type="button"
+                className="btn btn-sm btn-ghost"
+                style={{ flexShrink: 0, padding: '2px 8px' }}
+                onClick={handleClearFocus}
+              >
+                恢复全景
+              </button>
+            )}
+          </div>
         </div>
 
         {/* Flow Trace Switcher */}
@@ -417,12 +616,35 @@ export const CompositeCircuitsView: React.FC<CompositeCircuitsViewProps> = ({
           })}
         </div>
 
+        {/* Exact Single-Part Quick-Locate Strip (single scrollable row) */}
+        <div className="composite-part-strip" aria-label="单颗器件精准定位栏">
+          <span className="text-muted flex-row" style={{ fontSize: '12px', gap: '4px', flexShrink: 0 }}>
+            <Crosshair size={13} />
+            精准定位：
+          </span>
+          {singleParts.map((sp) => (
+            <button
+              key={`${active.id}-pill-${sp.refDes}`}
+              type="button"
+              className={`composite-part-pill${isPillActive(sp.refDes) ? ' active' : ''}`}
+              title={`${sp.refDes} · ${sp.name}（典型参考值：${sp.shortVal}）`}
+              onClick={() => handleFocusPart(sp.refDes)}
+            >
+              {sp.refDes}
+            </button>
+          ))}
+        </div>
+
         <div className="diagram-box diagram-box-clickable">
           <CompositeSchematic
             compositeId={active.id}
             activeBlockIds={activeBlockIds}
             showZones={showZones}
+            showValues={showValues}
+            highlightedRefDes={focusedPartRef}
             onSelectBlock={handleToggleBlock}
+            onSelectPart={(refDes) => handleFocusPart(refDes)}
+            onHighlightBounds={setPartBounds}
           />
         </div>
       </div>
@@ -574,11 +796,37 @@ export const CompositeCircuitsView: React.FC<CompositeCircuitsViewProps> = ({
                         </span>
                       </div>
                       <div className="flex-row flex-wrap" style={{ gap: '4px' }}>
-                        {blk.refdes.map((r) => (
-                          <span key={r} className="badge mono" style={{ fontSize: '11px' }}>
-                            {r}
-                          </span>
-                        ))}
+                        {blk.refdes.map((r) => {
+                          const sp = lookupCompositeSinglePart(active.id, r);
+                          if (!sp) {
+                            return (
+                              <span
+                                key={r}
+                                className="badge mono"
+                                style={{ fontSize: '11px', opacity: 0.78 }}
+                                title="示意图简略未单独画出，请看 Tab ② 精讲卡片"
+                              >
+                                {r}
+                              </span>
+                            );
+                          }
+                          const isHit = isPillActive(sp.refDes);
+                          return (
+                            <button
+                              key={r}
+                              type="button"
+                              className={`composite-part-pill${isHit ? ' active' : ''}`}
+                              style={{ fontSize: '11px', padding: '1px 7px' }}
+                              title={`点击精准定位 ${sp.refDes}（${sp.shortVal}）`}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleFocusPart(sp.refDes);
+                              }}
+                            >
+                              {r}
+                            </button>
+                          );
+                        })}
                       </div>
                       <div style={{ fontSize: '13px', lineHeight: 1.65 }}>
                         <strong className="text-green">职责：</strong>
@@ -712,59 +960,136 @@ export const CompositeCircuitsView: React.FC<CompositeCircuitsViewProps> = ({
           <div className="card stack-md">
             <h3 className="card-title text-green">
               <Cpu size={16} />
-              <span>逐颗核心器件设计手册（为什么放这 / 抓哪个参数 / 删掉或替错会怎样）</span>
+              <span>逐颗核心器件设计手册（点击卡片或单个位号，在上方整图精准定位）</span>
             </h3>
+            <div className="callout callout-amber" style={{ fontSize: '12.5px', padding: '8px 12px', lineHeight: 1.6 }}>
+              <strong style={{ color: 'var(--amber)' }}>典型参考值说明：</strong>
+              <span>
+                {refCondition}。下方与图上标注的阻容/型号仅为<strong>一组自洽的典型参考 BOM</strong>，便于对照学习；实际画板须按你的电压、电流与 Datasheet 重新核算（顶部可随时关闭「显示参考值」恢复纯拓扑视角）。
+              </span>
+            </div>
             <div className="grid-2">
-              {guide.componentMatrix.map((part) => (
-                <div
-                  key={`${active.id}-part-${part.refDes}`}
-                  className="card-elevated stack-sm"
-                  style={{ gap: '7px', justifyContent: 'space-between' }}
-                >
-                  <div className="stack-sm" style={{ gap: '6px' }}>
-                    <div className="flex-between flex-wrap" style={{ gap: '6px' }}>
-                      <span className="badge badge-accent mono" style={{ fontWeight: 700 }}>
-                        {part.refDes}
-                      </span>
-                      <span style={{ fontWeight: 700, fontSize: '13.5px', color: 'var(--text)' }}>
-                        {part.name}
-                      </span>
+              {guide.componentMatrix.map((part) => {
+                const subRefs = splitCompositeRefDes(part.refDes);
+                const cardVal = cardValues[part.refDes];
+                const isCardSelected = Boolean(
+                  focusedOwningCard && focusedOwningCard.refDes === part.refDes
+                );
+                return (
+                  <div
+                    key={`${active.id}-part-${part.refDes}`}
+                    ref={(el) => {
+                      partCardRefs.current[part.refDes] = el;
+                    }}
+                    role="button"
+                    tabIndex={0}
+                    className={`card-elevated card-part-interactive stack-sm${
+                      isCardSelected ? ' card-part-selected' : ''
+                    }`}
+                    style={{ gap: '7px', justifyContent: 'space-between' }}
+                    onClick={() => handleFocusPart(part.refDes)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        handleFocusPart(part.refDes);
+                      }
+                    }}
+                  >
+                    <div className="stack-sm" style={{ gap: '6px' }}>
+                      <div className="flex-between flex-wrap" style={{ gap: '6px' }}>
+                        <div className="flex-row flex-wrap" style={{ gap: '4px' }}>
+                          <span className="badge badge-accent mono" style={{ fontWeight: 700 }}>
+                            {part.refDes}
+                          </span>
+                          {subRefs.length > 1 &&
+                            subRefs.map((sr) => {
+                              const sp = lookupCompositeSinglePart(active.id, sr);
+                              if (!sp) return null;
+                              const subActive =
+                                focusedPartRef !== null &&
+                                normalizeCompositeRefDes(focusedPartRef).toUpperCase() ===
+                                  sr.toUpperCase();
+                              return (
+                                <button
+                                  key={`${part.refDes}-sub-${sr}`}
+                                  type="button"
+                                  className={`composite-part-pill${subActive ? ' active' : ''}`}
+                                  style={{ fontSize: '10.5px', padding: '1px 6px' }}
+                                  title={`只定位单颗 ${sr}（${sp.shortVal}）`}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleFocusPart(sr);
+                                  }}
+                                >
+                                  <Crosshair size={10} style={{ display: 'inline', verticalAlign: '-1px', marginRight: '2px' }} />
+                                  {sr}
+                                </button>
+                              );
+                            })}
+                        </div>
+                        <span style={{ fontWeight: 700, fontSize: '13.5px', color: 'var(--text)' }}>
+                          {part.name}
+                        </span>
+                      </div>
+                      {cardVal && (
+                        <div className="composite-val-row mono">
+                          <span style={{ fontWeight: 700, flexShrink: 0 }}>典型参考值：</span>
+                          <span style={{ color: 'var(--text)', overflowWrap: 'anywhere' }}>
+                            {cardVal}
+                          </span>
+                        </div>
+                      )}
+                      <div style={{ fontSize: '13px', lineHeight: 1.65 }}>
+                        <strong className="text-green">为什么放这：</strong>
+                        <RichText text={part.whyHere} />
+                      </div>
+                      <div style={{ fontSize: '13px', lineHeight: 1.65 }}>
+                        <strong className="text-accent">选型必抓参数：</strong>
+                        <RichText text={part.keySpec} />
+                      </div>
+                      <div style={{ fontSize: '13px', lineHeight: 1.65 }}>
+                        <strong className="text-red">删掉会怎样：</strong>
+                        <RichText text={part.ifRemoved} />
+                      </div>
+                      <div style={{ fontSize: '13px', lineHeight: 1.65, color: 'var(--muted)' }}>
+                        <strong className="text-amber">参数替错会怎样：</strong>
+                        <RichText text={part.ifWrongPart} />
+                      </div>
                     </div>
-                    <div style={{ fontSize: '13px', lineHeight: 1.65 }}>
-                      <strong className="text-green">为什么放这：</strong>
-                      <RichText text={part.whyHere} />
-                    </div>
-                    <div style={{ fontSize: '13px', lineHeight: 1.65 }}>
-                      <strong className="text-accent">选型必抓参数：</strong>
-                      <RichText text={part.keySpec} />
-                    </div>
-                    <div style={{ fontSize: '13px', lineHeight: 1.65 }}>
-                      <strong className="text-red">删掉会怎样：</strong>
-                      <RichText text={part.ifRemoved} />
-                    </div>
-                    <div style={{ fontSize: '13px', lineHeight: 1.65, color: 'var(--muted)' }}>
-                      <strong className="text-amber">参数替错会怎样：</strong>
-                      <RichText text={part.ifWrongPart} />
-                    </div>
-                  </div>
-                  {onAskTutor && (
-                    <div style={{ display: 'flex', justifyContent: 'flex-end', paddingTop: '2px' }}>
+                    <div
+                      className="flex-row flex-wrap"
+                      style={{ justifyContent: 'flex-end', gap: '6px', paddingTop: '2px' }}
+                    >
                       <button
                         type="button"
-                        className="btn btn-sm"
-                        onClick={() =>
-                          onAskTutor(
-                            `在进阶整图【${active.code} ${active.domain}】中，如果我把【${part.refDes}（${part.name}）】删掉、开路或选错参数，电路的物理过程会一步步发生什么变化？请透彻讲清因果链条（不要硬塞算术代入）。`
-                          )
-                        }
+                        className={`btn btn-sm ${isCardSelected ? 'btn-primary' : 'btn-ghost'}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleFocusPart(part.refDes);
+                        }}
                       >
-                        <MessageCircleQuestion size={13} />
-                        <span>问 AI：删掉 {part.refDes} 会怎样？</span>
+                        <Crosshair size={13} />
+                        <span>{isCardSelected ? '已在图上锁定' : '在图上定位'}</span>
                       </button>
+                      {onAskTutor && (
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onAskTutor(
+                              `在进阶整图【${active.code} ${active.domain}】中，如果我把【${part.refDes}（${part.name}）】删掉、开路或选错参数，电路的物理过程会一步步发生什么变化？请透彻讲清因果链条（不要硬塞算术代入）。`
+                            );
+                          }}
+                        >
+                          <MessageCircleQuestion size={13} />
+                          <span>问 AI：删掉 {part.refDes} 会怎样？</span>
+                        </button>
+                      )}
                     </div>
-                  )}
-                </div>
-              ))}
+                  </div>
+                );
+              })}
             </div>
           </div>
 
@@ -1033,12 +1358,30 @@ export const CompositeCircuitsView: React.FC<CompositeCircuitsViewProps> = ({
               <div className="flex-row flex-wrap" style={{ gap: '6px' }}>
                 <button
                   type="button"
+                  className={`btn btn-sm ${showValues ? 'btn-success' : ''}`}
+                  onClick={() => setShowValues((prev) => !prev)}
+                >
+                  <Tag size={14} />
+                  <span>{showValues ? '参考值：开' : '参考值：关'}</span>
+                </button>
+                <button
+                  type="button"
                   className={`btn btn-sm ${!showZones ? 'btn-primary' : ''}`}
                   onClick={() => setShowZones((prev) => !prev)}
                 >
                   {showZones ? <EyeOff size={14} /> : <Eye size={14} />}
                   <span>{showZones ? '隐藏分区框' : '显示分区框'}</span>
                 </button>
+                {focusedPartRef && (
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-primary"
+                    onClick={() => centerZoomOnBounds(zoomPartBounds)}
+                  >
+                    <Crosshair size={14} />
+                    <span>聚焦 {focusedPartRef}</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   className="btn btn-sm"
@@ -1074,38 +1417,89 @@ export const CompositeCircuitsView: React.FC<CompositeCircuitsViewProps> = ({
               </div>
             </div>
 
+            {/* Quick-locate pill strip inside fullscreen modal */}
+            <div
+              className="composite-part-strip"
+              style={{
+                padding: '6px 14px',
+                borderBottom: '1px solid var(--border)',
+                background: 'var(--elevated)',
+              }}
+            >
+              <span className="text-muted flex-row" style={{ fontSize: '11.5px', gap: '4px', flexShrink: 0 }}>
+                <Crosshair size={12} />
+                点位号居中聚焦：
+              </span>
+              {singleParts.map((sp) => (
+                <button
+                  key={`${active.id}-zpill-${sp.refDes}`}
+                  type="button"
+                  className={`composite-part-pill${isPillActive(sp.refDes) ? ' active' : ''}`}
+                  onClick={() => handleFocusPart(sp.refDes, true, true)}
+                >
+                  {sp.refDes}
+                </button>
+              ))}
+              {focusedPartRef && (
+                <button
+                  type="button"
+                  className="btn btn-sm btn-ghost"
+                  style={{ flexShrink: 0, padding: '1px 8px', fontSize: '11px' }}
+                  onClick={() => {
+                    handleClearFocus();
+                    resetZoomView();
+                  }}
+                >
+                  清除聚焦
+                </button>
+              )}
+            </div>
+
             <div
               ref={zoomStageRef}
               className={`schematic-zoom-stage${isPanning ? ' panning' : ''}`}
               onDoubleClick={resetZoomView}
               onPointerDown={(e) => {
                 if (e.pointerType === 'mouse' && e.button !== 0) return;
-                e.preventDefault();
                 panStateRef.current = {
                   pointerId: e.pointerId,
                   startX: e.clientX,
                   startY: e.clientY,
                   originX: zoomPan.x,
                   originY: zoomPan.y,
+                  moved: false,
                 };
-                setIsPanning(true);
-                try {
-                  e.currentTarget.setPointerCapture(e.pointerId);
-                } catch {
-                  // Ignore environments without pointer capture
-                }
               }}
               onPointerMove={(e) => {
                 const st = panStateRef.current;
                 if (!st || st.pointerId !== e.pointerId) return;
-                setZoomPan({
-                  x: Math.round(st.originX + (e.clientX - st.startX)),
-                  y: Math.round(st.originY + (e.clientY - st.startY)),
-                });
+                const dx = e.clientX - st.startX;
+                const dy = e.clientY - st.startY;
+                if (!st.moved && Math.hypot(dx, dy) > 4) {
+                  st.moved = true;
+                  setIsPanning(true);
+                  try {
+                    e.currentTarget.setPointerCapture(e.pointerId);
+                  } catch {
+                    // Ignore environments without pointer capture
+                  }
+                }
+                if (st.moved) {
+                  setZoomPan({
+                    x: Math.round(st.originX + dx),
+                    y: Math.round(st.originY + dy),
+                  });
+                }
               }}
               onPointerUp={(e) => {
                 const st = panStateRef.current;
                 if (!st || st.pointerId !== e.pointerId) return;
+                if (st.moved) {
+                  ignoreZoomClickRef.current = true;
+                  requestAnimationFrame(() => {
+                    ignoreZoomClickRef.current = false;
+                  });
+                }
                 try {
                   if (e.currentTarget.hasPointerCapture(e.pointerId)) {
                     e.currentTarget.releasePointerCapture(e.pointerId);
@@ -1122,6 +1516,7 @@ export const CompositeCircuitsView: React.FC<CompositeCircuitsViewProps> = ({
               }}
             >
               <div
+                ref={zoomCanvasRef}
                 className="schematic-zoom-canvas"
                 style={{
                   maxWidth: '1200px',
@@ -1132,9 +1527,58 @@ export const CompositeCircuitsView: React.FC<CompositeCircuitsViewProps> = ({
                   compositeId={active.id}
                   activeBlockIds={activeBlockIds}
                   showZones={showZones}
+                  showValues={showValues}
+                  highlightedRefDes={focusedPartRef}
+                  onSelectBlock={handleToggleBlock}
+                  onSelectPart={(refDes) => handleFocusPart(refDes)}
+                  onHighlightBounds={setZoomPartBounds}
+                  ignoreClickRef={ignoreZoomClickRef}
                 />
               </div>
             </div>
+
+            {focusedPartRef && (
+              <div
+                className="flex-between flex-wrap"
+                style={{
+                  padding: '8px 16px',
+                  borderTop: '1px solid var(--border)',
+                  background: 'var(--elevated)',
+                  fontSize: '12.5px',
+                  gap: '8px',
+                }}
+              >
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <span className="badge badge-accent mono" style={{ marginRight: '8px' }}>
+                    {focusedPartRef}
+                  </span>
+                  <strong>{focusedSinglePart?.name ?? focusedOwningCard?.name ?? ''}</strong>
+                  {(focusedOwningCard
+                    ? cardValues[focusedOwningCard.refDes]
+                    : focusedSinglePart?.shortVal) && (
+                    <span className="mono text-amber" style={{ marginLeft: '8px', fontSize: '12px' }}>
+                      {focusedOwningCard
+                        ? cardValues[focusedOwningCard.refDes]
+                        : focusedSinglePart?.shortVal}
+                    </span>
+                  )}
+                  {focusedOwningCard?.whyHere && (
+                    <div className="text-muted" style={{ fontSize: '12px', marginTop: '2px' }}>
+                      <RichText text={focusedOwningCard.whyHere} />
+                    </div>
+                  )}
+                </div>
+                {focusedOwningCard && (
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-primary"
+                    onClick={() => handleJumpToPartCard(focusedOwningCard.refDes)}
+                  >
+                    跳到 Tab ② 精讲卡片
+                  </button>
+                )}
+              </div>
+            )}
           </div>
         </div>
       )}
