@@ -15,7 +15,7 @@ export const COMPOSITE_REF_CONDITIONS: Record<CompositeCircuitId, string> = {
   'comp-power-tree-24v':
     '参考工况：24V 工业输入 → +5V/1.5A → +3.3V/0.5A（U1 按 LMR36015，V_FB=1.0V，V_EN_RISE=1.23V）',
   'comp-mcu-usbc-powerpath':
-    '参考工况：USB-C 5V / 1S 3.7V 锂电 → +3.3V（STM32F407/F411，8MHz 晶振 C_L=12pF）',
+    '参考工况：USB-C 24Pin 全功能母座 5V（A4/A9/B4/B9 并联 VBUS，A5/B5 独立 5.1kΩ，A6=B6/A7=B7 D±，本板 STM32 仅 USB 2.0 故 SS/SBU 置 NC）/ 1S 3.7V 锂电 → +3.3V（STM32F407/F411，8MHz 晶振 C_L=12pF）',
   'comp-ate-prog-port':
     '参考工况：+5V_IN → V_DUT 可调 1.2~3.3V（TPS73101，V_FB=1.204V；MCP4725 0~3.3V DAC）',
   'comp-halfbridge-ocp-drive':
@@ -220,7 +220,7 @@ export const COMPOSITE_SINGLE_PARTS: Record<CompositeCircuitId, CompositeSingleP
     { refDes: 'C8/C9', shortVal: '10µF+0.1µF', name: 'AVDD 去耦电容' },
   ],
   'comp-mcu-usbc-powerpath': [
-    { refDes: 'J1', shortVal: 'USB-C 16P', name: 'USB-C 母座' },
+    { refDes: 'J1', shortVal: 'USB-C 24P', name: '全功能 USB-C 母座' },
     { refDes: 'R1', shortVal: '5.1kΩ 1%', name: 'CC1 下拉 Rd' },
     { refDes: 'R2', shortVal: '5.1kΩ 1%', name: 'CC2 下拉 Rd' },
     { refDes: 'D1', shortVal: 'B5819W', name: 'VBUS 隔离肖特基' },

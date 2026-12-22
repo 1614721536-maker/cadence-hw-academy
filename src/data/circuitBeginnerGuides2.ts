@@ -247,19 +247,19 @@ export const BEGINNER_GUIDES_PART2: Record<string, CircuitBeginnerGuide> = {
   },
   'usbc-cc': {
     plainRole:
-      '让任何 Type-C 充电头或电脑 C-to-C 线正确识别你的板卡为受电设备（Sink）并合闸输出 5V（最高 3A），同时处理正反插兼容与 VBUS 过压/ESD 保护。',
+      '用标准 24Pin 全功能 USB-C 母座完整承接 5V/PD 取电、USB 2.0 正反盲插通信，并规范处理 USB 3.x 高速差分（TX1/2、RX1/2）与 SBU1/2 辅助引脚。',
     analogy:
-      '核心握手识别逻辑（两颗 5.1kΩ 电阻是 5V 供电开关！）：C-to-C 线默认冷插 VBUS = 0V！充电头内部上拉电阻 Rp 向 CC1/CC2 送检测电流，只有分别摸到你板子上独立的 5.1kΩ 下拉电阻 Rd（把有效 CC 脚电压拉到 ~0.4V~1.6V 窗口内），充电头才会合闸送出 5.0V！',
+      '24Pin 母座的 180° 中心对称规律：上排 A1~A12 与下排 B12~B1 刚好旋转 180° 一一对应——四角 A1/A12/B1/B12 是 GND，内侧 A4/A9/B4/B9 是 VBUS，中间 A5/B5 是独立 CC1/CC2，A6/A7 与 B6/B7 是 D+/D-，两侧 A2/A3(TX1)、B11/B10(RX1)、B2/B3(TX2)、A11/A10(RX2) 是 4 对高速差分，A8/B8 是 SBU1/2。',
     stepByStep: [
-      '独立双 5.1kΩ 下拉铁律（R_CC1 与 R_CC2 绝对不能共用一颗！）：在 Type-C 母座的 CC1 和 CC2 引脚**各自独立**接一颗 5.1kΩ（1%）电阻到 GND！若偷懒把 CC1 和 CC2 短接后共用一颗 5.1kΩ，插入带 e-Marker 芯片的 100W 线缆时会把另一根 VCONN 供电脚拉偏，导致 C-to-C 线彻底拒绝供电（插 A-to-C 线却正常，经典幽灵坑！）！',
-      '通过 CC 脚电压识别源端供电能力：插上 C-to-C 线后，有效那根 CC 脚的电压直接告诉你对方能给多大电流——约 0.41V 代表默认 500mA/900mA，约 0.92V 代表 1.5A，约 1.68V 代表 3.0A；想要诱骗 9V/12V/20V 高压则需接入 PD 协议芯片（如 CH224K / FUSB302）。',
-      'USB 2.0 正反插短接与高速防静电（D+/D− + USBLC6）：USB-C 母座两侧各有一组 D+/D−（A6/B6、A7/B7），必须把 A6 与 B6 短接成 D+、A7 与 B7 短接成 D−，并走 90Ω 差分线经超低容 ESD（USBLC6-2SC6）进 MCU，确保线缆正反插都能正常通信。',
-      '实板排障验证：如果插老式 USB-A 转 C 线能通电、插手机双头 Type-C 线完全没电（VBUS = 0V），99% 是忘焊 5.1kΩ Rd 电阻，或者错把 CC1/CC2 短接共用了一颗电阻！断电用万用表测 CC1 对地、CC2 对地必须各为独立 5.1kΩ。',
+      '独立双 5.1kΩ 下拉铁律（R_CC1 与 R_CC2 绝对不能共用一颗！）：在 A5(CC1) 和 B5(CC2) **各自独立**接一颗 5.1kΩ（1%）电阻到 GND！若把 CC1 和 CC2 短接共用一颗，插带 e-Marker 芯片的 C-to-C 线会把未用那根 CC 脚上的 VCONN 供电拉偏，导致供电端拒绝合闸输出 5V。',
+      '供电与 USB 2.0 正反盲插（4×VBUS + 4×GND + A6=B6/A7=B7）：4 个 VBUS（A4/A9/B4/B9）和 4 个 GND（A1/A12/B1/B12+金属壳）全部并联；D+（A6 与 B6）、D-（A7 与 B7）紧贴焊盘短接后走 90Ω 差分经直通式低容 ESD（USBLC6-2SC6）进 PHY。',
+      '高速差分（TX1/2、RX1/2）与 SBU1/2 的正确处理（和 D± 完全不同！）：若板子只用 USB 2.0（如 STM32），这 10 根脚（A2/3、B2/3、A10/11、B10/11、A8/B8）全部放 No-Connect（X）悬空，绝不能接地也不要短接；若做 USB 3.x，因 5Gbps 信号容不下残桩，**严禁把 TX1/TX2 直接短接**，必须经过高速 MUX 芯片按 CC 方向切换，且 TX 端每根串 100nF 隔直电容 C_TX。',
+      '实板排障验证：断电先测 A5(CC1) 与 B5(CC2) 对地是否各为独立 5.1kΩ，再重点用放大镜/蜂鸣档排查 24Pin 双排密脚（尤其 VBUS A4/B4 与相邻 CC/SBU/TX 之间）有无连锡桥接；插 C-to-C 线后实测有效 CC 脚电压（约 0.41V→默认、0.92V→1.5A、1.68V→3A）。',
     ],
     glossary: [
-      { term: 'Rd（5.1kΩ 下拉识别电阻）', plain: 'USB-C 协议规定受电端（UFP/Sink）声明自身需要 5V 供电的强制硬件标志，必须 CC1、CC2 各自独立接地。' },
-      { term: 'VBUS 冷插保护（Cold Socket）', plain: '标准 Type-C 供电口未检测到合法 Rd 前强制保持 VBUS = 0V，防止线缆悬空短路打火。' },
-      { term: 'e-Marker 芯片线缆', plain: '支持 >3A（60W~240W）的 C-to-C 线内含芯片，依赖未使用的那根 CC 线获取 VCONN 供电，因此 CC1 与 CC2 严禁短接！' },
+      { term: '24Pin 全功能母座（A1~12 / B1~12）', plain: '引出全部 24 脚的标准 Type-C 母座，相比 16Pin 简化座多出 4 对高速差分（TX1/2、RX1/2）与双 SBU 通道，支持 USB 3.x 与 Alt-Mode。' },
+      { term: 'Rd（5.1kΩ 独立下拉电阻）', plain: '受电端在 A5(CC1) 与 B5(CC2) 各自独立接地的识别电阻；未检测到合法 Rd 时源端强制保持 VBUS = 0V（冷插保护）。' },
+      { term: 'SuperSpeed MUX 与 TX 隔直电容', plain: 'USB 3.x 正反插需要高速多路开关（MUX）切换 Lane1/Lane2 而不能硬短接，且 TX 线必须串联 100nF 电容隔离直流偏置。' },
     ],
   },
   'rs485-isolated': {

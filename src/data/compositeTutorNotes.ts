@@ -46,7 +46,7 @@ export const COMPOSITE_TUTOR_NOTES: Record<CompositeCircuitId, SheetNotes> = {
   'comp-mcu-usbc-powerpath': {
     check: '断电测 CC1、CC2 各自对地约 5.1kΩ。USB 供电时万用表测 VSYS≈5V−D1 压降，电池供电时约等于电池电压。若 VSYS 低于 3.3V 加 LDO 压差，输出会跌落。示波器对照 +3V3 与 NRST，复位释放时 BOOT0 应低。先确认核压，再查时钟和 SWD。',
     parts: {
-      J1: ['引入 VBUS、地和两路 CC', '无法取 USB 电源', '引脚映射错误可能仅一个插向可用，查两路 CC'],
+      J1: ['24Pin 全功能母座：4 脚并联 VBUS（A4/A9/B4/B9）、4 脚 GND（A1/A12/B1/B12）+外壳、独立 CC1（A5）/CC2（B5）与镜像短接 D±（A6=B6、A7=B7）；本板 STM32 仅用 USB 2.0，故 TX1/2（A2/3、B2/3）、RX1/2（B11/10、A11/10）与 SBU1/2（A8/B8）置 NC', '无法取 USB 电源与通信', '双排密脚易连锡或漏接对角 VBUS/GND 导致单面失效；高速 SS 脚严禁像 D± 直接短接（USB 3.x 须配 MUX + 100nF 隔直）。断电查 CC1/CC2 对地 5.1kΩ 及相邻脚无短路'],
       R1: ['让源端从 CC1 识别受电设备', '使用 CC1 的插向可能无 VBUS', 'Rd 偏离 5.1kΩ 可能识别失败，单独测 CC1'],
       R2: ['让源端从 CC2 识别另一插向', '使用 CC2 的插向可能无 VBUS', '阻值错误或与 CC1 短接破坏识别，单独测 CC2'],
       U1: ['从 USB 给电池管理充电', 'USB 仍可能供系统，但电池不再充电', '充电电流过高加重发热，核电池规格与充电状态'],

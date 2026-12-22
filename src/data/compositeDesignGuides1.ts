@@ -362,13 +362,13 @@ export const COMPOSITE_DESIGN_GUIDES_1: Record<
     ],
     designFromScratch: [
       {
-        stepTitle: '第 1 步：核对 USB-C 受电握手与接口防护',
-        specToConfirm: '仅需标准 5V 取电还是需要 PD 高压协商、是否需要 USB 2.0 D+/D− 数据通信。',
+        stepTitle: '第 1 步：核对 24Pin 全功能 USB-C 母座脚位、受电握手与接口防护',
+        specToConfirm: '全功能 24Pin 封装焊盘（贴片双排 SMD 或前贴后插）、5V/PD 取电方案、仅用 USB 2.0 还是需要 USB 3.x / Alt-Mode。',
         principleAndRule:
-          '纯 5V 受电端必须在 J1 的 CC1 与 CC2 上分别各接一颗独立 Rd 下拉电阻到地（两颗绝不共用）。若使用 D+/D−，需紧贴座子放置超低结电容 ESD 保护器件，并做好外壳 Shield 接地策略。',
-        keyConstraint: 'CC1 独立接 R1(Rd)→GND，CC2 独立接 R2(Rd)→GND；严禁 CC1 与 CC2 短接后共用一颗电阻！',
-        datasheetFocus: 'USB-C 16-pin / 6-pin 座子的封装引脚定义（区分仅供电型与带数据型）以及 ESD 器件的结电容 C_j 与钳位电压。',
-        commonMistake: '为省一颗电阻把 CC1/CC2 短接，导致用 USB-A 转 C 线能通电、一换双头 C to C 线就彻底没电。',
+          '24Pin 全功能座必须将 4 颗 VBUS（A4/A9/B4/B9）与 4 颗 GND（A1/A12/B1/B12）及外壳固定脚分别可靠连接；CC1（A5）与 CC2（B5）各自独立接 5.1kΩ 1% 下拉到地；D+（A6=B6）、D-（A7=B7）紧贴焊盘短接并直通低容 ESD 进 MCU。本板 STM32 无 USB 3.x PHY，8 根高速脚（TX1± A2/A3、RX1± B11/B10、TX2± B2/B3、RX2± A11/A10）和 SBU1/2（A8/B8）必须放置 No-Connect（X），严禁短接或接地；若项目用 USB 3.x 主控，则必须通过高速 MUX 按 CC 翻转通道，且 TX1±/TX2± 每根串 100nF 隔直电容。',
+        keyConstraint: 'CC1(A5)/CC2(B5) 独立 5.1kΩ；4×VBUS 与 4×GND 全连；高速 TX/RX 严禁像 D± 直接短接！',
+        datasheetFocus: '24Pin 全功能 USB-C 座子的双排焊盘（A1~A12 / B1~B12）间距与禁布区、定位柱孔径、以及 ESD 结电容 C_j（USB 2.0 ≤3pF，USB 3.x 须 ≤0.3pF）。',
+        commonMistake: '① 漏接对角 VBUS/GND 导致正插有电反插掉压；② 把 CC1/CC2 短接共用一颗电阻导致 C-to-C 线无电；③ 仿照 D+/D- 把 TX1 与 TX2 直接短接造成 5Gbps 残桩彻底失效，或误把未用 SS/SBU 脚短接到 GND。',
       },
       {
         stepTitle: '第 2 步：设计双源路径管理（Q1 / D1 / R3）与充电回路（U1）',
@@ -508,8 +508,8 @@ export const COMPOSITE_DESIGN_GUIDES_1: Record<
         reason: '晶振回路是高阻抗微小信号，杂散电容会直接拉偏频率，外部噪声串入会引起时钟抖动甚至停振；包地屏蔽且下方保持完整参考地。',
       },
       {
-        rule: 'USB-C 座子到 D+/D− ESD 必须“一字直通”（无长残桩），差分对紧耦合等长',
-        reason: 'ESD 支线残桩会产生寄生电感削弱防静电能力并引起高速信号阻抗突变反射。',
+        rule: '24Pin USB-C 座子双排小间距焊盘严格按手册控阻焊桥，D+/D−（及若启用的 SS 高速对）到 ESD 必须“一字直通”无长残桩',
+        reason: '24Pin 全功能座内排引脚间距极窄（典型 0.5mm 级），易连锡桥接；ESD 支线残桩会引入寄生电感削弱抗静电并恶化 90Ω 差分阻抗；未用 SS/SBU 焊盘只留孤立焊盘不拉多余铜线。',
       },
       {
         rule: '路径管理大电流路径（VBUS → D1 → VSYS 与 J2 → Q1 → VSYS）铺短粗铜皮',

@@ -200,11 +200,11 @@ export const COMPOSITE_CIRCUITS: CompositeCircuit[] = [
       {
         id: 'blk-usbc',
         tag: '模块 A',
-        title: 'USB-C 入口与独立双 CC',
-        refdes: ['J1 (USB-C)', 'R1 (CC1)', 'R2 (CC2)', 'D2 (ESD)'],
-        role: '向 Type-C 源端声明受电身份以合闸 VBUS，并保护高速接口防静电。',
+        title: '24Pin 全功能 USB-C 入口与独立双 CC',
+        refdes: ['J1 (USB-C 24P)', 'R1 (CC1)', 'R2 (CC2)', 'D2 (ESD)'],
+        role: '采用标准 24Pin 全功能母座引入 4×VBUS、4×GND+外壳、独立双 CC 与 USB 2.0 D+/D-，并规范处理未用的高速 SS 与 SBU 引脚。',
         principle:
-          'CC1 与 CC2 必须各自独立经下拉电阻接地，绝不能短接共用一颗：插入带芯片的高功率线缆时，未用作握手的那根 CC 线要承载线缆供电，短接会导致握手失败、VBUS 始终保持冷插关断。',
+          '24Pin 全功能母座按 180° 中心对称排列：VBUS（A4/A9/B4/B9）与 GND（A1/A12/B1/B12+壳）全部并联降阻；CC1（A5）与 CC2（B5）必须各自独立经 5.1kΩ 下拉接地（防 eMarker 线缆 VCONN 冲突）；D+（A6=B6）与 D-（A7=B7）就近短接走 90Ω 差分经 ESD 进 MCU。本板 STM32 仅支持 USB 2.0，高速 TX1±（A2/A3）、RX1±（B11/B10）、TX2±（B2/B3）、RX2±（A11/A10）与 SBU1/2（A8/B8）须放 No-Connect（X）悬空，严禁像 D± 直接短接或接地；若换成 USB 3.x 主控，须经高速 MUX 切换并在 TX 端串 100nF 隔直电容。',
         linkedCircuitId: 'usbc-cc',
       },
       {

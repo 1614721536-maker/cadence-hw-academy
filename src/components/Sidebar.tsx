@@ -255,7 +255,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             style={{ fontSize: '11px', opacity: 0.75, paddingTop: '2px' }}
           >
             <span>{typeof location !== 'undefined' && location.protocol === 'file:' ? '本地单文件' : '支持离线学习'}</span>
-            <span>v40</span>
+            <span>v41</span>
           </div>
         </div>
       </aside>

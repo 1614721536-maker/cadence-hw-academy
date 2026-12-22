@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  CapH,
   CapV,
   DiodeV,
   Dot,
@@ -430,43 +431,70 @@ export function renderCircuitSchematicPart2(blockId: string): React.ReactNode | 
         </svg>
       );
 
-    /* 22. USB-C 16Pin CC + Flow-Through ESD */
+    /* 22. USB-C 24Pin Full-Featured Receptacle: CC + Flow-Through ESD + SuperSpeed & SBU */
     case 'usbc-cc':
       return (
-        <svg viewBox="0 0 740 250" role="img" aria-label="USB-C 16Pin 独立双5.1k CC下拉与直通ESD原理图">
-          <rect x={20} y={32} width={132} height={172} rx={8} fill={PANEL} stroke={SIG} strokeWidth={1.8} />
-          <text x={86} y={56} textAnchor="middle" fill={SIG} fontSize={11.5} fontWeight={700}>USB-C 16Pin</text>
-          <text x={142} y={80} textAnchor="end" fill={PWR} fontSize={9.5} fontFamily="var(--font-mono)">VBUS (A4/B4)</text>
-          <text x={142} y={108} textAnchor="end" fill={SIG} fontSize={9.5} fontFamily="var(--font-mono)">D+ (A6=B6)</text>
-          <text x={142} y={128} textAnchor="end" fill={SIG} fontSize={9.5} fontFamily="var(--font-mono)">D- (A7=B7)</text>
-          <text x={142} y={158} textAnchor="end" fill={GND_COL} fontSize={9.5} fontFamily="var(--font-mono)">CC1 (A5)</text>
-          <text x={142} y={188} textAnchor="end" fill={GND_COL} fontSize={9.5} fontFamily="var(--font-mono)">CC2 (B5)</text>
+        <svg viewBox="0 0 740 328" role="img" aria-label="USB-C 24Pin 全功能母座独立双5.1k CC下拉、直通ESD与高速差分原理图">
+          <g data-schematic-part="J1">
+            <rect x={16} y={22} width={168} height={268} rx={8} fill={PANEL} stroke={SIG} strokeWidth={1.8} />
+            <text x={100} y={44} textAnchor="middle" fill={SIG} fontSize={11} fontWeight={700}>J1 · USB-C 24Pin</text>
+            <text x={100} y={58} textAnchor="middle" fill={MUTED} fontSize={8.2} fontFamily="var(--font-mono)">全功能母座 (A1~12 / B1~12)</text>
+            <text x={176} y={80} textAnchor="end" fill={PWR} fontSize={8.8} fontFamily="var(--font-mono)">VBUS (A4/A9/B4/B9)</text>
+            <text x={176} y={108} textAnchor="end" fill={SIG} fontSize={8.8} fontFamily="var(--font-mono)">D+ (A6=B6)</text>
+            <text x={176} y={128} textAnchor="end" fill={SIG} fontSize={8.8} fontFamily="var(--font-mono)">D- (A7=B7)</text>
+            <text x={176} y={158} textAnchor="end" fill={GND_COL} fontSize={8.8} fontFamily="var(--font-mono)">CC1 (A5)</text>
+            <text x={176} y={188} textAnchor="end" fill={GND_COL} fontSize={8.8} fontFamily="var(--font-mono)">CC2 (B5)</text>
+            <text x={176} y={228} textAnchor="end" fill={WARN} fontSize={8.5} fontFamily="var(--font-mono)">TX1/2 (A2/3, B2/3)</text>
+            <text x={176} y={264} textAnchor="end" fill={SIG} fontSize={8.5} fontFamily="var(--font-mono)">RX1/2 (B11/10, A11/10)</text>
+            <text x={176} y={284} textAnchor="end" fill={MUTED} fontSize={8.5} fontFamily="var(--font-mono)">SBU1/2 (A8/B8)</text>
+          </g>
+          <line x1={100} y1={290} x2={100} y2={302} stroke={GND_COL} strokeWidth={1.8} />
+          <Gnd x={100} y={302} />
+          <text x={118} y={314} fill={GND_COL} fontSize={8.4} fontFamily="var(--font-mono)">GND (A1/A12/B1/B12 + 4 金属壳固定脚)</text>
 
           {/* VBUS -> PPTC -> 5V */}
-          <line x1={152} y1={76} x2={220} y2={76} stroke={PWR} strokeWidth={2.2} />
-          <rect x={220} y={67} width={48} height={18} rx={4} fill={ELEV} stroke={WARN} strokeWidth={1.6} />
-          <text x={244} y={62} textAnchor="middle" fill={WARN} fontSize={9.5} fontFamily="var(--font-mono)">1.5A PPTC</text>
-          <line x1={268} y1={76} x2={610} y2={76} stroke={PWR} strokeWidth={2.2} />
-          <text x={618} y={80} fill={PWR} fontSize={11.5} fontFamily="var(--font-mono)" fontWeight={700}>5V_USB</text>
+          <line x1={184} y1={76} x2={232} y2={76} stroke={PWR} strokeWidth={2.2} />
+          <g data-schematic-part="F1">
+            <rect x={232} y={67} width={54} height={18} rx={4} fill={ELEV} stroke={WARN} strokeWidth={1.6} />
+            <text x={259} y={61} textAnchor="middle" fill={WARN} fontSize={9.2} fontFamily="var(--font-mono)">F1 1.5A PPTC</text>
+          </g>
+          <line x1={286} y1={76} x2={618} y2={76} stroke={PWR} strokeWidth={2.2} />
+          <text x={626} y={80} fill={PWR} fontSize={11} fontFamily="var(--font-mono)" fontWeight={700}>5V_USB</text>
 
           {/* D+/D- through USBLC6 */}
-          <line x1={152} y1={104} x2={610} y2={104} stroke={SIG} strokeWidth={2} />
-          <line x1={152} y1={124} x2={610} y2={124} stroke={SIG} strokeWidth={2} />
-          <rect x={360} y={64} width={144} height={74} rx={8} fill={PANEL} stroke={WARN} strokeWidth={1.6} />
-          <text x={432} y={96} textAnchor="middle" fill={WARN} fontSize={11} fontWeight={700}>USBLC6-2SC6</text>
-          <text x={432} y={114} textAnchor="middle" fill={MUTED} fontSize={9.5}>90Ω 差分直通无分叉</text>
-          <text x={618} y={118} fill={SIG} fontSize={11} fontFamily="var(--font-mono)" fontWeight={700}>→ USB PHY</text>
+          <line x1={184} y1={104} x2={618} y2={104} stroke={SIG} strokeWidth={2} />
+          <line x1={184} y1={124} x2={618} y2={124} stroke={SIG} strokeWidth={2} />
+          <g data-schematic-part="U_ESD">
+            <rect x={374} y={64} width={152} height={74} rx={8} fill={PANEL} stroke={WARN} strokeWidth={1.6} />
+            <text x={450} y={96} textAnchor="middle" fill={WARN} fontSize={10.5} fontWeight={700}>U_ESD · USBLC6-2SC6</text>
+            <text x={450} y={114} textAnchor="middle" fill={MUTED} fontSize={9}>90Ω 差分直通无分叉</text>
+          </g>
+          <text x={626} y={118} fill={SIG} fontSize={10.5} fontFamily="var(--font-mono)" fontWeight={700}>→ USB2 PHY</text>
 
           {/* Independent CC1 & CC2 5.1k */}
-          <line x1={152} y1={154} x2={226} y2={154} stroke={GND_COL} strokeWidth={1.8} />
-          <ResH cx={248} cy={154} refDes="R_CC1" val="5.1kΩ 1%" color={GND_COL} />
-          <line x1={270} y1={154} x2={316} y2={154} stroke={GND_COL} strokeWidth={1.8} />
+          <line x1={184} y1={154} x2={236} y2={154} stroke={GND_COL} strokeWidth={1.8} />
+          <ResH cx={258} cy={154} refDes="R_CC1" val="5.1kΩ 1%" color={GND_COL} />
+          <line x1={280} y1={154} x2={326} y2={154} stroke={GND_COL} strokeWidth={1.8} />
 
-          <line x1={152} y1={184} x2={226} y2={184} stroke={GND_COL} strokeWidth={1.8} />
-          <ResH cx={248} cy={184} refDes="R_CC2" val="5.1kΩ 1%" labelBelow={true} color={GND_COL} />
-          <line x1={270} y1={184} x2={316} y2={184} stroke={GND_COL} strokeWidth={1.8} />
-          <line x1={316} y1={154} x2={316} y2={208} stroke={GND_COL} strokeWidth={1.8} />
-          <Gnd x={316} y={208} />
+          <line x1={184} y1={184} x2={236} y2={184} stroke={GND_COL} strokeWidth={1.8} />
+          <ResH cx={258} cy={184} refDes="R_CC2" val="5.1kΩ 1%" labelBelow={true} color={GND_COL} />
+          <line x1={280} y1={184} x2={326} y2={184} stroke={GND_COL} strokeWidth={1.8} />
+          <line x1={326} y1={154} x2={326} y2={200} stroke={GND_COL} strokeWidth={1.8} />
+          <Gnd x={326} y={200} />
+
+          {/* SuperSpeed TX1/2 (AC-coupled) & RX1/2 -> USB 3.x MUX / PHY */}
+          <line x1={184} y1={224} x2={404} y2={224} stroke={WARN} strokeWidth={1.8} strokeDasharray="4 2" />
+          <CapH cx={420} cy={224} refDes="C_TX" val="100nF×4" color={WARN} />
+          <line x1={436} y1={224} x2={514} y2={224} stroke={WARN} strokeWidth={1.8} strokeDasharray="4 2" />
+          <line x1={184} y1={260} x2={514} y2={260} stroke={SIG} strokeWidth={1.8} strokeDasharray="4 2" />
+          <rect x={514} y={214} width={206} height={60} rx={7} fill={PANEL} stroke={SIG} strokeWidth={1.5} strokeDasharray="4 2" />
+          <text x={617} y={233} textAnchor="middle" fill={SIG} fontSize={10} fontWeight={700}>USB 3.x MUX / PHY（高速可选）</text>
+          <text x={617} y={249} textAnchor="middle" fill={WARN} fontSize={8.4}>TX 必串 100nF · 严禁像 D± 直接短接</text>
+          <text x={617} y={264} textAnchor="middle" fill={MUTED} fontSize={8.2}>仅用 USB 2.0 时 SS 脚全部置 NC (X)</text>
+
+          {/* SBU1 / SBU2 */}
+          <line x1={184} y1={280} x2={358} y2={280} stroke={MUTED} strokeWidth={1.4} strokeDasharray="3 3" />
+          <text x={364} y={284} fill={MUTED} fontSize={8.4} fontFamily="var(--font-mono)">Alt-Mode / 调试用（不用时置 NC）</text>
         </svg>
       );
 

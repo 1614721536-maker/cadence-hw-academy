@@ -297,26 +297,39 @@ export const CompositeSchematic: React.FC<CompositeSchematicProps> = ({
     case 'comp-mcu-usbc-powerpath':
       return (
         <svg viewBox="0 0 980 390" role="img" aria-label="USB-C 路径管理与 STM32 最小系统联合原理图">
-          {/* A: USB-C Entry */}
+          {/* A: 24-Pin Full-Featured USB-C Entry */}
           <g {...gProps('blk-usbc')}>
-            <ZoneBox show={showZones} x={10} y={28} w={158} h={298} label="A · USB-C 入口" color={PWR} active={isActive('blk-usbc')} />
+            <ZoneBox show={showZones} x={10} y={28} w={158} h={298} label="A · 24P 全功能 USB-C" color={PWR} active={isActive('blk-usbc')} />
             <g data-schematic-part="J1">
-              <rect x={22} y={76} width={44} height={92} rx={5} fill={ELEV} stroke={PWR} strokeWidth={1.8} />
-              <text x={44} y={108} textAnchor="middle" fill={WIRE} fontSize={9.5} fontFamily="var(--font-mono)" fontWeight={700}>J1</text>
-              <text x={44} y={122} textAnchor="middle" fill={PWR} fontSize={8} fontFamily="var(--font-mono)">USB-C</text>
+              <rect x={16} y={54} width={64} height={196} rx={5} fill={ELEV} stroke={PWR} strokeWidth={1.8} />
+              <text x={48} y={69} textAnchor="middle" fill={WIRE} fontSize={9} fontFamily="var(--font-mono)" fontWeight={700}>J1 · 24P</text>
+              <text className="svg-part-val" x={48} y={80} textAnchor="middle" fill={PWR} fontSize={6.8} fontFamily="var(--font-mono)">全功能 USB-C</text>
+              <text x={77} y={97} textAnchor="end" fill={PWR} fontSize={6.7} fontFamily="var(--font-mono)">VBUS ×4</text>
+              <text x={77} y={124} textAnchor="end" fill={SIG} fontSize={6.7} fontFamily="var(--font-mono)">CC1 A5</text>
+              <text x={77} y={142} textAnchor="end" fill={SIG} fontSize={6.7} fontFamily="var(--font-mono)">CC2 B5</text>
+              <text x={77} y={166} textAnchor="end" fill={SIG} fontSize={6.7} fontFamily="var(--font-mono)">D+ A6=B6</text>
+              <text x={77} y={179} textAnchor="end" fill={SIG} fontSize={6.7} fontFamily="var(--font-mono)">D- A7=B7</text>
+              <text x={77} y={198} textAnchor="end" fill={MUTED} fontSize={6.6} fontFamily="var(--font-mono)">TX1/2 NC</text>
+              <text x={77} y={211} textAnchor="end" fill={MUTED} fontSize={6.6} fontFamily="var(--font-mono)">RX1/2 NC</text>
+              <text x={77} y={224} textAnchor="end" fill={MUTED} fontSize={6.6} fontFamily="var(--font-mono)">SBU1/2 NC</text>
+              <text x={77} y={240} textAnchor="end" fill={GND_COL} fontSize={6.6} fontFamily="var(--font-mono)">GND×4+壳</text>
             </g>
-            <line x1={66} y1={94} x2={168} y2={94} stroke={PWR} strokeWidth={2.4} />
-            <text x={108} y={84} textAnchor="middle" fill={PWR} fontSize={8.5} fontFamily="var(--font-mono)" fontWeight={700}>VBUS</text>
-            <line x1={66} y1={126} x2={100} y2={126} stroke={SIG} strokeWidth={1.6} />
-            <line x1={100} y1={126} x2={100} y2={148} stroke={SIG} strokeWidth={1.6} />
-            <ResV cx={100} cy={170} refDes="R1" val="5.1k" labelLeft={true} />
-            <line x1={100} y1={192} x2={100} y2={266} stroke={GND_COL} strokeWidth={1.5} />
-            <Gnd x={100} y={266} />
-            <line x1={66} y1={152} x2={138} y2={152} stroke={SIG} strokeWidth={1.6} />
-            <line x1={138} y1={152} x2={138} y2={168} stroke={SIG} strokeWidth={1.6} />
-            <ResV cx={138} cy={190} refDes="R2" val="5.1k" />
-            <line x1={138} y1={212} x2={138} y2={266} stroke={GND_COL} strokeWidth={1.5} />
-            <Gnd x={138} y={266} />
+            <line x1={48} y1={250} x2={48} y2={266} stroke={GND_COL} strokeWidth={1.5} />
+            <Gnd x={48} y={266} />
+            <line x1={80} y1={94} x2={168} y2={94} stroke={PWR} strokeWidth={2.4} />
+            <text x={124} y={84} textAnchor="middle" fill={PWR} fontSize={7.2} fontFamily="var(--font-mono)" fontWeight={700}>VBUS (A4/9·B4/9)</text>
+            <line x1={80} y1={122} x2={96} y2={122} stroke={SIG} strokeWidth={1.6} />
+            <line x1={96} y1={122} x2={96} y2={142} stroke={SIG} strokeWidth={1.6} />
+            <ResV cx={96} cy={164} refDes="R1" val="5.1k" labelLeft={false} />
+            <line x1={96} y1={186} x2={96} y2={266} stroke={GND_COL} strokeWidth={1.5} />
+            <Gnd x={96} y={266} />
+            <line x1={80} y1={140} x2={134} y2={140} stroke={SIG} strokeWidth={1.6} />
+            <line x1={134} y1={140} x2={134} y2={180} stroke={SIG} strokeWidth={1.6} />
+            <ResV cx={134} cy={202} refDes="R2" val="5.1k" labelLeft={false} />
+            <line x1={134} y1={224} x2={134} y2={266} stroke={GND_COL} strokeWidth={1.5} />
+            <Gnd x={134} y={266} />
+            <text x={89} y={298} textAnchor="middle" fill={SIG} fontSize={6.8} fontFamily="var(--font-mono)">D±→ESD→MCU PA11/12</text>
+            <text x={89} y={311} textAnchor="middle" fill={MUTED} fontSize={6.6} fontFamily="var(--font-mono)">SS/SBU 本板置 NC(X)</text>
           </g>
 
           {/* B: Power Path + Charger */}
@@ -456,6 +469,17 @@ export const CompositeSchematic: React.FC<CompositeSchematicProps> = ({
             <DiodeH cx={912} cy={336} kind="led" refDes="LED1" val="绿" color={WARN} />
             <path d="M 930 336 L 942 336 L 942 348" fill="none" stroke={GND_COL} strokeWidth={1.5} />
             <Gnd x={942} y={348} />
+          </g>
+
+          {/* 24-Pin Full-Featured USB-C Pinout Legend */}
+          <g>
+            <rect x={10} y={334} width={596} height={42} rx={6} fill={ELEV} stroke={SIG} strokeWidth={1} strokeOpacity={0.45} />
+            <text x={22} y={351} fill={WIRE} fontSize={7.8} fontFamily="var(--font-mono)">
+              24P 全功能座：VBUS(A4/A9/B4/B9) · GND(A1/A12/B1/B12+壳) · CC1(A5)/CC2(B5) 独立 5.1kΩ · D+(A6=B6)/D-(A7=B7)→ESD→MCU
+            </text>
+            <text x={22} y={367} fill={MUTED} fontSize={7.6} fontFamily="var(--font-mono)">
+              高速/辅助：TX1±(A2/A3)·RX1±(B11/B10)·TX2±(B2/B3)·RX2±(A11/A10)·SBU1/2(A8/B8) — 本板仅 USB2.0 置 NC，USB3 须配 MUX+100nF
+            </text>
           </g>
         </svg>
       );
