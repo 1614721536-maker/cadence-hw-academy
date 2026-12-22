@@ -478,12 +478,12 @@ export const CompositeCircuitsView: React.FC<CompositeCircuitsViewProps> = ({
                 className="btn btn-sm btn-primary"
                 onClick={() =>
                   onAskTutor(
-                    `我正在学习进阶整图【${active.title}】，请聚焦底层工作原理与独立设计思路（不要硬塞算术代入），把这 ${active.combinedCount} 个模块如何衔接联锁、模块交界处的胶水器件为什么不能省、以及我自己从零画这张图时最关键的 3 个设计决策讲透。`
+                    '请讲清整张图的工作原理，按工况说明回路怎么切换，再逐个讲每个器件的作用、取值、删掉的后果和测法。'
                   )
                 }
               >
                 <MessageCircleQuestion size={14} />
-                <span>问 AI：讲透整图与设计</span>
+                <span>让助教逐件讲全图</span>
               </button>
             )}
           </div>
@@ -561,6 +561,15 @@ export const CompositeCircuitsView: React.FC<CompositeCircuitsViewProps> = ({
             )}
           </span>
           <div className="flex-row" style={{ gap: '4px', flexShrink: 0 }}>
+            {focusedPartRef && onAskTutor && (
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => onAskTutor('请讲清 ' + focusedPartRef + ' 的作用、取值、删掉的后果和测法。')}
+              >
+                讲解 {focusedPartRef}
+              </button>
+            )}
             {focusedPartRef && focusedOwningCard && (
               <button
                 type="button"
@@ -1078,12 +1087,13 @@ export const CompositeCircuitsView: React.FC<CompositeCircuitsViewProps> = ({
                           onClick={(e) => {
                             e.stopPropagation();
                             onAskTutor(
-                              `在进阶整图【${active.code} ${active.domain}】中，如果我把【${part.refDes}（${part.name}）】删掉、开路或选错参数，电路的物理过程会一步步发生什么变化？请透彻讲清因果链条（不要硬塞算术代入）。`
+                              '请讲清 ' + (isCardSelected && focusedPartRef ? focusedPartRef : part.refDes) +
+                                ' 的作用、取值、删掉的后果和测法。'
                             );
                           }}
                         >
                           <MessageCircleQuestion size={13} />
-                          <span>问 AI：删掉 {part.refDes} 会怎样？</span>
+                          <span>讲解 {isCardSelected && focusedPartRef ? focusedPartRef : part.refDes} 的原理和测法</span>
                         </button>
                       )}
                     </div>
@@ -1568,6 +1578,14 @@ export const CompositeCircuitsView: React.FC<CompositeCircuitsViewProps> = ({
                     </div>
                   )}
                 </div>
+                {onAskTutor && (
+                  <button type="button" className="btn btn-sm" onClick={() => {
+                    setZoomOpen(false);
+                    onAskTutor('请讲清 ' + focusedPartRef + ' 的作用、取值、删掉的后果和测法。');
+                  }}>
+                    讲解 {focusedPartRef}
+                  </button>
+                )}
                 {focusedOwningCard && (
                   <button
                     type="button"

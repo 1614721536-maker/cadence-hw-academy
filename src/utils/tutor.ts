@@ -5,6 +5,11 @@ import type {
   NavSection,
   SeniorTopicId,
 } from '../types';
+import { coreTutorContext, coreTutorParts, coreTutorReply } from './coreTutor';
+import { compositeTutorContext, compositeTutorParts, compositeTutorReply } from './compositeTutor';
+import { projectTutorContext, projectTutorReply } from './projectTutor';
+import { lessonTutorContext, lessonTutorReply } from './lessonTutor';
+import { LEVEL_ZERO_BOM } from '../data/levelZeroBom';
 import { LESSONS, STAGES } from '../data/curriculum';
 import { CIRCUIT_BLOCKS } from '../data/circuitBlocks';
 import { COMPOSITE_CIRCUITS } from '../data/compositeCircuits';
@@ -33,6 +38,7 @@ export interface TutorMessage {
   role: 'user' | 'assistant';
   text: string;
   sourceLabel?: string;
+  comparison?: { label: string; text: string };
   createdAt: string;
 }
 
@@ -53,6 +59,7 @@ export interface ResolvedStudyContext {
   badge: string;
   summaryText: string;
   quickPrompts: string[];
+  partOptions?: { label: string; target: string }[];
 }
 
 /** Stored separately from UserProgress so exported JSON backups NEVER leak API keys */
@@ -168,7 +175,7 @@ export function saveTutorConfig(cfg: TutorConfig): void {
   }
 }
 
-export function resolveStudyContext(ctx: StudyContext): ResolvedStudyContext {
+export function resolveStudyContext(ctx: StudyContext, question = ''): ResolvedStudyContext {
   if (ctx.section === 'senior') {
     const topic =
       (ctx.seniorTopicId ? SENIOR_TOPICS.find((t) => t.id === ctx.seniorTopicId) : null) ??
@@ -201,22 +208,14 @@ export function resolveStudyContext(ctx: StudyContext): ResolvedStudyContext {
       (ctx.compositeCircuitId
         ? COMPOSITE_CIRCUITS.find((c) => c.id === ctx.compositeCircuitId)
         : null) ?? COMPOSITE_CIRCUITS[0];
-    const guide = COMPOSITE_DESIGN_GUIDES[comp.id];
-    const summaryLines = [
-      `【当前进阶整图】${comp.code} ${comp.title}（${comp.domain} / ${comp.sheetName}）`,
-      `【独立设计目标】${guide.designGoal}`,
-      `【子模块组成】${comp.subBlocks.map((b) => `${b.tag} ${b.title}（${b.refdes.join(', ')}）：${b.role}`).join('；')}`,
-      `【架构取舍要点】${guide.architectureWhy.map((a) => `${a.naiveIdea} -> 不可行原因：${a.whyItFails}`).join('；')}`,
-      `【核心器件清单】${guide.componentMatrix.map((p) => `${p.refDes}(${p.name})：${p.whyHere} | 删掉后果：${p.ifRemoved}`).join('；')}`,
-      `【交界处隐藏坑】${comp.interfaceTraps.map((t) => `${t.boundary}[${t.glueParts}]：${t.ifIgnored}`).join('；')}`,
-      `【从零设计步骤】${guide.designFromScratch.map((s) => `${s.stepTitle}（约束：${s.keyConstraint}）`).join('；')}`,
-    ];
     return {
       title: `${comp.code} · ${comp.domain}`,
       badge: '进阶整图 · 独立设计',
-      summaryText: summaryLines.join('\n'),
+      summaryText: compositeTutorContext(comp, question),
+      partOptions: compositeTutorParts(comp),
       quickPrompts: [
-        '透彻拆解这张整图各模块之间的联锁与信号因果链',
+        '讲清整张图的工作原理，按工况逐个讲每个器件的作用、取值、删掉的后果和测法',
+        '从上电到稳态，回路怎么切换？',
         '如果我从空白 OrCAD 原理图独立画这张图，最先定哪 3 个关键参数？',
         '这套架构为什么不能画得更简单？省掉关键模块会怎么翻车？',
         '模块交界处最容易踩坑的胶水器件是哪几颗？',
@@ -228,26 +227,14 @@ export function resolveStudyContext(ctx: StudyContext): ResolvedStudyContext {
     const block =
       (ctx.circuitBlockId ? CIRCUIT_BLOCKS.find((b) => b.id === ctx.circuitBlockId) : null) ??
       CIRCUIT_BLOCKS[0];
-    const beg = block.beginnerGuide;
-    const summaryLines = [
-      `【当前核心电路】${block.title}（${block.category} / ${block.difficulty}）`,
-      `【电路定位】${block.summary}`,
-      `【核心器件清单】${block.keyParts.map((p) => `${p.part}（典型值 ${p.value}）：${p.role}`).join('；')}`,
-      `【工程工作原理】\n${block.howItWorks.map((s, i) => `${i + 1}. ${s}`).join('\n')}`,
-      beg ? `【核心作用与直觉】${beg.plainRole}（参考直觉：${beg.analogy}）` : '',
-      `【关键计算公式与算例】${block.formulas.map((f) => `${f.name}: ${f.expr}（算例：${f.example}）`).join('；')}`,
-      `【删件/画错后果】${block.ifWrong.join('；')}`,
-      `【工程设计规范】${block.designSpecs.join('；')}`,
-      `【OrCAD / PCB 提示】${block.orcadTip}`,
-    ].filter(Boolean);
-
     return {
       title: block.title,
       badge: `电路 · ${block.category}`,
-      summaryText: summaryLines.join('\n'),
+      summaryText: coreTutorContext(block),
+      partOptions: coreTutorParts(block),
       quickPrompts: [
-        '透彻拆解这套电路的完整工作原理与因果链条',
-        '每个器件为什么放这？逐个讲作用和删掉的后果',
+        '讲清这套电路的工作原理，逐个讲每个器件的作用、取值、删掉的后果和测法',
+        '按工作阶段讲清电流路径和节点电压',
         '电路导通/截止或状态切换的本质触发条件是什么？',
         '拿到实板，万用表测哪几个关键点判断好坏？',
       ],
@@ -261,7 +248,7 @@ export function resolveStudyContext(ctx: StudyContext): ResolvedStudyContext {
       `【当前课程】${lesson.code} ${lesson.title}（${stage?.title ?? ''}）`,
       `【课程简介】${lesson.summary}`,
       `【学习目标】${lesson.objectives.join('；')}`,
-      `【核心概念】\n${lesson.concepts.map((c) => `• ${c.title}：${c.body}`).join('\n')}`,
+      lessonTutorContext(lesson, question),
       `【Cadence 实操步骤】${lesson.cadenceSteps.map((s) => `${s.menuPath}: ${s.detail}`).join('；')}`,
       `【工程常见踩坑】${lesson.pitfalls.join('；')}`,
       `【课后实战任务】${lesson.practiceTask}`,
@@ -271,7 +258,7 @@ export function resolveStudyContext(ctx: StudyContext): ResolvedStudyContext {
       badge: `课程 · S${stage?.number ?? 0}`,
       summaryText: summaryLines.join('\n'),
       quickPrompts: [
-        '透彻讲清这节最底层的物理机制与工作原理',
+        '讲清这节课的工作原理、各部分作用和实测方法',
         '这些电路结构为什么必须这么设计？删掉关键器件会怎样？',
         '新手画板最容易踩的坑和排查思路',
         '在 Cadence 里具体怎么一步步操作？',
@@ -292,6 +279,7 @@ export function resolveStudyContext(ctx: StudyContext): ResolvedStudyContext {
     const summaryLines = [
       `【当前实战项目】Level ${project.level}：${project.title}`,
       `【项目简介】${project.summary}`,
+      projectTutorContext(project),
       `【原理图分块】${project.schematicBlocks
         .map((b) => `${b.title}（作用：${b.role}；易错：${b.beginnerTrap}）`)
         .join('；')}`,
@@ -301,9 +289,13 @@ export function resolveStudyContext(ctx: StudyContext): ResolvedStudyContext {
     return {
       title: `Level ${project.level} · ${project.title}`,
       badge: `实战工坊`,
+      partOptions: project.level === 0 ? LEVEL_ZERO_BOM.map(p => ({
+        label: p.ref + ' · ' + p.value, target: p.ref,
+      })) : undefined,
       summaryText: summaryLines.join('\n'),
       quickPrompts: [
-        '按信号与电源流拆解原理图设计思路',
+        '按信号与电源流讲清工作原理，逐个讲每个器件的作用、删掉的后果和实测方法',
+        ...(project.level === 0 ? ['R2 改成 100kΩ，松开按键会怎样？'] : []),
         '最容易画错导致烧板的地方有哪些？',
         '关键布线规则和回流路径怎么控制？',
         '回板后怎么用万用表安全上电排错？',
@@ -415,6 +407,7 @@ export function resolveStudyContext(ctx: StudyContext): ResolvedStudyContext {
  * Clean raw Markdown / LaTeX noise from LLM outputs so iPad chat bubbles stay crisp and readable.
  */
 export function cleanTutorReplyText(raw: string): string {
+  const group = (expr: string) => /^[\w.Ωμ]+$/.test(expr) ? expr : '(' + expr + ')';
   return raw
     // Unwrap fenced code blocks while preserving content
     .replace(/```[a-zA-Z0-9_-]*\n?([\s\S]*?)```/g, '$1')
@@ -422,15 +415,15 @@ export function cleanTutorReplyText(raw: string): string {
     .replace(/^\s*([-*_]){3,}\s*$/gm, '')
     // Strip Markdown heading markers (### Title -> Title)
     .replace(/^\s{0,3}#{1,6}\s+/gm, '')
-    // Convert simple LaTeX fractions \frac{a}{b} -> a / b
-    .replace(/\\frac\{([^{}]+)\}\{([^{}]+)\}/g, '$1 / $2')
+    // Group compound operands so removing TeX cannot change the circuit equation.
+    .replace(/\\(?:d|t)?frac\{([^{}]+)\}\{([^{}]+)\}/g, (_, a, b) => group(a) + ' / ' + group(b))
     // Replace common LaTeX operators & Greek letters
     .replace(/\\times/g, '×')
     .replace(/\\cdot/g, '·')
     .replace(/\\div/g, '÷')
     .replace(/\\approx/g, '≈')
-    .replace(/\\leq?/g, '≤')
-    .replace(/\\geq?/g, '≥')
+    .replace(/\\leq?\b/g, '≤')
+    .replace(/\\geq?\b/g, '≥')
     .replace(/\\pm/g, '±')
     .replace(/\\Omega/g, 'Ω')
     .replace(/\\mu/g, 'μ')
@@ -476,8 +469,25 @@ function answerOfflineQuestionRaw(question: string, ctx: StudyContext): string {
     return [lab.title, ...lab.steps, '先写下你的依据，再用“核对答案”检查计算和判断。'].join('\n');
   }
 
+  // Handle lesson buttons before global matches such as a lesson title containing LDO + Buck.
+  if (ctx.section === 'curriculum') {
+    const lesson = LESSONS.find(l => l.id === ctx.lessonId) ?? LESSONS[0];
+    const reply = lessonTutorReply(q, lesson);
+    if (reply) return reply;
+  }
+  if (ctx.section === 'projects') {
+    const project = PROJECTS.find(p => p.id === ctx.projectId) ?? PROJECTS[0];
+    const reply = projectTutorReply(q, project);
+    if (reply) return reply;
+  }
+  if (ctx.section === 'composite') {
+    const comp = COMPOSITE_CIRCUITS.find(c => c.id === ctx.compositeCircuitId) ?? COMPOSITE_CIRCUITS[0];
+    const reply = compositeTutorReply(q, comp);
+    if (reply) return reply;
+  }
+
   // 0. High-frequency beginner comparison & roadmap questions
-  if (/ldo/i.test(q) && /buck|dcdc|dc-dc|开关电源/i.test(q)) {
+  if (/ldo/i.test(q) && /buck|dcdc|dc-dc|开关电源/i.test(q) && !/逐个|每个器件|在【/.test(q)) {
     return [
       '📌 一句话分清：小压差小电流用 LDO，大压差大电流用 Buck。',
       '🔍 选型直觉：\n1. LDO（线性降压）：比如 5V 降 3.3V、电流 ≤300mA。好处是电路超简单、电源干净；缺点是降掉的电压全变热量，电流一大就烫手。\n2. Buck（开关降压）：比如 24V/12V 降 5V 或电流 >500mA。好处是省电不发烫（效率约 90%）；缺点是外围多了电感和二极管，画板要讲究走线。',
@@ -598,25 +608,6 @@ function answerOfflineQuestionRaw(question: string, ctx: StudyContext): string {
         ? COMPOSITE_CIRCUITS.find((c) => c.id === ctx.compositeCircuitId)
         : null) ?? COMPOSITE_CIRCUITS[0];
     const guide = COMPOSITE_DESIGN_GUIDES[comp.id];
-    const matchedPart = guide.componentMatrix.find((p) =>
-      p.refDes
-        .toLowerCase()
-        .split(/[\s/,]+/)
-        .some((tok) => {
-          if (tok.length < 2) return false;
-          const escaped = tok.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-          return new RegExp(`(?:^|[^a-z0-9_])${escaped}(?:$|[^a-z0-9_])`).test(qLower);
-        })
-    );
-    if (matchedPart) {
-      return [
-        `📌 ${comp.code} 核心器件 · ${matchedPart.refDes}（${matchedPart.name}）`,
-        `🧩 为什么必须放在这里：\n${matchedPart.whyHere}`,
-        `📐 独立选型必抓参数：\n${matchedPart.keySpec}`,
-        `⚠️ 删掉会怎样：\n${matchedPart.ifRemoved}`,
-        `🔧 参数替错会怎样：\n${matchedPart.ifWrongPart}`,
-      ].join('\n\n');
-    }
     if (/从零|独立设计|空白|选型|步骤|怎么画/.test(q)) {
       return [
         `📌 ${comp.code} 从零独立设计路径：\n${guide.designGoal}`,
@@ -648,11 +639,18 @@ function answerOfflineQuestionRaw(question: string, ctx: StudyContext): string {
       (ctx.circuitBlockId ? CIRCUIT_BLOCKS.find((b) => b.id === ctx.circuitBlockId) : null) ??
       CIRCUIT_BLOCKS[0];
     const beg = block.beginnerGuide;
-    const blockTextLower = `${block.title} ${block.subtitle} ${block.summary}`.toLowerCase();
+    const blockTextLower = [
+      block.title, block.subtitle, block.summary, ...block.keyParts.map(p => p.part + ' ' + p.role),
+    ].join(' ').toLowerCase();
     const mentionsOtherTopic =
       matchedTerms.length > 0 &&
       !matchedTerms.some((t) => blockTextLower.includes(t)) &&
       !/这(个|套|里|边|电路)|当前/.test(q);
+
+    if (!mentionsOtherTopic || /[A-Za-z]+[0-9]+(?![A-Za-z0-9])/.test(q) && !/i2c|rs485|ddr[34]/i.test(q)) {
+      const reply = coreTutorReply(q, block);
+      if (reply) return reply;
+    }
 
     const asksCurrentCircuit =
       !mentionsOtherTopic &&
@@ -661,29 +659,6 @@ function answerOfflineQuestionRaw(question: string, ctx: StudyContext): string {
       );
 
     if (asksCurrentCircuit) {
-      if (/每个器件|逐个|为什么.*放|放这|放在这/.test(q)) {
-        const allParts = block.keyParts
-          .map((p, i) => `${i + 1}. ${p.part}（常用 ${p.value}）\n   作用：${p.role}`)
-          .join('\n');
-        return [
-          `🧩 【${block.title}】每个器件为什么放在这里（逐个拆解）：\n${allParts}`,
-          `⚠️ 删掉或画错最直接后果：\n${block.ifWrong.slice(0, 3).map((w) => `• ${w}`).join('\n')}`,
-          `🔍 合起来的工作流程：\n${block.howItWorks.slice(0, 2).map((s, i) => `${i + 1}. ${s}`).join('\n')}`,
-        ].join('\n\n');
-      }
-      if (/万用表|实板|测哪|判断好坏/.test(q)) {
-        const partChecks = block.keyParts
-          .slice(0, 3)
-          .map((p, i) => `${i + 1}. 查 ${p.part}（典型值 ${p.value}）：确认未虚焊、未反接，关注其作用——${p.role}`)
-          .join('\n');
-        return [
-          `📌 【${block.title}】实板万用表排查要点：`,
-          `🔧 重点核对节点与器件：\n${partChecks}`,
-          `⚠️ 最常见失效现象：\n${block.ifWrong.slice(0, 2).map((w) => `• ${w}`).join('\n')}`,
-          `💡 工程规范与测量提示：${block.designSpecs[0] ?? block.orcadTip}`,
-        ].join('\n\n');
-      }
-
       if (/没听懂|更简单|再简单|比喻|通俗/.test(q)) {
         const steps = block.howItWorks.slice(0, 2);
         const topPart = block.keyParts[0];
@@ -694,17 +669,6 @@ function answerOfflineQuestionRaw(question: string, ctx: StudyContext): string {
             ? `💡 关键器件记住它：${topPart.part}（${topPart.value}）→ ${topPart.role}`
             : `💡 记住结果就行：${beg?.plainRole ?? block.summary}`,
         ].join('\n\n');
-      }
-
-      if (/作用|干啥|没它|不加|去掉|删/.test(q)) {
-        return [
-          `📌 【${block.title}】核心作用：\n${beg?.plainRole ?? block.summary}`,
-          beg ? `💡 生活类比：\n${beg.analogy}` : '',
-          `⚠️ 去掉或画错的真实后果：\n${block.ifWrong.slice(0, 2).map((w) => `• ${w}`).join('\n')}`,
-          `🔧 关键器件不可省：\n${block.keyParts.slice(0, 2).map((p) => `• ${p.part}（${p.value}）：${p.role}`).join('\n')}`,
-        ]
-          .filter(Boolean)
-          .join('\n\n');
       }
 
       if (/公式|怎么算|怎么选|数值|例子|阻值|多大|电阻|电容|参数|选型/.test(q)) {
@@ -734,7 +698,7 @@ function answerOfflineQuestionRaw(question: string, ctx: StudyContext): string {
       }
 
       // Default: grounded circuit walk-through with real steps + key parts + formula
-      const steps = block.howItWorks.slice(0, 3);
+      const steps = block.howItWorks;
       return [
         `📌 核心结论【${block.title}】：\n${beg?.plainRole ?? block.summary}`,
         `🔍 带器件走一遍电路：\n${steps.map((s, i) => `${i + 1}. ${s}`).join('\n')}`,
@@ -759,9 +723,8 @@ function answerOfflineQuestionRaw(question: string, ctx: StudyContext): string {
           .join('\n')}`;
       }
       if (/名词|专业词|术语|翻译/.test(q)) {
-        return `📌 【${lesson.code}】核心概念一句话白话：\n${lesson.concepts
-          .slice(0, 3)
-          .map((c, i) => `${i + 1}. ${c.title}：${c.body.slice(0, 68)}…`)
+        return `📌 【${lesson.code}】核心概念：\n${lesson.concepts
+          .map((c, i) => `${i + 1}. ${c.title}：${c.body}`)
           .join('\n\n')}`;
       }
       if (/核心电路|看哪套/.test(q)) {
@@ -1065,6 +1028,8 @@ function answerOfflineQuestionRaw(question: string, ctx: StudyContext): string {
   ) {
     const c = bestComposite.comp;
     const g = COMPOSITE_DESIGN_GUIDES[c.id];
+    const explained = compositeTutorReply(q, c);
+    if (explained) return explained;
     return [
       `📌 【进阶整图 · ${c.code} ${c.domain}】\n${c.summary}`,
       `🎯 独立设计目标：${g.designGoal}`,
@@ -1075,15 +1040,7 @@ function answerOfflineQuestionRaw(question: string, ctx: StudyContext): string {
 
   if (bestCircuit && bestCircuit.score >= 3 && bestCircuit.score >= (bestLesson?.score ?? 0)) {
     const b = bestCircuit.block;
-    const beg = b.beginnerGuide;
-    return [
-      `📌 核心作用【${b.title}】：\n${beg?.plainRole ?? b.summary}`,
-      beg ? `⚡ 核心机制与节点电压：\n${beg.analogy}` : '',
-      `🔍 核心 2 步：\n${(beg?.stepByStep ?? b.howItWorks).slice(0, 2).map((s, i) => `${i + 1}. ${s}`).join('\n')}`,
-      `📐 最关键公式：${b.formulas[0]?.name} → ${b.formulas[0]?.expr}`,
-    ]
-      .filter(Boolean)
-      .join('\n\n');
+    return coreTutorReply(q, b) ?? coreTutorReply('讲清工作原理和每个器件的作用', b) ?? b.summary;
   }
 
   if (bestLesson && bestLesson.score >= 3) {
@@ -1091,7 +1048,7 @@ function answerOfflineQuestionRaw(question: string, ctx: StudyContext): string {
     return [
       `为你匹配到系统课程【${l.code} ${l.title}】：`,
       `• 概要：${l.summary}`,
-      `• 核心要点：\n${l.concepts.map((c) => `  - ${c.title}：${c.body.slice(0, 95)}…`).join('\n')}`,
+      `• 核心要点：\n${l.concepts.map((c) => `  - ${c.title}：${c.body}`).join('\n')}`,
       `• 建议到左侧「系统课程」打开 ${l.code} 查看完整图解与操作步骤。`,
     ].join('\n\n');
   }
@@ -1113,36 +1070,60 @@ function answerOfflineQuestionRaw(question: string, ctx: StudyContext): string {
  * circuit working principles, causal signal/current flow, per-component roles,
  * and failure mechanisms (without forcing artificial numeric substitution).
  */
+function wantsFullExplanation(question: string, depth: TutorDepth) {
+  return depth === 'deep' || /原理|机制|吃透|讲透|讲清|逐[一件个颗]|每[个颗一]|所有|各[个器]|整[套张图]|拆解|分析|详细|展开|推导|深入|选型|功耗|计算|边界|接着讲|继续/.test(question);
+}
+
 export function buildTutorSystemPrompt(
   question: string,
   ctx: StudyContext,
   depth: TutorDepth = 'practical'
 ): string {
-  const resolved = resolveStudyContext(ctx);
-  const isDeep = depth === 'deep' || /详细|展开|推导|深入|选型|功耗|计算|边界|所有/.test(question);
-
+  const resolved = resolveStudyContext(ctx, question);
+  const detailed = wantsFullExplanation(question, depth);
+  const full = /每个|每一|逐个|逐件|逐一|整图|整张|整套|所有|全部/.test(question);
   return [
-    '你是一位拥有 15 年画板与修板实战经验的资深硬件工程师导师，正在一对一指导正在系统吃透电路原理与调试实板的工程师。',
-    '核心教学准则（必须严格遵守）：',
-    '1. 讲人话，但必须直击物理本质——严禁只用“水库/溢洪道/水龙头”这类空洞生活比喻敷衍了事！把全部精力放在透彻解析电路本身的工作原理：信号与电流如何流动、各节点电位高低变化趋势、开关/器件导通与截止的触发条件、反馈环路如何建立平衡。',
-    '2. 必须交代“每个器件为什么放这里”：只要涉及电路原理或器件提问，必须把关键器件（电阻、电容、二极管、稳压管、MOS/三极管、运放等）逐个点名，说清①它在电路里起什么本质作用、②为什么非放在这个拓扑位置不可、③删掉它或接错极性会引发什么具体失效机理！',
-    '3. 不强行代入一堆数字算术（除非学生明确追问具体参数计算或选型）：不要为了凑数而大段代入假想数字把原理解析冲散，优先用清晰的因果逻辑把“为什么会这样工作、前因后果怎么一步步联动”彻底讲明白！',
-    '4. 直击学生追问的具体问题：学生问哪一颗器件、哪一条回路或哪个现象，就围绕那个点深挖讲透，不要机械复读整页背景。',
-    isDeep
-      ? '5. 深度原理模式（约 500～850 字）：把底层半导体/电磁机理、各工作阶段状态切换、环路稳定性或器件极限边界彻底展开讲透（学生问选型/计算时再展开公式）。'
-      : '5. 原理拆解模式（约 320～550 字）：逻辑严密、短句分段、层层递进，先讲清核心机制，再拆清每个器件和完整工作阶段，绝不敷衍。',
-    '6. 排版干净：不要输出 Markdown 标记（不要写 **、###、---、```）和 LaTeX 数学语法（不要写 $、$$、\\frac、\\times），符号直接用易读纯文本写（如 Vgs = VG - VS）。',
-    '7. 按需采用以下实战分段（每段之间空一行，与问题无关的段可省略）：',
-    '📌 核心结论：（1～2 句直接点破问题背后的电路本质）',
-    '🧩 每个器件为什么放这：（用 1. 2. 3. 逐个列出关键器件：本质作用 + 为什么非放这里不可 + 删掉会怎样）',
-    '🔍 工作原理透彻拆解：（用 1. 2. 3. 按时间/因果顺序讲清电流流向、各节点电位变化趋势、器件导通/截止与反馈平衡过程）',
-    isDeep
-      ? '⚙️ 边界条件与失效机理：（讲清工作临界点、寄生参数影响、选型关键指标与常见画错后果）'
-      : '🔧 实板排查要点：（拿到真板子测哪几个关键点、正常状态与故障现象怎么区分）',
-    '',
-    '=== 学生当前正在看的电路/课程参考资料（请结合其中的真实器件和拓扑回答） ===',
+    '你是 Cadence 硬件学习网站的中文助教。学生会修板，想学会独立读图、计算、设计和排查。先用一两句直接回答这次的问题，然后用图上真实连接证明。讲完应当能预测改一颗元件后哪一个节点先变，为什么。',
+    '只使用本页资料和学生明确给出的条件。先核对位号、型号和网络。区分课件给定、计算、推断和实测。典型值不等于实测。若资料矛盾或缺连接、工况、额定值，标出缺口及其影响，给出条件式推导，不能编造位号、脚号、手册页码或测量结果。',
+    '学生点名单颗时，先讲该器件两端或关键引脚和直接相关的前后级，沿那条支路深挖，其他部分只交代必要关系。若问操作、软件、题目，先解决相应任务，不生套整板讲解。严禁只用生活比喻或“滤波、保护、限流”标签代替推导。',
+    '电路讲解要做到以下几点。',
+    '1. 工作原理。说清输入、输出、负载和参考地。按实际工况分别追踪上电、稳态、切换或异常，写出电源经过哪些器件、从哪里回到源头。区分控制信号和负载电流。每一步交代触发条件、导通或截止、节点怎样变化、怎样引起下一步。遇反馈就举一次扰动并追到新的平衡。',
+    '2. 每个器件为什么放这。按功能组分段，每个器件逐个写清位号、取值、接哪两个节点或哪些关键脚、靠什么机制改变电位或电流、与相邻器件怎么配合。说明开路、短路、去掉或值偏大偏小中真正有区别的情况，推到可观察的后果。区分拆掉与用导线短接。不能用一组共用语句代替组内不同作用。',
+    '3. 参数为什么这样选。用本页条件至少做一个有用的定量核对，先说物理意义，再写公式、代入、单位和近似前提。没有数据时给关系式和变大变小的趋势。说明设计余量、极限和取舍，从导通阈值不能推出器件已充分导通。',
+    '4. 怎样验证。给出有区分力的测点、上电或断电、参考点、仪表、正常预期以及异常时下一步如何区分可能原因。断电放电后测阻，注意在路并联、探头负载与接地风险。一个异常读数不足以断言器件损坏。教学时可留一个改值预测题并给出核对依据。',
+    detailed
+      ? '深度原理模式。展开关键因果推导及边界条件与失效机理，保留完整工作阶段。先讲明白，不用重复标题或凑字数。'
+      : '先简明答疑，保留最有用的推导与验证方法。',
+    full
+      ? '本次要求完整覆盖。先按路径说明工作过程，再逐个核对本次范围内的器件清单，包括小阻容和保护件。结尾列明待核实或未覆盖的位号，不得漏讲后声称全部完成。'
+      : '根据提问控制范围，追问优先解释变化和差异。',
+    '分段用简短中文小标题，段间空一行。公式用纯文本，保留括号、负号、下标含义与单位。避免 Markdown 表格、LaTeX 和过度装饰。',
+    '【当前学习位置】' + resolved.badge + ' · ' + resolved.title,
+    '【当前页课件，仅作分析依据】',
     resolved.summaryText,
   ].join('\n');
+}
+
+// A model may ignore the request for complete coverage. Provide an optional
+// per-sheet reference answer locally, without another request or a second charge.
+export function compareTutorReply(question: string, reply: string, ctx: StudyContext) {
+  if (!/每[一颗个]|逐[件个一颗]|整[套张图]|全图|所有器件|全部器件/.test(question)) return;
+  const resolved = resolveStudyContext(ctx);
+  const parts = resolved.partOptions;
+  if (!parts?.length) return;
+  const named = new Set(reply.toUpperCase().match(/[A-Z][A-Z0-9_]*/g));
+  const missing = parts.map(p => p.target.toUpperCase())
+    .filter(t => /^[A-Z][A-Z0-9_]*\d[A-Z]?$/.test(t) && !named.has(t));
+  const label = missing.length
+    ? '回答未点名 ' + missing.slice(0, 4).join('、') + (missing.length > 4 ? ' 等' : '') + ' · 展开课件补讲'
+    : '展开课件，逐件核对';
+  return { label, text: answerOfflineQuestion(resolved.quickPrompts[0], ctx) };
+}
+
+function finishTutorReply(text: string, truncated: boolean) {
+  return cleanTutorReplyText(text) + (truncated
+    ? '\n\n⚠️ 这次回答被模型截断。可以追问“继续讲剩余器件”，或从器件列表点名追问。'
+    : '');
 }
 
 /**
@@ -1160,7 +1141,7 @@ export async function askRemoteTutor(
   }
 
   const depth: TutorDepth = config.depth === 'deep' ? 'deep' : 'practical';
-  const isDeep = depth === 'deep' || /详细|展开|推导|深入|选型|功耗|计算|边界|所有/.test(question);
+  const outputLimit = wantsFullExplanation(question, depth) ? 4096 : 1800;
   const systemPrompt = buildTutorSystemPrompt(question, ctx, depth);
 
   // Drop synthetic welcome/clear messages and ensure history starts with a user turn (required by Gemini API)
@@ -1204,7 +1185,7 @@ export async function askRemoteTutor(
         body: JSON.stringify({
           system_instruction: { parts: [{ text: systemPrompt }] },
           contents,
-          generationConfig: { temperature: 0.35, maxOutputTokens: isDeep ? 1800 : 1200 },
+          generationConfig: { temperature: 0.35, maxOutputTokens: outputLimit },
         }),
       });
     } catch {
@@ -1217,11 +1198,11 @@ export async function askRemoteTutor(
     }
 
     const data = (await res.json()) as {
-      candidates?: { content?: { parts?: { text?: string }[] } }[];
+      candidates?: { finishReason?: string; content?: { parts?: { text?: string }[] } }[];
     };
     const reply = data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('').trim();
     if (!reply) throw new Error('Gemini 未返回有效文本内容，请重试。');
-    return cleanTutorReplyText(reply);
+    return finishTutorReply(reply, data.candidates?.[0]?.finishReason === 'MAX_TOKENS');
   }
 
   // OpenAI-compatible protocol (SiliconFlow / DeepSeek / Qwen / OpenAI / custom)
@@ -1247,7 +1228,7 @@ export async function askRemoteTutor(
         model,
         messages,
         temperature: 0.35,
-        max_tokens: isDeep ? 1800 : 1200,
+        max_tokens: outputLimit,
       }),
     });
   } catch {
@@ -1262,15 +1243,14 @@ export async function askRemoteTutor(
   }
 
   const data = (await res.json()) as {
-    choices?: { message?: { content?: string } }[];
+    choices?: { finish_reason?: string; message?: { content?: string } }[];
   };
   const reply = data.choices?.[0]?.message?.content?.trim();
   if (!reply) throw new Error('模型未返回有效文本内容，请重试。');
-  return cleanTutorReplyText(reply);
+  return finishTutorReply(reply, data.choices?.[0]?.finish_reason === 'length');
 }
 
-export function buildCopyableHandoffPrompt(question: string, ctx: StudyContext): string {
-  const resolved = resolveStudyContext(ctx);
-  const q = question.trim() || '请从底层原理帮我透彻拆解一下当前这部分内容，哪里没懂我继续追问。';
-  return `【来自 Cadence 硬件学习平台的提问】\n当前学习位置：${resolved.badge} — ${resolved.title}\n我的问题：${q}`;
+export function buildCopyableHandoffPrompt(question: string, ctx: StudyContext, depth: TutorDepth = 'practical'): string {
+  const q = question.trim() || '请讲清本页的工作原理，逐个说明每个器件的作用、取值依据、失效现象和实测方法。';
+  return ['【来自 Cadence 硬件学习平台的提问】', buildTutorSystemPrompt(q, ctx, depth), '', '我的问题：' + q].join('\n');
 }

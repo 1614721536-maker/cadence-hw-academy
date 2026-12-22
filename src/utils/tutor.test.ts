@@ -43,7 +43,7 @@ describe('hardware tutor engine', () => {
       projectId: 'proj-l0',
     });
     expect(roleAnswer).toContain('PMOS 防反接');
-    expect(roleAnswer).toContain('生活类比');
+    expect(roleAnswer).toContain('反接');
 
     const formulaAnswer = answerOfflineQuestion('这里面电阻怎么算？', {
       section: 'circuits',
@@ -111,7 +111,7 @@ describe('hardware tutor engine', () => {
     expect(clean).not.toContain('**');
     expect(clean).not.toContain('$$');
     expect(clean).not.toContain('\\frac');
-    expect(clean).toContain('Vout = Vin × R2 / R1+R2');
+    expect(clean).toContain('Vout = Vin × R2 / (R1+R2)');
     expect(clean).toContain('• 阻值约 10k Ω');
   });
 
@@ -157,10 +157,10 @@ describe('hardware tutor engine', () => {
     const practicalPrompt = buildTutorSystemPrompt('稳压管在这里起什么作用？', ctx, 'practical');
     expect(practicalPrompt).toContain('核心器件清单');
     expect(practicalPrompt).toContain('每个器件为什么放这');
-    expect(practicalPrompt).toContain('工作原理透彻拆解');
-    expect(practicalPrompt).toContain('不强行代入一堆数字算术');
+    expect(practicalPrompt).toContain('工作原理');
+    expect(practicalPrompt).toContain('代入、单位和近似前提');
     expect(practicalPrompt).not.toContain('带数字走一遍电路');
-    expect(practicalPrompt).toContain('严禁只用“水库/溢洪道/水龙头”');
+    expect(practicalPrompt).toContain('严禁只用生活比喻');
 
     const perPartReply = answerOfflineQuestion('每个器件为什么放这？逐个讲作用和删掉的后果', ctx);
     expect(perPartReply).toContain('每个器件为什么放在这里');

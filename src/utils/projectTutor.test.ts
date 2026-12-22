@@ -1,0 +1,70 @@
+import { describe, expect, it } from 'vitest';
+import { PROJECTS } from '../data/projects';
+import { LEVEL_ZERO_BOM } from '../data/levelZeroBom';
+import { projectTutorContext, projectTutorReply } from './projectTutor';
+
+const ask = (question: string, level = 0) => projectTutorReply(question, PROJECTS[level]);
+
+describe('实战工坊逐件讲解', () => {
+  it('线上和离线使用同一份 BOM，保留所有型号、连接和最后一个位号', () => {
+    const context = projectTutorContext(PROJECTS[0]);
+    const reply = ask('按信号与电源流讲清工作原理，逐个讲每个器件的作用、删掉的后果和实测方法');
+    for (const part of LEVEL_ZERO_BOM) {
+      for (const answer of [context, reply]) {
+        expect(answer).toContain(`【${part.ref} · ${part.value} · ${part.pkg}】${part.wiring}`);
+      }
+    }
+    expect(reply).toContain('5V_IN → R4 → LED2 → Q1 → GND');
+    expect(reply).toContain('KEY_SIG → R1 → Q1.G');
+  });
+
+  it.each(LEVEL_ZERO_BOM)('单问 $ref 能看到连接、作用、故障与验证', part => {
+    const reply = ask(`删掉 ${part.ref.toLowerCase()} 会怎样？`);
+    expect(reply).toContain(part.wiring);
+    expect(reply).toContain('删掉或改错');
+    expect(reply).toContain('如何验证');
+    expect(reply?.match(/如何验证/g)).toHaveLength(1);
+  });
+
+  it('区分相邻位号和不同供电域', () => {
+    expect(ask('R10 能省吗')).not.toContain('【R1 ·');
+    expect(ask('R10 能省吗')).toContain('没有 R10');
+    expect(ask('Ｃ３ 和 C4 的区别')).toContain('固体钽');
+    expect(ask('Ｃ３ 和 C4 的区别')).toContain('高频旁路');
+    expect(ask('SS14 干什么')).toContain('D1.K');
+    expect(ask('AMS1117 的 Tab 接地？')).toContain('短路');
+  });
+
+  it('给出改值后的估算，区分短接和漏装', () => {
+    expect(ask('R2 改成 100kΩ，松开按键会怎样？')).toContain('10 ms');
+    expect(ask('C5 换为 220nF')).toContain('2.2 ms');
+    expect(ask('R4 从 1 kΩ 调到 1.5 kΩ')).toContain('1.8 mA');
+    expect(ask('R3 换成 500Ω')).toContain('3 mA');
+    expect(ask('R2 改成 0 Ω')).toContain('对地短路');
+    expect(ask('R4 换成 100nF')).not.toContain('只改');
+  });
+
+  it('保留符合读数的多种故障解释', () => {
+    const reply = ask('按下后 LED2 不亮怎么排查');
+    for (const term of ['KEY_SIG', 'Q1.G', 'R1 两焊盘', '断电', '放电', '5V_IN', 'R4', '反贴']) expect(reply).toContain(term);
+  });
+
+  it.each(PROJECTS.slice(1))('Level $level 只讲对应项目的元件和路径', project => {
+    const reply = projectTutorReply('每个器件的工作原理', project);
+    for (const chip of project.keyChips) expect(reply).toContain(chip.part);
+    for (const block of project.schematicBlocks) expect(reply).toContain(block.connections[0]);
+    expect(reply).not.toContain('AMS1117');
+  });
+
+  it('可按器件定位模块', () => {
+    expect(ask('CP2102N 的 TP3 为什么用分压', 1)).toContain('3.41 V');
+    expect(ask('ADuM1201 怎么接？', 1)).toContain('TXD_PRI → VIB');
+    expect(ask('TPS54331 的工作原理', 2)).toContain('28 V');
+    expect(ask('LTM4656 的反馈怎么计算', 3)).toContain('8.90 kΩ');
+    expect(ask('TB_PG 作用', 3)).toContain('不旁路联锁');
+  });
+
+  it.each(['关键布线规则和回流路径怎么控制？', '回板后怎么用万用表安全上电排错？', 'I2C 工作原理', 'LDO 和 Buck 哪个好', '怎么导出 BOM？', '最容易画错导致烧板的地方有哪些？'])('原有入口不受影响 %s', q => {
+    expect(ask(q)).toBeNull();
+  });
+});

@@ -1800,6 +1800,33 @@ textarea {
   border-color: var(--accent);
 }
 
+.tutor-comparison summary {
+  border-top: 1px solid var(--border);
+  padding: 10px 0 4px;
+  color: var(--accent);
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.tutor-parts {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.tutor-parts .input {
+  flex: 1;
+  min-width: 0;
+  font-size: 12.5px;
+  padding: 6px 8px;
+  text-overflow: ellipsis;
+}
+
+.tutor-footer .input {
+  min-width: 0;
+}
+
 .tutor-footer {
   padding: 12px 14px;
   background: var(--elevated);

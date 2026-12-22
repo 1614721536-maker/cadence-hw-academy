@@ -679,12 +679,12 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
                       className="btn btn-sm"
                       onClick={() =>
                         onAskTutor(
-                          '请不用代入一堆数字，直接把这套电路的完整工作原理、各阶段电流走向、每个器件为什么放在这里以及删掉后的失效机理透彻讲清楚'
+                          '讲清这套电路的工作原理，按不同状态说明电流路径和节点电压，再逐个讲每个器件的作用、取值、删掉的后果和测法。'
                         )
                       }
                     >
                       <MessageCircleQuestion size={13} />
-                      <span>还是模糊？让 AI 透彻拆解工作原理</span>
+                      <span>让助教按电流路径逐件讲解</span>
                     </button>
                   )}
                   <span className="badge badge-green">电流路径 + 节点电压 + 实测法</span>

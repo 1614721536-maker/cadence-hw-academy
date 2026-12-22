@@ -82,7 +82,7 @@ export const COMPOSITE_DESIGN_GUIDES_1: Record<
         causalChain: [
           '若外部 24V 反接：Q1 体二极管反偏阻断，同时 S 极无法被抬高且 G 极经 D2/R1 钳位使 V_GS ≈ 0，沟道彻底锁死，后级 Buck 与所有电解电容完全免受负压击穿。',
           '若持续高压侵入：D1 雪崩强行钳位母线并导通大电流，迫使前置 F1 率先熔断切断能量输入。',
-          '若输入掉电或 +5V_MAIN 过载跌出窗口：U1.PG 立即重新拉低，C6 经 R7 快速向 PG 放电，U2.EN 随之关断撤掉 +3V3，避免双轨失序倒灌。',
+          '若输入掉电或 +5V_MAIN 过载跌出窗口：U1.PG 立即重新拉低，C6 经 R7 向 PG 放电。若忽略 PG 导通电阻，放电时间常数约 100kΩ × 100nF = 10ms。U2.EN 跌破关断阈值后 U2 停止供电，还需核对两轨实际掉电时序和倒灌。',
         ],
         keyNodeState: '故障被逐级隔离：反接挡在 Q1 前、过压断在 F1、欠压停在 U1.EN、掉轨联锁断在 U2.EN。',
       },
@@ -221,7 +221,7 @@ export const COMPOSITE_DESIGN_GUIDES_1: Record<
         name: 'PG→EN 上拉与 RC 时序延时网络',
         whyHere: '将 U1 开漏 PG 转为有效高电平，并利用 RC 充电延时确保 +5V 彻底稳住后再开启 U2。',
         keySpec: 'R6 上拉电源轨耐压匹配、R7/C6 时间常数、C6 漏电流与稳定介质（X7R/C0G）。',
-        ifRemoved: '删 R6 则 PG 永远拉不高、U2 不启机；删 R7/C6 则失去延时滤波，U2 紧随 PG 毛刺抢跑。',
+        ifRemoved: 'R6 开路使 PG 失去外部上拉。R7 开路使 U2.EN 与 PG 断开，EN 电平取决于漏电和内部偏置。把 R7 短接或漏装 C6 才会缩短延时，增加毛刺误触发的风险。',
         ifWrongPart: 'R6 错接 +24V 击穿 PG/EN；C6 太大且无 R7 限流会在 PG 拉低放电瞬间过冲损伤开漏管。',
       },
       {

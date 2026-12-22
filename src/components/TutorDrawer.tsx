@@ -20,6 +20,7 @@ import {
   answerOfflineQuestion,
   askRemoteTutor,
   buildCopyableHandoffPrompt,
+  compareTutorReply,
   loadTutorConfig,
   resolveStudyContext,
   saveTutorConfig,
@@ -82,7 +83,13 @@ export const TutorDrawer: React.FC<TutorDrawerProps> = ({
   const [open, setOpen] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [config, setConfig] = useState<TutorConfig>(() => loadTutorConfig());
-  const [input, setInput] = useState('');
+  const resolvedCtx = useMemo(() => resolveStudyContext(studyContext), [studyContext]);
+  // A refdes is local to its sheet. Keep drafts, replies and the history sent to the model local too.
+  const topic = [studyContext.section, resolvedCtx.badge, resolvedCtx.title].join('|');
+  const [drafts, setDrafts] = useState<Record<string,string>>({});
+  const input = drafts[topic] ?? '';
+  const setInput = (text: string) => setDrafts(prev => ({ ...prev, [topic]: text }));
+  const inputRef = useRef<HTMLInputElement>(null);
   const [loading, setLoading] = useState(false);
   const [testingConn, setTestingConn] = useState(false);
   const [testResult, setTestResult] = useState<{ ok: boolean; msg: string } | null>(null);
@@ -99,15 +106,24 @@ export const TutorDrawer: React.FC<TutorDrawerProps> = ({
     return loadTutorWindowRect(window.innerWidth, window.innerHeight) !== null;
   });
   const [isInteracting, setIsInteracting] = useState(false);
-  const [messages, setMessages] = useState<TutorMessage[]>([
+  const [threads, setThreads] = useState<Record<string, TutorMessage[]>>({});
+  const [welcome] = useState<TutorMessage[]>([
     {
       id: 'welcome',
       role: 'assistant',
-      text: '你好！我已经同步了你当前在看的电路和器件拓扑。\n直接点下面问题，或输入你的疑问——我会专注把工作原理、电流走向、每个器件为什么放这里以及删掉后的失效机理给你彻底讲透，不拿空洞比喻敷衍。',
+      text: '想读懂这张图，先跟着电流走一遍，再看每个器件改变了哪一个节点。可以从下方选问题，也可以直接输入位号追问。',
       sourceLabel: '硬件实战导师',
       createdAt: new Date().toISOString(),
     },
   ]);
+
+  const messages = threads[topic] ?? welcome;
+  const setMessages = (next: React.SetStateAction<TutorMessage[]>) => {
+    setThreads(prev => ({
+      ...prev,
+      [topic]: typeof next === 'function' ? next(prev[topic] ?? welcome) : next,
+    }));
+  };
 
   const panelRef = useRef<HTMLElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -115,7 +131,6 @@ export const TutorDrawer: React.FC<TutorDrawerProps> = ({
   const interactionRef = useRef<WindowInteraction | null>(null);
   const latestRectRef = useRef<TutorWindowRect | null>(windowRect);
   const isCustomLayoutRef = useRef<boolean>(isCustomLayout);
-  const resolvedCtx = useMemo(() => resolveStudyContext(studyContext), [studyContext]);
 
   useEffect(() => {
     latestRectRef.current = windowRect;
@@ -258,19 +273,24 @@ export const TutorDrawer: React.FC<TutorDrawerProps> = ({
   };
 
   useEffect(() => {
-    if (open && scrollRef.current) {
-      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
-    }
-  }, [messages, open, loading]);
+    const panel = scrollRef.current;
+    if (!open || !panel) return;
+    // A whole schematic explanation can span many screens. Land on the start of the answer.
+    const rows = panel.querySelectorAll('.tutor-msg');
+    const last = rows[rows.length - 1];
+    panel.scrollTop = last
+      ? panel.scrollTop + last.getBoundingClientRect().top - panel.getBoundingClientRect().top - 12
+      : 0;
+  }, [topic, messages, open, loading, showSettings]);
 
   useEffect(() => {
-    if (!pendingPrompt || pendingPrompt.id === lastConsumedPromptId.current) return;
+    if (loading || !pendingPrompt || pendingPrompt.id === lastConsumedPromptId.current) return;
     lastConsumedPromptId.current = pendingPrompt.id;
     setOpen(true);
     setShowSettings(false);
     void handleSend(pendingPrompt.text);
     onConsumePendingPrompt?.();
-  }, [pendingPrompt]);
+  }, [pendingPrompt, loading]);
 
   const isLiveAiEnabled = config.provider !== 'offline' && config.apiKey.trim().length > 0;
 
@@ -312,8 +332,17 @@ export const TutorDrawer: React.FC<TutorDrawerProps> = ({
     }
   };
 
+  const lastQuestion = [...messages].reverse().find(m => m.role === 'user')?.text ?? '';
+  const contextualQuestion = (text: string) => {
+    const q = text.trim();
+    if (!resolvedCtx.partOptions || !/它|这[个颗只]|那[个颗只]|^那.{0,3}(去掉|拆掉|换成|改成|短路|开路)/.test(q)) return q;
+    const ref = /\b[A-Za-z]{1,5}\d+[A-Za-z]?\b/g;
+    const previous = [...new Set(lastQuestion.match(ref) ?? [])];
+    return previous.length === 1 && !ref.test(q) ? '关于 ' + previous[0] + '，' + q : q;
+  };
+
   const handleSend = async (rawQuestion?: string) => {
-    const q = (rawQuestion ?? input).trim();
+    const q = rawQuestion ?? contextualQuestion(input);
     if (!q || loading) return;
 
     const userMsg: TutorMessage = {
@@ -350,6 +379,7 @@ export const TutorDrawer: React.FC<TutorDrawerProps> = ({
           id: `a-${Date.now() + 1}`,
           role: 'assistant',
           text: reply,
+          comparison: compareTutorReply(q, reply, studyContext),
           sourceLabel: `AI 导师 · ${config.model}`,
           createdAt: new Date().toISOString(),
         },
@@ -373,8 +403,7 @@ export const TutorDrawer: React.FC<TutorDrawerProps> = ({
   };
 
   const handleCopyHandoff = async () => {
-    const lastUserMsg = [...messages].reverse().find((m) => m.role === 'user')?.text ?? '';
-    const text = buildCopyableHandoffPrompt(input.trim() || lastUserMsg, studyContext);
+    const text = buildCopyableHandoffPrompt(contextualQuestion(input) || lastQuestion, studyContext, config.depth);
     try {
       if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
         await navigator.clipboard.writeText(text);
@@ -486,7 +515,7 @@ export const TutorDrawer: React.FC<TutorDrawerProps> = ({
                     <>
                       <WifiOff size={11} className="text-accent" style={{ flexShrink: 0 }} />
                       <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                        离线助教（点 ⚙ 可接真 AI）
+                        离线助教 · 按课件讲解
                       </span>
                     </>
                   )}
@@ -531,6 +560,7 @@ export const TutorDrawer: React.FC<TutorDrawerProps> = ({
                 }
                 title="清空对话"
                 aria-label="清空对话"
+                disabled={loading}
               >
                 <Trash2 size={14} />
               </button>
@@ -736,7 +766,7 @@ export const TutorDrawer: React.FC<TutorDrawerProps> = ({
                       {m.text.split('\n\n').map((block, bi) => {
                         const lines = block.split('\n');
                         const first = lines[0] ?? '';
-                        const isSectionLead = /^(📌|🧩|🔍|💡|⚠️|📐|🎯|🔧)/.test(first);
+                        const isSectionLead = /^(📌|🧩|🔍|💡|⚠️|📐|🎯|🔧|⚙️|【)/.test(first);
                         if (isSectionLead && lines.length > 1) {
                           return (
                             <div key={bi} className="tutor-block">
@@ -754,6 +784,12 @@ export const TutorDrawer: React.FC<TutorDrawerProps> = ({
                           </div>
                         );
                       })}
+                      {m.comparison && (
+                        <details className="tutor-comparison">
+                          <summary>{m.comparison.label}</summary>
+                          {m.comparison.text}
+                        </details>
+                      )}
                     </div>
                   </div>
                 ))}
@@ -792,6 +828,35 @@ export const TutorDrawer: React.FC<TutorDrawerProps> = ({
 
               {/* Input & Handoff Footer */}
               <div className="tutor-footer">
+                {!!resolvedCtx.partOptions?.length && (
+                  <div className="tutor-parts">
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      disabled={loading}
+                      onClick={() => handleSend(resolvedCtx.quickPrompts[0])}
+                    >
+                      逐件讲全图
+                    </button>
+                    <select
+                      aria-label="选择要讲解的器件"
+                      className="input"
+                      value=""
+                      disabled={loading}
+                      onChange={e => {
+                        const target = e.target.value;
+                        if (!target) return;
+                        setInput('请讲清 ' + target + ' 的作用、取值、删掉的后果和测法。');
+                        inputRef.current?.focus();
+                      }}
+                    >
+                      <option value="" disabled>选一个器件填入问题</option>
+                      {resolvedCtx.partOptions.map(p =>
+                        <option key={p.target} value={p.target}>{p.label}</option>
+                      )}
+                    </select>
+                  </div>
+                )}
                 <form
                   className="flex-row"
                   style={{ gap: '8px' }}
@@ -805,7 +870,9 @@ export const TutorDrawer: React.FC<TutorDrawerProps> = ({
                     className="input"
                     value={input}
                     onChange={(e) => setInput(e.target.value)}
-                    placeholder="输入不懂的地方，比如：为什么这里要加10k电阻？"
+                    ref={inputRef}
+                    aria-label="向助教提问"
+                    placeholder="例如，去掉这颗电阻会怎样？"
                   />
                   <button
                     type="submit"
@@ -819,7 +886,7 @@ export const TutorDrawer: React.FC<TutorDrawerProps> = ({
 
                 <div className="flex-between flex-wrap" style={{ marginTop: '8px', gap: '6px' }}>
                   <span style={{ fontSize: '11px', color: 'var(--muted)' }}>
-                    想直接来 Antigravity 问我？
+                    附本页资料和讲解要求
                   </span>
                   <button
                     type="button"
@@ -827,7 +894,7 @@ export const TutorDrawer: React.FC<TutorDrawerProps> = ({
                     onClick={handleCopyHandoff}
                   >
                     {copiedHandoff ? <Check size={12} /> : <Copy size={12} />}
-                    <span>{copiedHandoff ? '已复制，可粘回对话发我' : '复制带上下文提问'}</span>
+                    <span>{copiedHandoff ? '已复制，粘贴到对话即可' : '复制带上下文提问'}</span>
                   </button>
                 </div>
               </div>

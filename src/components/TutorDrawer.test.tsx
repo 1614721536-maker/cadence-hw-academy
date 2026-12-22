@@ -179,4 +179,36 @@ describe('TutorDrawer drag, resize, and reset interactions', () => {
     expect(chipTexts.some((t) => t?.includes('本专题'))).toBe(true);
     expect(chipTexts.some((t) => t?.includes('万用表测哪几个关键点'))).toBe(false);
   });
+  it('prepares single-part questions, remembers follow-ups and keeps identical refdes on different sheets separate', () => {
+    const pm = {section: 'circuits' as const, circuitBlockId: 'pmos-reverse' as const,
+      lessonId: 's0-1', projectId: 'proj-l0'};
+    act(() => root.render(<TutorDrawer studyContext={pm}/>));
+    act(() => container.querySelector<HTMLButtonElement>('.tutor-fab')!.click());
+    const pick = () => container.querySelector<HTMLSelectElement>('select[aria-label="选择要讲解的器件"]')!;
+    const input = () => container.querySelector<HTMLInputElement>('input[aria-label="向助教提问"]')!;
+    const send = () => act(() => container.querySelector<HTMLButtonElement>('button[aria-label="发送问题"]')!.click());
+    const lastReply = () => [...Array.from(container.querySelectorAll('.tutor-msg.assistant'))].pop()?.textContent;
+    act(() => {
+      pick().value = Array.from(pick().options).find(o => o.value.startsWith('F1'))!.value;
+      pick().dispatchEvent(new Event('change', {bubbles: true}));
+    });
+    expect(input().value).toContain('F1');
+    expect(container.querySelector('.tutor-msg.user')).toBeNull();
+    send();
+    expect(lastReply()).toContain('F1');
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input(), '那去掉它呢？');
+      input().dispatchEvent(new Event('input', {bubbles: true}));
+    });
+    send();
+    expect(lastReply()).toContain('F1');
+    act(() => root.render(<TutorDrawer studyContext={{...pm, section: 'projects'}}/>));
+    expect(container.querySelector('.tutor-msg.user')).toBeNull();
+    expect(pick().options.length).toBe(19);
+    act(() => container.querySelector<HTMLButtonElement>('.tutor-parts button')!.click());
+    expect(lastReply()).toContain('KEY_SIG');
+    act(() => root.render(<TutorDrawer studyContext={pm}/>));
+    expect(lastReply()).toContain('F1');
+    expect(lastReply()).not.toContain('KEY_SIG');
+  });
 });
