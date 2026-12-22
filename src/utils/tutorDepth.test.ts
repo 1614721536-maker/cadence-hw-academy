@@ -111,6 +111,11 @@ describe('按当前学习内容回答', () => {
     expect(check?.text).toContain('F1');
     expect(check?.text).toContain('1.4');
     expect(compareTutorReply('R1 为什么要接地？','R1 下拉。',pm)).toBeUndefined();
+
+    const buckCtx: StudyContext = { ...pm, circuitBlockId: 'buck-basic' };
+    const buckCheck = compareTutorReply(all, '已讲 U1、CIN、L1 和 CBST。', buckCtx);
+    expect(buckCheck?.label).not.toContain('C_BST');
+    expect(buckCheck?.label).toContain('R_EN1');
   });
 
   it('保留分压、增益表达式的运算顺序', () => {

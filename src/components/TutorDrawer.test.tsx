@@ -210,5 +210,21 @@ describe('TutorDrawer drag, resize, and reset interactions', () => {
     act(() => root.render(<TutorDrawer studyContext={pm}/>));
     expect(lastReply()).toContain('F1');
     expect(lastReply()).not.toContain('KEY_SIG');
+
+    // Follow-up pronouns must also retain underscored / non-digit refdes such as C_BST.
+    act(() => root.render(<TutorDrawer studyContext={{...pm, circuitBlockId: 'buck-basic'}}/>));
+    act(() => {
+      pick().value = 'C_BST';
+      pick().dispatchEvent(new Event('change', {bubbles: true}));
+    });
+    send();
+    expect(lastReply()).toContain('BST 与 SW');
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input(), '那去掉它呢？');
+      input().dispatchEvent(new Event('input', {bubbles: true}));
+    });
+    send();
+    expect(lastReply()).toContain('BST 与 SW');
+    expect(lastReply()).toContain('C_BST');
   });
 });

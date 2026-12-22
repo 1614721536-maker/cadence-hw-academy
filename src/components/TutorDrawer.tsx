@@ -335,14 +335,22 @@ export const TutorDrawer: React.FC<TutorDrawerProps> = ({
   const lastQuestion = [...messages].reverse().find(m => m.role === 'user')?.text ?? '';
   const contextualQuestion = (text: string) => {
     const q = text.trim();
-    if (!resolvedCtx.partOptions || !/它|这[个颗只]|那[个颗只]|^那.{0,3}(去掉|拆掉|换成|改成|短路|开路)/.test(q)) return q;
-    const ref = /\b[A-Za-z]{1,5}\d+[A-Za-z]?\b/g;
-    const previous = [...new Set(lastQuestion.match(ref) ?? [])];
-    return previous.length === 1 && !ref.test(q) ? '关于 ' + previous[0] + '，' + q : q;
+    const options = resolvedCtx.partOptions;
+    if (!options?.length || !/它|这[个颗只]|那[个颗只]|^那.{0,3}(去掉|拆掉|换成|改成|短路|开路)/.test(q)) return q;
+    const hasTarget = (src: string, target: string) => {
+      if (/[\u4e00-\u9fff]/.test(target)) return src.includes(target);
+      const escaped = target.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      return new RegExp(`(?:^|[^A-Za-z0-9_])${escaped}(?=$|[^A-Za-z0-9_])`, 'i').test(src);
+    };
+    const refToken = /\b(?:[A-Za-z]{1,5}_[A-Za-z0-9_]+|[A-Za-z]{1,5}\d+[A-Za-z]?)\b/g;
+    if (options.some((p) => hasTarget(q, p.target)) || refToken.test(q)) return q;
+    const prevTargets = [...new Set(options.filter((p) => hasTarget(lastQuestion, p.target)).map((p) => p.target))];
+    const prevRefs = prevTargets.length ? prevTargets : [...new Set(lastQuestion.match(refToken) ?? [])];
+    return prevRefs.length === 1 ? '关于 ' + prevRefs[0] + '，' + q : q;
   };
 
   const handleSend = async (rawQuestion?: string) => {
-    const q = rawQuestion ?? contextualQuestion(input);
+    const q = (rawQuestion ?? contextualQuestion(input)).trim();
     if (!q || loading) return;
 
     const userMsg: TutorMessage = {

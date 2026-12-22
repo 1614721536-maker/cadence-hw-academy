@@ -1112,8 +1112,13 @@ export function compareTutorReply(question: string, reply: string, ctx: StudyCon
   const parts = resolved.partOptions;
   if (!parts?.length) return;
   const named = new Set(reply.toUpperCase().match(/[A-Z][A-Z0-9_]*/g));
-  const missing = parts.map(p => p.target.toUpperCase())
-    .filter(t => /^[A-Z][A-Z0-9_]*\d[A-Z]?$/.test(t) && !named.has(t));
+  const isPartToken = /^(?:[A-Z]{1,4}_[A-Z0-9_]+|[A-Z][A-Z0-9_]*\d[A-Z]?|CIN|COUT|RTOP|RBOT|TVS|MOV|RCD|CMC)$/;
+  const missing = parts
+    .map((p) => p.target)
+    .filter((raw) => {
+      const t = raw.toUpperCase();
+      return isPartToken.test(t) && !named.has(t) && !named.has(t.replace(/_/g, ''));
+    });
   const label = missing.length
     ? '回答未点名 ' + missing.slice(0, 4).join('、') + (missing.length > 4 ? ' 等' : '') + ' · 展开课件补讲'
     : '展开课件，逐件核对';

@@ -565,6 +565,7 @@ export const CompositeCircuitsView: React.FC<CompositeCircuitsViewProps> = ({
               <button
                 type="button"
                 className="btn btn-sm"
+                style={{ padding: '2px 8px', fontSize: '11.5px' }}
                 onClick={() => onAskTutor('请讲清 ' + focusedPartRef + ' 的作用、取值、删掉的后果和测法。')}
               >
                 讲解 {focusedPartRef}
