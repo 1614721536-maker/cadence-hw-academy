@@ -25,12 +25,24 @@ import { QUIZ_QUESTIONS } from '../data/quiz';
 export type TutorProvider = 'offline' | 'gemini' | 'openai-compat';
 export type TutorDepth = 'practical' | 'deep';
 
+export interface TutorWebSource {
+  title: string;
+  url: string;
+}
+
+export interface RemoteTutorResult {
+  text: string;
+  sources?: TutorWebSource[];
+  searched?: boolean;
+}
+
 export interface TutorConfig {
   provider: TutorProvider;
   apiKey: string;
   baseUrl: string;
   model: string;
   depth?: TutorDepth;
+  webSearch?: boolean;
 }
 
 export interface TutorMessage {
@@ -38,6 +50,7 @@ export interface TutorMessage {
   role: 'user' | 'assistant';
   text: string;
   sourceLabel?: string;
+  sources?: TutorWebSource[];
   comparison?: { label: string; text: string };
   createdAt: string;
 }
@@ -71,6 +84,7 @@ export const DEFAULT_TUTOR_CONFIG: TutorConfig = {
   baseUrl: 'https://api.siliconflow.cn/v1',
   model: 'Qwen/Qwen2.5-7B-Instruct',
   depth: 'practical',
+  webSearch: false,
 };
 
 export const AI_PROVIDER_PRESETS: {
@@ -81,6 +95,7 @@ export const AI_PROVIDER_PRESETS: {
   baseUrl: string;
   model: string;
   hint: string;
+  supportsWebSearch?: boolean;
 }[] = [
   {
     id: 'siliconflow-free',
@@ -89,7 +104,7 @@ export const AI_PROVIDER_PRESETS: {
     provider: 'openai-compat',
     baseUrl: 'https://api.siliconflow.cn/v1',
     model: 'Qwen/Qwen2.5-7B-Instruct',
-    hint: '推荐！国内免代理直连 + 支持 iPad 浏览器跨域（CORS）。去 cloud.siliconflow.cn 注册后创建 API Key（sk-...），该模型常年免费或用赠送额度即可调用。',
+    hint: '推荐！国内免代理直连 + 支持 iPad 浏览器跨域（CORS）。去 cloud.siliconflow.cn 注册后创建 API Key（sk-...），该模型常年免费或用赠送额度即可调用（纯推理接口，不支持实时联网）。',
   },
   {
     id: 'siliconflow-ds',
@@ -98,16 +113,27 @@ export const AI_PROVIDER_PRESETS: {
     provider: 'openai-compat',
     baseUrl: 'https://api.siliconflow.cn/v1',
     model: 'deepseek-ai/DeepSeek-V3',
-    hint: '推荐！通过硅基流动调用满血版 DeepSeek-V3，国内直连且原生支持浏览器跨域，可用新注册赠送余额直接体验。',
+    hint: '推荐！通过硅基流动调用满血版 DeepSeek-V3，国内直连且原生支持浏览器跨域（纯推理接口，不支持实时联网）。',
   },
   {
     id: 'gemini',
-    shortLabel: 'Gemini(免费)',
-    label: 'Google Gemini（官方免费层 · 需代理）',
+    shortLabel: 'Gemini(免费·可联网)',
+    label: 'Google Gemini（官方免费层 · 原生联网）',
     provider: 'gemini',
     baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
     model: 'gemini-flash-latest',
-    hint: 'Google AI Studio（aistudio.google.com/apikey）免费领 Key（AIza...），原生支持浏览器直连；需开美/日/新等非香港节点代理。',
+    supportsWebSearch: true,
+    hint: '推荐联网！去 Google AI Studio（aistudio.google.com/apikey）免费领 Key（AIza...），原生支持浏览器直连与 Google 实时联网搜索（附来源链接）；需开美/日/新等非香港节点代理。',
+  },
+  {
+    id: 'openrouter-ds',
+    shortLabel: 'OpenRouter(DeepSeek可联网)',
+    label: 'OpenRouter DeepSeek（原生跨域 · 可联网）',
+    provider: 'openai-compat',
+    baseUrl: 'https://openrouter.ai/api/v1',
+    model: 'deepseek/deepseek-chat',
+    supportsWebSearch: true,
+    hint: '想用 DeepSeek 并支持实时联网搜索？去 openrouter.ai 创建 Key（sk-or-...），开启下方「实时联网搜索」会自动走 :online 联网检索并返回来源链接（需代理，联网按次少量计费）。',
   },
   {
     id: 'deepseek',
@@ -116,7 +142,7 @@ export const AI_PROVIDER_PRESETS: {
     provider: 'openai-compat',
     baseUrl: 'https://api.deepseek.com/v1',
     model: 'deepseek-chat',
-    hint: 'DeepSeek 官方需先少量充值；注意：若在 Safari 纯网页遇到浏览器 CORS 跨域拦截，建议直接改用上面的「硅基DeepSeek」预设。',
+    hint: 'DeepSeek 官方 API 为纯推理接口，本身不带搜索引擎；如需联网请改用「Gemini(免费·可联网)」或「OpenRouter(DeepSeek可联网)」。若纯网页遇到 CORS 拦截可改用「硅基DeepSeek」。',
   },
   {
     id: 'qwen',
@@ -125,7 +151,8 @@ export const AI_PROVIDER_PRESETS: {
     provider: 'openai-compat',
     baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
     model: 'qwen-plus',
-    hint: '阿里云百炼新人送免费额度；若纯网页浏览器遇到 CORS 跨域拦截，建议改用上面的「硅基流动」预设。',
+    supportsWebSearch: true,
+    hint: '阿里云百炼支持 enable_search 参数，但纯静态网页直连可能受浏览器 CORS 拦截；若无法直连请改用「Gemini(免费·可联网)」或「OpenRouter(DeepSeek可联网)」。',
   },
   {
     id: 'openai',
@@ -134,9 +161,54 @@ export const AI_PROVIDER_PRESETS: {
     provider: 'openai-compat',
     baseUrl: 'https://api.openai.com/v1',
     model: 'gpt-4o-mini',
-    hint: '可自由修改 Base URL 和 Model 为任意支持浏览器 CORS 的 OpenAI 兼容地址。',
+    hint: '可自由修改 Base URL 和 Model 为任意支持浏览器 CORS 的 OpenAI 兼容地址（若填 OpenRouter 或支持 :online 的中转地址，将自动支持联网开关）。',
   },
 ];
+
+export interface WebSearchSupport {
+  supported: boolean;
+  mode: 'gemini' | 'openrouter' | 'dashscope' | 'none';
+  label: string;
+  hint: string;
+}
+
+export function getWebSearchSupport(
+  cfg: Pick<TutorConfig, 'provider' | 'baseUrl' | 'model'>
+): WebSearchSupport {
+  if (cfg.provider === 'gemini') {
+    return {
+      supported: true,
+      mode: 'gemini',
+      label: 'Google 实时联网',
+      hint: '开启后自动调用 Gemini 原生 Google Search 检索并返回参考来源链接（需非香港节点代理）。',
+    };
+  }
+  if (cfg.provider === 'openai-compat') {
+    const base = (cfg.baseUrl || '').trim();
+    if (/openrouter\.ai/i.test(base)) {
+      return {
+        supported: true,
+        mode: 'openrouter',
+        label: 'OpenRouter :online 联网',
+        hint: '开启后自动给模型附加 :online 联网检索（如 deepseek/deepseek-chat:online）并返回来源链接。',
+      };
+    }
+    if (/dashscope\.aliyuncs\.com/i.test(base)) {
+      return {
+        supported: true,
+        mode: 'dashscope',
+        label: '百炼 enable_search',
+        hint: '开启后向接口传递 enable_search: true（注：纯前端直连百炼可能被浏览器 CORS 拦截）。',
+      };
+    }
+  }
+  return {
+    supported: false,
+    mode: 'none',
+    label: '当前接口不支持联网',
+    hint: 'DeepSeek 官方 / 硅基流动等纯推理 API 本身不带搜索引擎。要联网搜手册或引脚标准，请切到「Gemini(免费·可联网)」或「OpenRouter(DeepSeek可联网)」。',
+  };
+}
 
 export function loadTutorConfig(): TutorConfig {
   try {
@@ -161,6 +233,7 @@ export function loadTutorConfig(): TutorConfig {
             ? 'gemini-flash-latest'
             : DEFAULT_TUTOR_CONFIG.model,
       depth: parsed.depth === 'deep' ? 'deep' : 'practical',
+      webSearch: parsed.webSearch === true,
     };
   } catch {
     return { ...DEFAULT_TUTOR_CONFIG };
@@ -1077,14 +1150,20 @@ function wantsFullExplanation(question: string, depth: TutorDepth) {
 export function buildTutorSystemPrompt(
   question: string,
   ctx: StudyContext,
-  depth: TutorDepth = 'practical'
+  depth: TutorDepth = 'practical',
+  webSearch = false
 ): string {
   const resolved = resolveStudyContext(ctx, question);
   const detailed = wantsFullExplanation(question, depth);
   const full = /每个|每一|逐个|逐件|逐一|整图|整张|整套|所有|全部/.test(question);
   return [
     '你是 Cadence 硬件学习网站的中文助教。学生会修板，想学会独立读图、计算、设计和排查。先用一两句直接回答这次的问题，然后用图上真实连接证明。讲完应当能预测改一颗元件后哪一个节点先变，为什么。',
-    '只使用本页资料和学生明确给出的条件。先核对位号、型号和网络。区分课件给定、计算、推断和实测。典型值不等于实测。若资料矛盾或缺连接、工况、额定值，标出缺口及其影响，给出条件式推导，不能编造位号、脚号、手册页码或测量结果。',
+    '涉及当前板卡的位号、连线、工况和实测时，严格以本页课件和学生明确给出的条件为准，不能编造本页没有的位号、连线、手册页码或实测结果。若学生追问通用接口标准、协议规范、连接器引脚定义或本页未列出的器件资料，可以结合通用工程知识补充讲解，但须明确注明属于「通用标准/背景知识，非本页给定，具体型号以官方数据手册为准」。先核对位号、型号和网络，区分课件给定、计算、推断和实测；典型值不等于实测；缺条件时标出缺口并给出条件式推导。',
+    ...(webSearch
+      ? [
+          '当前已开启实时联网搜索：当学生要求查标准规范、引脚定义、器件数据手册参数或本页未给出的外部资料时，优先检索原厂数据手册与权威标准文档后结合本页电路作答，并明确区分「本页课件给定」与「联网检索来源」，严禁将网搜通用资料混充为当前板卡的实测读数。',
+        ]
+      : []),
     '学生点名单颗时，先讲该器件两端或关键引脚和直接相关的前后级，沿那条支路深挖，其他部分只交代必要关系。若问操作、软件、题目，先解决相应任务，不生套整板讲解。严禁只用生活比喻或“滤波、保护、限流”标签代替推导。',
     '电路讲解要做到以下几点。',
     '1. 工作原理。说清输入、输出、负载和参考地。按实际工况分别追踪上电、稳态、切换或异常，写出电源经过哪些器件、从哪里回到源头。区分控制信号和负载电流。每一步交代触发条件、导通或截止、节点怎样变化、怎样引起下一步。遇反馈就举一次扰动并追到新的平衡。',
@@ -1131,23 +1210,60 @@ function finishTutorReply(text: string, truncated: boolean) {
     : '');
 }
 
+function safeExternalUrl(raw?: string): string | null {
+  if (!raw || typeof raw !== 'string') return null;
+  try {
+    const parsed = new URL(raw.trim());
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return parsed.href;
+    }
+  } catch {
+    // Ignore malformed URLs
+  }
+  return null;
+}
+
+function dedupeSources(items: TutorWebSource[]): TutorWebSource[] {
+  const seen = new Set<string>();
+  const out: TutorWebSource[] = [];
+  for (const item of items) {
+    const url = safeExternalUrl(item.url);
+    if (!url || seen.has(url)) continue;
+    seen.add(url);
+    let title = (item.title || '').trim();
+    if (!title) {
+      try {
+        title = new URL(url).hostname;
+      } catch {
+        title = url;
+      }
+    }
+    out.push({ title, url });
+    if (out.length >= 6) break;
+  }
+  return out;
+}
+
 /**
- * Call user-configured live LLM API (Gemini or OpenAI-compatible) directly from browser.
+ * Call user-configured live LLM API (Gemini or OpenAI-compatible) directly from browser,
+ * returning cleaned text plus optional web-search citations when native search is enabled.
  */
-export async function askRemoteTutor(
+export async function askRemoteTutorDetailed(
   question: string,
   history: TutorMessage[],
   ctx: StudyContext,
   config: TutorConfig
-): Promise<string> {
+): Promise<RemoteTutorResult> {
   const apiKey = config.apiKey.trim();
   if (!apiKey) {
     throw new Error('尚未填写 API Key，请点右上角 ⚙ 填入你的 Key，或切回“离线助教模式”。');
   }
 
   const depth: TutorDepth = config.depth === 'deep' ? 'deep' : 'practical';
+  const support = getWebSearchSupport(config);
+  const useWebSearch = Boolean(config.webSearch) && support.supported;
   const outputLimit = wantsFullExplanation(question, depth) ? 4096 : 1800;
-  const systemPrompt = buildTutorSystemPrompt(question, ctx, depth);
+  const systemPrompt = buildTutorSystemPrompt(question, ctx, depth, useWebSearch);
 
   // Drop synthetic welcome/clear messages and ensure history starts with a user turn (required by Gemini API)
   const cleanHistory = history
@@ -1182,16 +1298,21 @@ export async function askRemoteTutor(
       }
     }
 
+    const payload: Record<string, unknown> = {
+      system_instruction: { parts: [{ text: systemPrompt }] },
+      contents,
+      generationConfig: { temperature: 0.35, maxOutputTokens: outputLimit },
+    };
+    if (useWebSearch) {
+      payload.tools = [{ google_search: {} }];
+    }
+
     let res: Response;
     try {
       res = await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          system_instruction: { parts: [{ text: systemPrompt }] },
-          contents,
-          generationConfig: { temperature: 0.35, maxOutputTokens: outputLimit },
-        }),
+        body: JSON.stringify(payload),
       });
     } catch {
       throw new Error('无法连接 Gemini（请确认已开美/日/新等非香港节点代理，或改用国内直连的「硅基流动」预设）。');
@@ -1203,17 +1324,39 @@ export async function askRemoteTutor(
     }
 
     const data = (await res.json()) as {
-      candidates?: { finishReason?: string; content?: { parts?: { text?: string }[] } }[];
+      candidates?: {
+        finishReason?: string;
+        content?: { parts?: { text?: string }[] };
+        groundingMetadata?: {
+          groundingChunks?: { web?: { uri?: string; title?: string } }[];
+        };
+      }[];
     };
-    const reply = data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('').trim();
+    const candidate = data.candidates?.[0];
+    const reply = candidate?.content?.parts?.map((p) => p.text ?? '').join('').trim();
     if (!reply) throw new Error('Gemini 未返回有效文本内容，请重试。');
-    return finishTutorReply(reply, data.candidates?.[0]?.finishReason === 'MAX_TOKENS');
+    const rawSources = (candidate?.groundingMetadata?.groundingChunks ?? [])
+      .map((chunk) => ({
+        title: chunk.web?.title ?? '',
+        url: chunk.web?.uri ?? '',
+      }))
+      .filter((s) => s.url);
+    const sources = dedupeSources(rawSources);
+    return {
+      text: finishTutorReply(reply, candidate?.finishReason === 'MAX_TOKENS'),
+      sources: sources.length ? sources : undefined,
+      searched: useWebSearch,
+    };
   }
 
-  // OpenAI-compatible protocol (SiliconFlow / DeepSeek / Qwen / OpenAI / custom)
+  // OpenAI-compatible protocol (SiliconFlow / OpenRouter / DeepSeek / Qwen / OpenAI / custom)
   const base = (config.baseUrl.trim() || 'https://api.siliconflow.cn/v1').replace(/\/+$/, '');
   const url = base.endsWith('/chat/completions') ? base : `${base}/chat/completions`;
-  const model = config.model.trim() || 'Qwen/Qwen2.5-7B-Instruct';
+  const rawModel = config.model.trim() || 'Qwen/Qwen2.5-7B-Instruct';
+  const effectiveModel =
+    support.mode === 'openrouter' && useWebSearch && !rawModel.endsWith(':online')
+      ? `${rawModel}:online`
+      : rawModel;
 
   const messages = [
     { role: 'system', content: systemPrompt },
@@ -1221,24 +1364,38 @@ export async function askRemoteTutor(
     { role: 'user', content: question },
   ];
 
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    Authorization: `Bearer ${apiKey}`,
+  };
+  if (support.mode === 'openrouter') {
+    headers['HTTP-Referer'] =
+      typeof location !== 'undefined' && location.origin && location.origin !== 'null'
+        ? location.origin
+        : 'https://1614721536-maker.github.io';
+    headers['X-Title'] = 'Cadence Hardware Academy';
+  }
+
+  const body: Record<string, unknown> = {
+    model: effectiveModel,
+    messages,
+    temperature: 0.35,
+    max_tokens: outputLimit,
+  };
+  if (support.mode === 'dashscope' && useWebSearch) {
+    body.enable_search = true;
+  }
+
   let res: Response;
   try {
     res = await fetch(url, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${apiKey}`,
-      },
-      body: JSON.stringify({
-        model,
-        messages,
-        temperature: 0.35,
-        max_tokens: outputLimit,
-      }),
+      headers,
+      body: JSON.stringify(body),
     });
   } catch {
     throw new Error(
-      '浏览器请求被网络或跨域（CORS）拦截。纯静态网页国内直连请优先点选「硅基流动(免费)」或「硅基DeepSeek」预设！'
+      '浏览器请求被网络或跨域（CORS）拦截。纯静态网页国内直连请优先点选「硅基流动(免费)」或「硅基DeepSeek」预设；需实时联网请用「Gemini(免费·可联网)」或「OpenRouter(DeepSeek可联网)」。'
     );
   }
 
@@ -1248,11 +1405,54 @@ export async function askRemoteTutor(
   }
 
   const data = (await res.json()) as {
-    choices?: { finish_reason?: string; message?: { content?: string } }[];
+    citations?: string[];
+    choices?: {
+      finish_reason?: string;
+      message?: {
+        content?: string;
+        annotations?: {
+          type?: string;
+          url?: string;
+          title?: string;
+          url_citation?: { url?: string; title?: string };
+        }[];
+      };
+    }[];
   };
-  const reply = data.choices?.[0]?.message?.content?.trim();
+  const choice = data.choices?.[0];
+  const reply = choice?.message?.content?.trim();
   if (!reply) throw new Error('模型未返回有效文本内容，请重试。');
-  return finishTutorReply(reply, data.choices?.[0]?.finish_reason === 'length');
+
+  const rawSources: TutorWebSource[] = [];
+  for (const ann of choice?.message?.annotations ?? []) {
+    if (ann.type === 'url_citation') {
+      const citationUrl = ann.url_citation?.url ?? ann.url ?? '';
+      const citationTitle = ann.url_citation?.title ?? ann.title ?? '';
+      if (citationUrl) rawSources.push({ title: citationTitle, url: citationUrl });
+    }
+  }
+  for (const cit of data.citations ?? []) {
+    if (typeof cit === 'string' && cit) rawSources.push({ title: '', url: cit });
+  }
+  const sources = dedupeSources(rawSources);
+  return {
+    text: finishTutorReply(reply, choice?.finish_reason === 'length'),
+    sources: sources.length ? sources : undefined,
+    searched: useWebSearch || rawModel.endsWith(':online'),
+  };
+}
+
+/**
+ * Call user-configured live LLM API (Gemini or OpenAI-compatible) directly from browser.
+ */
+export async function askRemoteTutor(
+  question: string,
+  history: TutorMessage[],
+  ctx: StudyContext,
+  config: TutorConfig
+): Promise<string> {
+  const result = await askRemoteTutorDetailed(question, history, ctx, config);
+  return result.text;
 }
 
 export function buildCopyableHandoffPrompt(question: string, ctx: StudyContext, depth: TutorDepth = 'practical'): string {

@@ -227,4 +227,37 @@ describe('TutorDrawer drag, resize, and reset interactions', () => {
     expect(lastReply()).toContain('BST 与 SW');
     expect(lastReply()).toContain('C_BST');
   });
+
+  it('shows web search toggle for supported providers and guides unsupported ones to presets', () => {
+    localStorage.setItem(
+      'cadence-hw-academy:tutor-config:v1',
+      JSON.stringify({
+        provider: 'openai-compat',
+        apiKey: 'sk-test-key',
+        baseUrl: 'https://api.deepseek.com/v1',
+        model: 'deepseek-chat',
+        depth: 'practical',
+        webSearch: false,
+      })
+    );
+    const ctx = { section: 'composite' as const, compositeCircuitId: 'comp-mcu-usbc-powerpath' as const, lessonId: 's0-1', circuitBlockId: 'pmos-reverse' as const, projectId: 'proj-l0' };
+    act(() => root.render(<TutorDrawer studyContext={ctx} />));
+    act(() => container.querySelector<HTMLButtonElement>('.tutor-fab')!.click());
+
+    // Unsupported provider shows "不可联网(切预设)" button that opens settings
+    const unsupportedBtn = container.querySelector<HTMLButtonElement>('button[aria-label="查看可联网模型设置"]')!;
+    expect(unsupportedBtn.textContent).toContain('不可联网');
+    act(() => unsupportedBtn.click());
+    expect(container.textContent).toContain('DeepSeek 官方 / 硅基流动等纯推理 API 本身不带搜索引擎');
+
+    // Clicking "切到 Gemini(免费·可联网)" switches preset and enables webSearch
+    const switchBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('切到 Gemini(免费·可联网)')
+    )!;
+    act(() => switchBtn.click());
+    const toggleBtn = container.querySelector<HTMLButtonElement>('button[aria-label="切换实时联网搜索"]')!;
+    expect(toggleBtn.textContent).toContain('联网: 开');
+    act(() => toggleBtn.click());
+    expect(toggleBtn.textContent).toContain('联网: 关');
+  });
 });

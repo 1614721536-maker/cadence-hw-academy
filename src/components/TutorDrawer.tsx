@@ -3,6 +3,8 @@ import {
   Bot,
   Check,
   Copy,
+  ExternalLink,
+  Globe,
   GripHorizontal,
   Loader2,
   MessageCircleQuestion,
@@ -19,8 +21,10 @@ import {
   AI_PROVIDER_PRESETS,
   answerOfflineQuestion,
   askRemoteTutor,
+  askRemoteTutorDetailed,
   buildCopyableHandoffPrompt,
   compareTutorReply,
+  getWebSearchSupport,
   loadTutorConfig,
   resolveStudyContext,
   saveTutorConfig,
@@ -293,6 +297,8 @@ export const TutorDrawer: React.FC<TutorDrawerProps> = ({
   }, [pendingPrompt, loading]);
 
   const isLiveAiEnabled = config.provider !== 'offline' && config.apiKey.trim().length > 0;
+  const webSearchSupport = useMemo(() => getWebSearchSupport(config), [config]);
+  const webSearchActive = Boolean(config.webSearch) && webSearchSupport.supported;
 
   const updateConfig = (next: TutorConfig) => {
     setConfig(next);
@@ -320,8 +326,11 @@ export const TutorDrawer: React.FC<TutorDrawerProps> = ({
     setTestingConn(true);
     setTestResult(null);
     try {
-      await askRemoteTutor('请只回复四个字：连接成功', [], studyContext, config);
-      setTestResult({ ok: true, msg: `连接成功！已接通 ${config.model}，可以返回直接提问。` });
+      await askRemoteTutor('请只回复四个字：连接成功', [], studyContext, { ...config, webSearch: false });
+      setTestResult({
+        ok: true,
+        msg: `连接成功！已接通 ${config.model}${webSearchActive ? `（已启用${webSearchSupport.label}）` : ''}，可以返回直接提问。`,
+      });
     } catch (err) {
       setTestResult({
         ok: false,
@@ -380,15 +389,16 @@ export const TutorDrawer: React.FC<TutorDrawerProps> = ({
 
     setLoading(true);
     try {
-      const reply = await askRemoteTutor(q, messages, studyContext, config);
+      const result = await askRemoteTutorDetailed(q, messages, studyContext, config);
       setMessages((prev) => [
         ...prev,
         {
           id: `a-${Date.now() + 1}`,
           role: 'assistant',
-          text: reply,
-          comparison: compareTutorReply(q, reply, studyContext),
-          sourceLabel: `AI 导师 · ${config.model}`,
+          text: result.text,
+          sources: result.sources,
+          comparison: compareTutorReply(q, result.text, studyContext),
+          sourceLabel: `AI 导师 · ${config.model}${result.searched ? ' · 已联网' : ''}`,
           createdAt: new Date().toISOString(),
         },
       ]);
@@ -516,7 +526,7 @@ export const TutorDrawer: React.FC<TutorDrawerProps> = ({
                     <>
                       <Wifi size={11} className="text-green" style={{ flexShrink: 0 }} />
                       <span className="text-green" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                        AI 已接入 · {config.model}
+                        AI 已接入 · {config.model}{webSearchActive ? ' · 联网开' : ''}
                       </span>
                     </>
                   ) : (
@@ -593,29 +603,56 @@ export const TutorDrawer: React.FC<TutorDrawerProps> = ({
                 overflow: 'hidden',
                 textOverflow: 'ellipsis',
                 whiteSpace: 'nowrap',
-                flex: 1,
+                flex: '1 1 96px',
+                minWidth: '96px',
               }}
             >
               {resolvedCtx.title}
             </span>
             {isLiveAiEnabled && (
-              <div className="tutor-depth-toggle" role="group" aria-label="讲解深度切换">
-                <button
-                  type="button"
-                  className={`tutor-depth-btn ${(config.depth ?? 'practical') === 'practical' ? 'active' : ''}`}
-                  onClick={() => updateConfig({ ...config, depth: 'practical' })}
-                  title="透彻拆解工作原理、每个器件作用、删掉后果与排查要点（推荐）"
-                >
-                  原理拆解
-                </button>
-                <button
-                  type="button"
-                  className={`tutor-depth-btn ${config.depth === 'deep' ? 'active' : ''}`}
-                  onClick={() => updateConfig({ ...config, depth: 'deep' })}
-                  title="深挖底层物理机理、临界边界、寄生参数与失效机制"
-                >
-                  深度机理
-                </button>
+              <div className="flex-row" style={{ gap: '6px', flexShrink: 0 }}>
+                {webSearchSupport.supported ? (
+                  <button
+                    type="button"
+                    className={`tutor-web-btn${webSearchActive ? ' active' : ''}`}
+                    aria-pressed={webSearchActive}
+                    aria-label="切换实时联网搜索"
+                    title={webSearchSupport.hint}
+                    onClick={() => updateConfig({ ...config, webSearch: !config.webSearch })}
+                  >
+                    <Globe size={11} />
+                    <span>{webSearchActive ? '联网: 开' : '联网: 关'}</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="tutor-web-btn unsupported"
+                    aria-label="查看可联网模型设置"
+                    title={webSearchSupport.hint}
+                    onClick={() => setShowSettings(true)}
+                  >
+                    <Globe size={11} />
+                    <span>不可联网(切预设)</span>
+                  </button>
+                )}
+                <div className="tutor-depth-toggle" role="group" aria-label="讲解深度切换">
+                  <button
+                    type="button"
+                    className={`tutor-depth-btn ${(config.depth ?? 'practical') === 'practical' ? 'active' : ''}`}
+                    onClick={() => updateConfig({ ...config, depth: 'practical' })}
+                    title="透彻拆解工作原理、每个器件作用、删掉后果与排查要点（推荐）"
+                  >
+                    原理拆解
+                  </button>
+                  <button
+                    type="button"
+                    className={`tutor-depth-btn ${config.depth === 'deep' ? 'active' : ''}`}
+                    onClick={() => updateConfig({ ...config, depth: 'deep' })}
+                    title="深挖底层物理机理、临界边界、寄生参数与失效机制"
+                  >
+                    深度机理
+                  </button>
+                </div>
               </div>
             )}
           </div>
@@ -653,6 +690,7 @@ export const TutorDrawer: React.FC<TutorDrawerProps> = ({
                         provider: 'gemini',
                         baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
                         model: config.model.includes('gemini') ? config.model : 'gemini-flash-latest',
+                        webSearch: config.provider === 'gemini' ? config.webSearch : true,
                       })
                     }
                   >
@@ -679,6 +717,7 @@ export const TutorDrawer: React.FC<TutorDrawerProps> = ({
                                 provider: preset.provider,
                                 baseUrl: preset.baseUrl,
                                 model: preset.model,
+                                webSearch: Boolean(preset.supportsWebSearch),
                               })
                             }
                           >
@@ -724,6 +763,55 @@ export const TutorDrawer: React.FC<TutorDrawerProps> = ({
                       onChange={(e) => updateConfig({ ...config, baseUrl: e.target.value })}
                     />
                   </label>
+
+                  <div className="field">
+                    <span className="field-label">实时联网搜索（查标准 / 数据手册 / 引脚表）</span>
+                    {webSearchSupport.supported ? (
+                      <div className="stack-sm">
+                        <button
+                          type="button"
+                          className={`btn btn-sm ${webSearchActive ? 'btn-success' : ''}`}
+                          aria-pressed={webSearchActive}
+                          onClick={() => updateConfig({ ...config, webSearch: !config.webSearch })}
+                        >
+                          <Globe size={13} />
+                          <span>
+                            {webSearchActive
+                              ? `已开启：${webSearchSupport.label}（点击关闭）`
+                              : `未开启：点击启用 ${webSearchSupport.label}`}
+                          </span>
+                        </button>
+                        <div className="text-muted" style={{ fontSize: '11.5px', lineHeight: 1.55 }}>
+                          {webSearchSupport.hint}
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="callout callout-amber stack-sm" style={{ fontSize: '12px' }}>
+                        <div>{webSearchSupport.hint}</div>
+                        <div className="flex-row flex-wrap" style={{ gap: '6px' }}>
+                          {AI_PROVIDER_PRESETS.filter((p) => p.id === 'gemini' || p.id === 'openrouter-ds').map((p) => (
+                            <button
+                              key={p.id}
+                              type="button"
+                              className="btn btn-sm"
+                              onClick={() =>
+                                updateConfig({
+                                  ...config,
+                                  provider: p.provider,
+                                  baseUrl: p.baseUrl,
+                                  model: p.model,
+                                  webSearch: true,
+                                })
+                              }
+                            >
+                              <Globe size={12} />
+                              <span>切到 {p.shortLabel}</span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
 
                   {testResult && (
                     <div
@@ -792,6 +880,28 @@ export const TutorDrawer: React.FC<TutorDrawerProps> = ({
                           </div>
                         );
                       })}
+                      {m.sources && m.sources.length > 0 && (
+                        <div className="tutor-sources">
+                          <div className="tutor-sources-head">
+                            <Globe size={11} />
+                            <span>联网参考来源</span>
+                          </div>
+                          <div className="tutor-sources-list">
+                            {m.sources.map((src) => (
+                              <a
+                                key={src.url}
+                                href={src.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="tutor-source-link"
+                              >
+                                <ExternalLink size={11} style={{ flexShrink: 0 }} />
+                                <span>{src.title}</span>
+                              </a>
+                            ))}
+                          </div>
+                        </div>
+                      )}
                       {m.comparison && (
                         <details className="tutor-comparison">
                           <summary>{m.comparison.label}</summary>

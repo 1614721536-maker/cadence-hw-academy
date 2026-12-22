@@ -6,8 +6,8 @@ import { COMPOSITE_CIRCUITS } from '../data/compositeCircuits';
 import { COMPOSITE_SINGLE_PARTS } from '../data/compositePartValues';
 import { LEVEL_ZERO_BOM } from '../data/levelZeroBom';
 import {
-  answerOfflineQuestion, askRemoteTutor, buildCopyableHandoffPrompt, buildTutorSystemPrompt,
-  cleanTutorReplyText, compareTutorReply, resolveStudyContext, type StudyContext,
+  answerOfflineQuestion, askRemoteTutor, askRemoteTutorDetailed, buildCopyableHandoffPrompt, buildTutorSystemPrompt,
+  cleanTutorReplyText, compareTutorReply, getWebSearchSupport, resolveStudyContext, type StudyContext,
 } from './tutor';
 
 const pm: StudyContext = {
@@ -138,5 +138,96 @@ describe('按当前学习内容回答', () => {
     expect(reply).toContain('已讲 Q1');
     expect(reply).toContain('截断');
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('允许补充通用标准知识且支持 Gemini / OpenRouter 原生联网检索并过滤不安全链接', async () => {
+    const prompt = buildTutorSystemPrompt('USB-C 公头脚位怎么定义？', sys, 'practical', true);
+    expect(prompt).toContain('通用标准/背景知识');
+    expect(prompt).toContain('实时联网搜索');
+
+    expect(getWebSearchSupport({ provider: 'gemini', baseUrl: 'https://generativelanguage.googleapis.com/v1beta', model: 'gemini-flash-latest' }).mode).toBe('gemini');
+    expect(getWebSearchSupport({ provider: 'openai-compat', baseUrl: 'https://openrouter.ai/api/v1', model: 'deepseek/deepseek-chat' }).mode).toBe('openrouter');
+    expect(getWebSearchSupport({ provider: 'openai-compat', baseUrl: 'https://api.deepseek.com/v1', model: 'deepseek-chat' }).supported).toBe(false);
+
+    // 1. Gemini native google_search + groundingChunks citation extraction & XSS filtering
+    const geminiFetch = vi.fn(async (_url: string, _options: RequestInit) => ({
+      ok: true,
+      json: async () => ({
+        candidates: [{
+          finishReason: 'STOP',
+          content: { parts: [{ text: 'USB-C 公头仅有一根 CC 与一根 VCONN。' }] },
+          groundingMetadata: {
+            groundingChunks: [
+              { web: { uri: 'https://www.usb.org/spec', title: 'USB-IF Spec' } },
+              { web: { uri: 'https://www.usb.org/spec', title: 'Duplicate Spec' } },
+              { web: { uri: 'javascript:alert(1)', title: 'Bad Link' } },
+            ],
+          },
+        }],
+      }),
+    }));
+    vi.stubGlobal('fetch', geminiFetch);
+    const gRes = await askRemoteTutorDetailed('USB-C 公头脚位？', [], sys, {
+      provider: 'gemini',
+      baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
+      model: 'gemini-flash-latest',
+      apiKey: 'AIza-test',
+      webSearch: true,
+    });
+    const gBody = JSON.parse(String(geminiFetch.mock.calls[0][1].body));
+    expect(gBody.tools).toEqual([{ google_search: {} }]);
+    expect(gRes.searched).toBe(true);
+    expect(gRes.sources).toEqual([{ title: 'USB-IF Spec', url: 'https://www.usb.org/spec' }]);
+
+    // 2. OpenRouter :online suffix + headers + url_citation parsing
+    const orFetch = vi.fn(async (_url: string, _options: RequestInit) => ({
+      ok: true,
+      json: async () => ({
+        choices: [{
+          finish_reason: 'stop',
+          message: {
+            content: '已联网检索 USB-C 规范。',
+            annotations: [
+              { type: 'url_citation', url_citation: { url: 'https://www.ti.com/lit/slva842', title: 'TI USB-C Guide' } },
+            ],
+          },
+        }],
+      }),
+    }));
+    vi.stubGlobal('fetch', orFetch);
+    const orRes = await askRemoteTutorDetailed('查一下 USB-C 线缆', [], sys, {
+      provider: 'openai-compat',
+      baseUrl: 'https://openrouter.ai/api/v1',
+      model: 'deepseek/deepseek-chat',
+      apiKey: 'sk-or-test',
+      webSearch: true,
+    });
+    const orInit = orFetch.mock.calls[0][1];
+    const orBody = JSON.parse(String(orInit.body));
+    expect(orBody.model).toBe('deepseek/deepseek-chat:online');
+    expect((orInit.headers as Record<string, string>)['HTTP-Referer']).toBeTruthy();
+    expect(orRes.searched).toBe(true);
+    expect(orRes.sources).toEqual([{ title: 'TI USB-C Guide', url: 'https://www.ti.com/lit/slva842' }]);
+
+    // 3. Pure inference API (DeepSeek official) ignores webSearch flag so it never triggers HTTP 400
+    const dsFetch = vi.fn(async (_url: string, _options: RequestInit) => ({
+      ok: true,
+      json: async () => ({
+        choices: [{ finish_reason: 'stop', message: { content: '按通用 USB-C 标准讲解。' } }],
+      }),
+    }));
+    vi.stubGlobal('fetch', dsFetch);
+    const dsRes = await askRemoteTutorDetailed('USB-C 公头脚位', [], sys, {
+      provider: 'openai-compat',
+      baseUrl: 'https://api.deepseek.com/v1',
+      model: 'deepseek-chat',
+      apiKey: 'sk-ds-test',
+      webSearch: true,
+    });
+    const dsBody = JSON.parse(String(dsFetch.mock.calls[0][1].body));
+    expect(dsBody.model).toBe('deepseek-chat');
+    expect(dsBody.enable_search).toBeUndefined();
+    expect(dsBody.tools).toBeUndefined();
+    expect(dsRes.searched).toBe(false);
   });
 });

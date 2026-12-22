@@ -1694,10 +1694,44 @@ textarea {
 .tutor-context-bar {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
   padding: 8px 14px;
   background: var(--bg);
   border-bottom: 1px solid var(--border);
+}
+
+.tutor-web-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--elevated);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color var(--transition), border-color var(--transition), color var(--transition);
+}
+
+.tutor-web-btn:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.tutor-web-btn.active {
+  background: var(--green-soft, rgba(34, 197, 94, 0.14));
+  border-color: var(--green);
+  color: var(--green);
+}
+
+.tutor-web-btn.unsupported {
+  border-style: dashed;
+  color: var(--amber);
+  border-color: rgba(245, 158, 11, 0.45);
 }
 
 .tutor-depth-toggle {
@@ -1798,6 +1832,55 @@ textarea {
 .tutor-chip:hover:not(:disabled) {
   background: var(--accent-soft);
   border-color: var(--accent);
+}
+
+.tutor-sources {
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tutor-sources-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--green);
+}
+
+.tutor-sources-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tutor-source-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg);
+  color: var(--accent);
+  font-size: 11px;
+  text-decoration: none;
+  line-height: 1.4;
+}
+
+.tutor-source-link span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tutor-source-link:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
 }
 
 .tutor-comparison summary {
