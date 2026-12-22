@@ -109,7 +109,7 @@ export function renderCircuitSchematicPart2(blockId: string): React.ReactNode | 
           {/* MCU ADC Pin */}
           <rect x={570} y={76} width={144} height={50} rx={8} fill={PANEL} stroke={SIG} strokeWidth={1.8} />
           <text x={642} y={98} textAnchor="middle" fill={SIG} fontSize={11.5} fontWeight={700}>MCU ADC_IN</text>
-          <text x={642} y={116} textAnchor="middle" fill={MUTED} fontSize={9.5}>安全范围 -0.3V~3.6V</text>
+          <text x={642} y={116} textAnchor="middle" fill={MUTED} fontSize={9.5}>24 V 输入时约 2.59 V</text>
         </svg>
       );
 
@@ -503,13 +503,13 @@ export function renderCircuitSchematicPart2(blockId: string): React.ReactNode | 
       return (
         <svg viewBox="0 0 740 255" role="img" aria-label="隔离 RS485 半双工完整工业原理图">
           <line x1={226} y1={18} x2={226} y2={236} stroke={PWR} strokeWidth={2} strokeDasharray="6 4" />
-          <text x={226} y={248} textAnchor="middle" fill={PWR} fontSize={9.5} fontWeight={700}>2.5kV 隔离带 ≥2.5mm</text>
+          <text x={226} y={248} textAnchor="middle" fill={PWR} fontSize={9.5} fontWeight={700}>隔离带按安规核算</text>
 
           {/* ADM2483 */}
           <rect x={156} y={64} width={140} height={122} rx={8} fill={PANEL} stroke={SIG} strokeWidth={1.8} />
           <text x={226} y={92} textAnchor="middle" fill={SIG} fontSize={11.5} fontFamily="var(--font-mono)" fontWeight={700}>ADM2483</text>
           <text x={166} y={116} fill={SIG} fontSize={9.5} fontFamily="var(--font-mono)">TX/RX</text>
-          <text x={166} y={142} fill={PWR} fontSize={9.5} fontFamily="var(--font-mono)">DE/RE</text>
+          <text x={166} y={142} fill={PWR} fontSize={9.5} fontFamily="var(--font-mono)">DE/RE#</text>
           <text x={286} y={110} textAnchor="end" fill={GND_COL} fontSize={10} fontFamily="var(--font-mono)" fontWeight={700}>A</text>
           <text x={286} y={156} textAnchor="end" fill={SIG} fontSize={10} fontFamily="var(--font-mono)" fontWeight={700}>B</text>
 

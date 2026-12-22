@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { LESSONS } from './curriculum';
-import { LABS, correctLabAnswer, ecoSample, isolationSample, labById, labCsv } from './engineeringLabs';
+import { LABS, correctLabAnswer, ecoSample, isLabNumber, isolationSample, labById, labCsv } from './engineeringLabs';
 import { LEVEL_ZERO_NETLIST_SAMPLE } from './levelZeroBom';
 import {
   auditOrcadDesign,
@@ -14,9 +14,11 @@ describe('engineering lab links and grading', () => {
   it('resolves each lab to a real course and preserves the fallback for missing links', () => {
     const lessons = new Set(LESSONS.map(lesson => lesson.id));
     expect(new Set(LABS.map(lab => lab.id)).size).toBe(LABS.length);
+    expect(LABS).toHaveLength(13);
     expect(Object.fromEntries(LABS.map(lab => [lab.id, lab.lesson]))).toMatchObject({
       budget: 's0-3', isolation: 's1-3', footprint: 's2-2', eco: 's1-4',
       fixture: 's6-2', limits: 's6-1', yield: 's6-4',
+      pmu: 's6-2', kelvin: 's4-3', relay: 's6-3', fpga: 's6-4', 'fault-eco': 's1-4', design: 's5-2',
     });
     expect(labById()).toBe(LABS[0]);
     expect(labById('unknown-lab')).toBe(LABS[0]);
@@ -149,6 +151,49 @@ describe('engineering lab calculations', () => {
   it('quotes CSV headers and escapes embedded quotes, commas and line breaks', () => {
     const csv = labCsv({ ...labById('yield'), headers: ['SN', '结论'], rows: [['A,1', '复测"通过"\n记录']] });
     expect(csv).toBe('"SN","结论"\r\n"A,1","复测""通过""\n记录"');
+  });
+
+  it('verifies calculations and predict-before-reveal investigations for the 6 ATE/design labs', () => {
+    expect(isLabNumber(' +12.5 ')).toBe(true);
+    expect(isLabNumber('−.25')).toBe(true);
+    expect(isLabNumber('1e3')).toBe(false);
+    expect(isLabNumber('2.5 V')).toBe(false);
+
+    const pmu = labById('pmu');
+    expect(pmu.checks[0].expected).toBeCloseTo(1000 * (1.0 / 200));
+    expect(pmu.checks[1].expected).toBeCloseTo(0.004 * 200);
+    expect(pmu.checks[2].options?.[pmu.checks[2].expected]).toContain('仅 B');
+
+    const kelvin = labById('kelvin');
+    expect(kelvin.checks[0].expected).toBeCloseTo(0.1 * 20);
+    expect(kelvin.checks[1].expected).toBeCloseTo((10 - 6 - 2) / 0.1);
+    expect(kelvin.checks[2].options?.[kelvin.checks[2].expected]).toBe('80 mΩ');
+
+    const relay = labById('relay');
+    expect(relay.checks[0].expected).toBeCloseTo(10 * 2);
+    expect(relay.checks[1].expected).toBe(460 - 100);
+    expect(relay.checks[2].options?.[relay.checks[2].expected]).toContain('1 µA');
+
+    const fpga = labById('fpga');
+    expect(fpga.checks[0].expected).toBeCloseTo(2.0 + 1.5);
+    expect(fpga.checks[1].expected).toBeCloseTo(10.5 - 4.5);
+    expect(fpga.checks[2].options?.[fpga.checks[2].expected]).toContain('比对 Flash 镜像');
+
+    const faultEco = labById('fault-eco');
+    expect(faultEco.checks[0].expected).toBeCloseTo(3.3 - 50e-6 * 47e3);
+    expect(faultEco.checks[1].expected).toBeCloseTo((3.3 - 2.4) / 50e-6 / 1000);
+    expect(faultEco.checks[2].options?.[faultEco.checks[2].expected]).toContain('10 kΩ');
+
+    const design = labById('design');
+    expect(design.checks[0].expected).toBeCloseTo(0.024 * 120 * 1.01, 4);
+    expect(design.checks[1].expected).toBeCloseTo(0.024 * 0.024 * 121.2 * 1000, 1);
+    expect(design.checks[2].options?.[design.checks[2].expected]).toContain('把 RF.1 从 GND 移至 SHUNT');
+
+    for (const id of ['pmu', 'kelvin', 'relay', 'fpga', 'fault-eco', 'design']) {
+      const lab = labById(id);
+      expect(lab.investigation?.probes.length, id).toBeGreaterThanOrEqual(2);
+      expect(lab.investigation?.record.length, id).toBeGreaterThanOrEqual(3);
+    }
   });
 });
 

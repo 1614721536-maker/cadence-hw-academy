@@ -2,7 +2,7 @@
 .engineering-labs .flex-between { gap: 10px; }
 .engineering-labs h2 { font-size: 18px; line-height: 1.4; }
 .engineering-labs h3 { font-size: 15px; }
-.lab-index { display: grid; grid-template-columns: repeat(auto-fit,minmax(125px,1fr)); gap: 7px; }
+.lab-index { display: grid; grid-template-columns: repeat(auto-fit,minmax(135px,1fr)); gap: 7px; }
 .lab-index button, .lab-choice, .lab-input input, .engineering-labs textarea {
   background: var(--panel); color: var(--text); border: 1px solid var(--border-strong);
   font: inherit; border-radius: 9px; padding: 9px 11px;
@@ -27,6 +27,11 @@
 .lab-data li::marker { color: var(--accent); font-weight: 700; }
 .lab-experiment { padding: 14px; border-radius: 10px; background: var(--elevated); font-size: 13px; }
 .lab-experiment pre { color: var(--text); background: var(--bg); padding: 12px; white-space: pre-wrap; }
+.lab-experiment details { border: 1px solid var(--border-strong); background: var(--panel); border-radius: 8px; }
+.lab-experiment summary { cursor: pointer; font-weight: 600; min-height: 44px; padding: 11px 12px; }
+.lab-experiment details p { padding: 0 12px 12px; }
+.lab-experiment a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+.lab-experiment button:disabled { opacity: .6; cursor: not-allowed; }
 .engineering-labs fieldset { border: 0; padding: 0; margin: 0; }
 .engineering-labs legend { margin-bottom: 6px; font-weight: 600; }
 .lab-choice { cursor: pointer; margin: 5px 0; }
@@ -40,7 +45,10 @@
 @media(max-width:1100px) { .lab-data { grid-template-columns: minmax(0,1fr); gap: 15px; } }
 @media(max-width:600px) {
   .lab-index { grid-template-columns: repeat(2, minmax(0,1fr)); }
-  .lab-index button { min-height: 44px; padding: 8px; }
+  .lab-index button, .lab-choice, .lab-experiment button { min-height: 44px; padding: 8px; }
+  .lab-experiment .lab-input { width: 100%; }
+  .lab-experiment .lab-input input { min-width: 0; flex: 1; }
+  .lab-experiment .btn { width: 100%; }
   .lab-data .data-table :is(td,th) { padding: 7px 5px; font-size: 12px; }
   .lab-input input, .engineering-labs textarea { font-size: 16px; }
 }

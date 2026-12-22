@@ -21,6 +21,7 @@ import type {
 } from '../types';
 import { PROJECTS } from '../data/projects';
 import { LEVEL_ZERO_BOM, LEVEL_ZERO_STEP_GUIDES } from '../data/levelZeroBom';
+import { PART_SCOPE, PROJECT_PARTS } from '../data/projectParts';
 import { EngineeringDiagram } from './diagrams/EngineeringDiagrams';
 import {
   LevelZeroLayoutDrawing,
@@ -410,6 +411,60 @@ export const ProjectsLab: React.FC<ProjectsLabProps> = ({
                       </span>
                     ))}
                   </div>
+
+                  {PROJECT_PARTS[blk.id] && PROJECT_PARTS[blk.id].length > 0 && (
+                    <details className="card" style={{ padding: '10px 12px' }}>
+                      <summary style={{ cursor: 'pointer', fontWeight: 700, fontSize: '13px', color: 'var(--text)' }}>
+                        展开本块逐器件参考拆解（{PROJECT_PARTS[blk.id].length} 颗教学位号）
+                      </summary>
+                      <div className="stack-sm" style={{ marginTop: '10px' }}>
+                        <p className="text-muted" style={{ fontSize: '12px', margin: 0 }}>
+                          {PART_SCOPE}
+                        </p>
+                        <div className="grid-2" style={{ gap: '10px' }}>
+                          {PROJECT_PARTS[blk.id].map((sp) => (
+                            <div key={sp.ref} className="card-elevated stack-sm" style={{ gap: '5px', padding: '10px' }}>
+                              <div className="flex-between flex-wrap" style={{ gap: '6px' }}>
+                                <div className="flex-row flex-wrap" style={{ gap: '6px' }}>
+                                  <span className="badge badge-accent mono">{sp.ref}</span>
+                                  <span className="mono" style={{ fontSize: '12px', fontWeight: 600 }}>{sp.value}</span>
+                                </div>
+                                {onAskTutor && (
+                                  <button
+                                    type="button"
+                                    className="tutor-chip"
+                                    onClick={() =>
+                                      onAskTutor(`请讲清 ${sp.ref} 的作用、取值、删掉的后果和测法。`)
+                                    }
+                                  >
+                                    问 AI：{sp.ref}
+                                  </button>
+                                )}
+                              </div>
+                              <div style={{ fontSize: '12px', color: 'var(--muted)' }}>
+                                <strong>连接：</strong>{sp.nodes}
+                              </div>
+                              <div style={{ fontSize: '12.5px' }}>
+                                <strong>机理：</strong>{sp.mechanism}
+                              </div>
+                              <div style={{ fontSize: '12px' }}>
+                                <strong>选型：</strong>{sp.choice}
+                              </div>
+                              <div style={{ fontSize: '12px' }}>
+                                <strong>失效：</strong>{sp.failure}
+                              </div>
+                              <div style={{ fontSize: '12px' }}>
+                                <strong>验证：</strong>{sp.check}
+                              </div>
+                              <div style={{ fontSize: '12px', color: 'var(--muted)' }}>
+                                <strong>改型：</strong>{sp.redesign}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    </details>
+                  )}
 
                   <div className="callout callout-amber flex-row" style={{ alignItems: 'flex-start' }}>
                     <AlertTriangle size={15} style={{ flexShrink: 0, marginTop: '2px' }} />

@@ -5,6 +5,7 @@ import { CIRCUIT_BLOCKS } from '../data/circuitBlocks';
 import { COMPOSITE_CIRCUITS } from '../data/compositeCircuits';
 import { COMPOSITE_SINGLE_PARTS } from '../data/compositePartValues';
 import { LEVEL_ZERO_BOM } from '../data/levelZeroBom';
+import { PROJECTS } from '../data/projects';
 import {
   answerOfflineQuestion, askRemoteTutor, askRemoteTutorDetailed, buildCopyableHandoffPrompt, buildTutorSystemPrompt,
   cleanTutorReplyText, compareTutorReply, getWebSearchSupport, resolveStudyContext, type StudyContext,
@@ -86,7 +87,7 @@ describe('按当前学习内容回答', () => {
     const sheets: StudyContext[] = [
       ...CIRCUIT_BLOCKS.map(b => ({...pm, circuitBlockId:b.id})),
       ...COMPOSITE_CIRCUITS.map(c => ({...sys, compositeCircuitId:c.id})),
-      {...pm, section:'projects'},
+      ...PROJECTS.map(p => ({...pm, section:'projects' as const, projectId:p.id})),
     ];
     const misses: string[] = [];
     for (const ctx of sheets) {

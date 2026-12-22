@@ -1,4 +1,5 @@
 import { LEVEL_ZERO_BOM } from '../data/levelZeroBom';
+import { PART_SCOPE, PROJECT_PARTS, type StudyPart } from '../data/projectParts';
 import type { PROJECTS } from '../data/projects';
 
 type Project = (typeof PROJECTS)[number];
@@ -285,13 +286,49 @@ const focus: Record<string, { match: RegExp; parts: RegExp | null; failure: stri
   },
 };
 
+function boundaryFor(project: Project) {
+  return project.level === 3
+    ? '仅按图纸和已批准流程的记录分析，不旁路联锁。'
+    : project.level === 2
+      ? '仅按受控 24 V 算例和已有波形分析，不做宽压扫描或浪涌试验。'
+      : '原边与副边分别使用本侧参考地。';
+}
+
+function projectStudyParts(project: Project) {
+  return project.schematicBlocks.flatMap(b =>
+    (PROJECT_PARTS[b.id] ?? []).map(part => ({ block: b, part }))
+  );
+}
+
+function describeStudyPart(part: StudyPart) {
+  return [
+    `【${part.ref} · ${part.value}】连接：${part.nodes}。`,
+    `机理：${part.mechanism}`,
+    `取值与选型：${part.choice}`,
+    `删掉或改错会怎样？${part.failure}`,
+    `如何验证？${part.check}`,
+    `改型与重设计：${part.redesign}`,
+  ].join('\n');
+}
+
+export function projectTutorParts(project: Project) {
+  if (project.level === 0) {
+    return LEVEL_ZERO_BOM.map(p => ({ label: p.ref + ' · ' + p.value, target: p.ref }));
+  }
+  return projectStudyParts(project).map(({ part }) => ({
+    label: part.ref + ' · ' + part.value,
+    target: part.ref,
+  }));
+}
+
 function explainBlocks(project: Project, blocks = project.schematicBlocks) {
-  const boundary = project.level === 3 ? '仅按图纸和已批准流程的记录分析，不旁路联锁。' :
-    project.level === 2 ? '仅按受控 24 V 算例和已有波形分析，不做宽压扫描或浪涌试验。' : '原边与副边分别使用本侧参考地。';
+  const boundary = boundaryFor(project);
   return [
     `【Level ${project.level} · 课件列出的关键器件和工作路径】${boundary}`,
+    PART_SCOPE,
     ...blocks.map(b => {
       const group = focus[b.id];
+      const studyParts = PROJECT_PARTS[b.id] ?? [];
       return [
         `【${b.title}】${b.role}`,
         ...project.keyChips.filter(c => group?.parts?.test(c.part)).map(c => `${c.part} · ${c.role}。${c.reason}`),
@@ -299,6 +336,7 @@ function explainBlocks(project: Project, blocks = project.schematicBlocks) {
         b.keyValues.join('，'),
         group?.failure,
         b.beginnerTrap,
+        ...studyParts.map(describeStudyPart),
       ].filter(Boolean).join('\n');
     }),
   ].join('\n\n');
@@ -318,6 +356,18 @@ export function projectTutorReply(question: string, project: Project): string | 
     return warmupReply(q, project);
   }
   const block = blockNumber(q);
+  const allParts = projectStudyParts(project);
+  const qTokens = new Set(q.toUpperCase().match(/[A-Z0-9_]+/g) ?? []);
+  const matchedParts = !block
+    ? allParts.filter(({ part }) => qTokens.has(part.ref.toUpperCase()))
+    : [];
+  if (matchedParts.length) {
+    return [
+      `【Level ${project.level} · 教学支路单件拆解】${boundaryFor(project)}`,
+      PART_SCOPE,
+      ...matchedParts.map(({ block: owner, part }) => `【${owner.title}】\n${describeStudyPart(part)}`),
+    ].join('\n\n');
+  }
   const matches = project.schematicBlocks.filter((b, i) => block ? i + 1 === Number(block) : focus[b.id]?.match.test(q));
   if (matches.length) return explainBlocks(project, matches);
   if (/I2C|USB|RS485|FPGA|运放|比较器|三极管|PMOS|恒流|电荷泵/i.test(q)) return null;

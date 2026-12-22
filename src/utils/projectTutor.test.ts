@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { PROJECTS } from '../data/projects';
 import { LEVEL_ZERO_BOM } from '../data/levelZeroBom';
-import { projectTutorContext, projectTutorReply } from './projectTutor';
+import { PART_SCOPE, PROJECT_PARTS } from '../data/projectParts';
+import { projectTutorContext, projectTutorParts, projectTutorReply } from './projectTutor';
 
 const ask = (question: string, level = 0) => projectTutorReply(question, PROJECTS[level]);
 
@@ -62,6 +63,28 @@ describe('实战工坊逐件讲解', () => {
     expect(ask('TPS54331 的工作原理', 2)).toContain('28 V');
     expect(ask('LTM4656 的反馈怎么计算', 3)).toContain('8.90 kΩ');
     expect(ask('TB_PG 作用', 3)).toContain('不旁路联锁');
+  });
+
+  it('Level 1-3 逐块教学位号完整覆盖且单件查询与下拉选项一致', () => {
+    for (const project of PROJECTS.slice(1)) {
+      const options = projectTutorParts(project);
+      expect(options.length, project.id).toBeGreaterThanOrEqual(15);
+      const refs = new Set<string>();
+      for (const block of project.schematicBlocks) {
+        const blockParts = PROJECT_PARTS[block.id];
+        expect(blockParts?.length, block.id).toBeGreaterThanOrEqual(3);
+        for (const p of blockParts) {
+          expect(refs.has(p.ref), `${project.id} duplicate ref ${p.ref}`).toBe(false);
+          refs.add(p.ref);
+          const reply = projectTutorReply(`请讲清 ${p.ref} 的作用、取值、删掉的后果和测法。`, project);
+          expect(reply, `${project.id} ${p.ref}`).toContain(p.ref);
+          expect(reply, `${project.id} ${p.ref}`).toContain(p.nodes);
+          expect(reply, `${project.id} ${p.ref}`).toContain(PART_SCOPE);
+          expect(reply, `${project.id} ${p.ref}`).not.toMatch(/undefined|NaN|\*\*|`/);
+        }
+      }
+      expect(options.map(o => o.target)).toEqual([...refs]);
+    }
   });
 
   it.each(['关键布线规则和回流路径怎么控制？', '回板后怎么用万用表安全上电排错？', 'I2C 工作原理', 'LDO 和 Buck 哪个好', '怎么导出 BOM？', '最容易画错导致烧板的地方有哪些？'])('原有入口不受影响 %s', q => {

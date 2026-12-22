@@ -172,10 +172,10 @@ export const SENIOR_TOPICS_1: SeniorTopic[] = [
         threshold: '速率 ≥ 5 Gbps（PCIe Gen3 / USB 3.x / SATA3）时，Stub 往往需控制在 ≤ 10~15 mil，必要时用**背钻（Backdrill）**钻掉残桩或改走深层/盲埋孔。',
       },
       {
-        name: 'S 参数直觉（S21 插损 vs S11 回损）',
-        expr: 'S21 = 20·log10(V_out / V_in)（越接近 0 dB 越好）；S11 = 20·log10(Γ)（越负越好）',
-        meaning: '`S21` 衡量有多少能量成功跑到终点（受导体趋肤效应 `∝ √f` 与介质损耗 `∝ f · tanδ` 衰减）；`S11` 衡量有多少能量被阻抗不连续弹了回来。',
-        threshold: '工程经验：工作奈奎斯特频点处通常希望回损 `S11 ≤ −10 ~ −15 dB`，总插损 `S21` 不超过协议通道预算（并由接收端均衡 CTLE/DFE 补回）。',
+        name: 'S 参数的符号：反射、传输与损耗',
+        expr: '端口 2 匹配时，S11 = b₁/a₁ = Γ，S21 = b₂/a₁。S11(dB) = 20·log10|Γ|，回波损耗 RL = −20·log10|Γ|。',
+        meaning: 'a₁ 表示端口 1 入射波，b₁ 是同端反射波，b₂ 是端口 2 出射波。按归一化功率波，|Γ| = 0.1 表示反射功率占 1%，S11 为 −20 dB，回波损耗为 +20 dB。',
+        threshold: '若规范要求 RL ≥ 15 dB，就核对 S11(dB) ≤ −15 dB。匹配条件下插入损耗 IL = −20·log10|S21|。按协议的频段、参考阻抗和测试面检查，差分链路用对应的混合模式参数。',
       },
     ],
     deepSections: [
@@ -372,7 +372,7 @@ export const SENIOR_TOPICS_1: SeniorTopic[] = [
     labAndSimWorkflow: [
       { step: '1. 计算全板各轨 Z_target', detail: '对每条关键核压（如 FPGA VCCINT、DDR VDDQ、ADC AVDD）列出 `V_DD / Ripple% / ΔI_max`，算出 `Z_target` 表格写入设计评审文档。' },
       { step: '2. 用 PDN 仿真查反谐振峰', detail: '使用 Kemet K-SIM / Murata SimSurfing / Sigrity OptimizePI 导入真实 S 参数（含 DC Bias 与安装电感 `L_mount`），削平任何突破 `Z_target` 的尖峰。' },
-      { step: '3. 实板双端口纹波/阻抗测量', detail: '用 1X 探头 + 同轴隔直尾纤或短接地弹簧针，直接点测芯片底部去耦电容焊盘（AC 耦合、全带宽与 20MHz 对比），抓出最大瞬态跌落是否超 `±Ripple%`。' },
+      { step: '3. 实板纹波与瞬态测量', detail: '在允许共地的低压板上，用短回路测芯片旁去耦电容。探头按带宽、负载和底噪选择。按规格测稳态纹波，另用 DC 耦合和偏置捕获阶跃压降。两者分别与对应限值比较。' },
       { step: '4. 最高环境温度热成像标定', detail: '在反光器件表面贴黑色电工胶带（或喷哑光黑漆），在最高环境温度 `T_A(max)`（或温箱）满载跑 1~2 小时热平衡后拍热像，用 `Ψ_JT` 换算所有关键 IC 结温（要求 `T_J ≤ 0.8 × T_Jmax` 或 ≤ 105°C~125°C）。' },
     ],
     reviewChecklist: [
@@ -400,7 +400,7 @@ export const SENIOR_TOPICS_1: SeniorTopic[] = [
         scenario: '一块板子在 1MHz 以下电源很干净，但在 80MHz 处纹波突增导致 FPGA 偶发误码。你把芯片旁原来的 0.1µF/0603 换成 **0.47µF/0603**，实测 80MHz 纹波居然纹丝不动！为什么？该怎么改才真有效？',
         hint: '80MHz 处电容已经远高于 `f_SRF`，现在谁决定它的阻抗？',
         answer:
-          '在 80MHz 处，0.1µF 和 0.47µF 早已远高于各自的 `f_SRF`（约 10~20MHz），两者都彻底变成了**电感**！既然都是 0603 封装且走线过孔相同，它们的 `ESL + L_mount` 几乎一模一样，所以 80MHz 阻抗完全不变！真正有效的改法是**降安装电感**：改用更小封装（0402/0201）、缩短扇出走线、加双过孔且电源/地孔紧贴成对、增加并联颗数（`ESL / N`），以及缩短 L1-L2 介质厚度并拉近内层电源/地平面间距。',
+          '若两颗电容在 80 MHz 均已远高于各自的 SRF，阻抗主要由 ESL 与安装电感决定。同封装同走线时，仅换容值可能改善有限。用实际阻抗曲线验证，再比较缩小封装、缩短走线、贴近电源与地过孔的效果。并联时共享过孔的电感并不会跟着颗数等比例降低。',
       },
     ],
     relatedCompositeIds: ['comp-power-tree-24v', 'comp-usbpdbuckboost-wide', 'comp-precision-ccs-eload'],

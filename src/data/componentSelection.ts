@@ -101,7 +101,7 @@ export const COMPONENT_SELECTION_GUIDES: ComponentSelectionGuide[] = [
       '用 16V 钽电容直接挂在 12V 热插拔电源口：浪涌冲击下二氧化锰钽电容瞬间短路起火烧穿 PCB！',
       '拿 0402 10µF/6.3V X5R 当 5V Buck 的输出电容：实际只剩不到 2µF，导致电源输出纹波飙升 4 倍甚至环路自激！',
     ],
-    benchVerify: '用 LCR 电桥测精密滤波电容容值偏差；上电用示波器 AC 耦合（20MHz 限宽 + 接地弹簧针）测电源轨纹波，若纹波异常偏大，并一颗 0805/1206 大陶瓷电容观察纹波是否立减以验证直流偏压问题。',
+    benchVerify: '查具体料号在工作偏压下的有效容值，配合对应条件的 LCR 测试。在允许共地的低压板上固定探测回路、带宽和负载，断电放电后再替换器件复测。纹波改善也可能来自 ESR 或安装电感变化。',
   },
   {
     id: 'sel-inductor-bead',
@@ -198,7 +198,7 @@ export const COMPONENT_SELECTION_GUIDES: ComponentSelectionGuide[] = [
       '在 48V 同步半桥自举或 100kHz Boost 上焊了一颗 1N4007：反向恢复大电流瞬间把驱动芯片烧成焦炭！',
       '用普通稳压管代替 TL431 当精密 ADC 基准：普通齐纳管公差 ±5% 且电流稍变电压狂飘 0.3V，完全不准。',
     ],
-    benchVerify: '断电用万用表二极管档量正反向压降（肖特基正向 0.15~0.35V、硅管 0.5~0.7V、反向均为 OL；正反都 0.00V 说明已击穿短路）；上电满载摸温升确认无高温漏电失控。',
+    benchVerify: '断电、确认放电，核对二极管档的电流和开路电压，再比较正反向与好板读数。低阻可能来自并联路径，OL 也可能是测试电压不够。按规程在额定工况用非接触热像检查温升并校对发射率，禁止手摸带电器件。',
   },
   {
     id: 'sel-mosfet-bjt',
@@ -247,7 +247,7 @@ export const COMPONENT_SELECTION_GUIDES: ComponentSelectionGuide[] = [
       '用 3.3V STM32 直接推 2N7002 去驱动 300mA 继电器：2N7002 在 3.3V 下内阻高达 5Ω+，发热发烫且继电器吸合无力！',
       '24V PMOS 高边防反接忘记放 10V 稳压管：开机 Vgs 冲到 -24V 直接击穿 ±20V 栅极氧化层，D-G-S 三脚瞬间全短！',
     ],
-    benchVerify: '导通态用万用表测 Vgs（确认达到额定驱动电压）和 Vds 压降（I_load × Rds_on 应 < 0.15V）；若 Vds 超过 0.5V 且管子烫手，说明未完全饱和，立即排查驱动电压或管型选错。',
+    benchVerify: '低压稳态下分别测栅源 V_GS 和漏源 V_DS，按实际驱动和温度查 R_DS(on)，用 I × R 估算压降。异常时检查源极参考、栅极幅度和焊点，并以非接触热像核对温升。',
   },
   {
     id: 'sel-power-ic',

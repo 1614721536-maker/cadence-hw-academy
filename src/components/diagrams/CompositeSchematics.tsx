@@ -292,192 +292,285 @@ export const CompositeSchematic: React.FC<CompositeSchematicProps> = ({
       );
 
     /* =====================================================================
-     * SYS-02: USB-C + Li-Ion Power Path + STM32 Minimum System (6 blocks)
+     * SYS-02: USB-C + Li-Ion Power Path + STM32F407VGT6 Minimum System (32 parts)
      * ===================================================================== */
     case 'comp-mcu-usbc-powerpath':
       return (
-        <svg viewBox="0 0 980 390" role="img" aria-label="USB-C 路径管理与 STM32 最小系统联合原理图">
-          {/* A: 24-Pin Full-Featured USB-C Entry */}
+        <svg viewBox="0 0 1160 460" role="img" aria-label="USB-C 路径管理与 STM32F407VGT6 最小系统联合原理图">
+          {/* A: 24-Pin Full-Featured USB-C Entry + D2 ESD + VBUS Sense */}
           <g {...gProps('blk-usbc')}>
-            <ZoneBox show={showZones} x={10} y={28} w={158} h={298} label="A · 24P 全功能 USB-C" color={PWR} active={isActive('blk-usbc')} />
+            <ZoneBox show={showZones} x={10} y={24} w={254} h={360} label="A · 24P USB-C / ESD / 检测" color={PWR} active={isActive('blk-usbc')} />
             <g data-schematic-part="J1">
-              <rect x={16} y={54} width={64} height={196} rx={5} fill={ELEV} stroke={PWR} strokeWidth={1.8} />
-              <text x={48} y={69} textAnchor="middle" fill={WIRE} fontSize={9} fontFamily="var(--font-mono)" fontWeight={700}>J1 · 24P</text>
-              <text className="svg-part-val" x={48} y={80} textAnchor="middle" fill={PWR} fontSize={6.8} fontFamily="var(--font-mono)">全功能 USB-C</text>
-              <text x={77} y={97} textAnchor="end" fill={PWR} fontSize={6.7} fontFamily="var(--font-mono)">VBUS ×4</text>
-              <text x={77} y={124} textAnchor="end" fill={SIG} fontSize={6.7} fontFamily="var(--font-mono)">CC1 A5</text>
-              <text x={77} y={142} textAnchor="end" fill={SIG} fontSize={6.7} fontFamily="var(--font-mono)">CC2 B5</text>
-              <text x={77} y={166} textAnchor="end" fill={SIG} fontSize={6.7} fontFamily="var(--font-mono)">D+ A6=B6</text>
-              <text x={77} y={179} textAnchor="end" fill={SIG} fontSize={6.7} fontFamily="var(--font-mono)">D- A7=B7</text>
-              <text x={77} y={198} textAnchor="end" fill={MUTED} fontSize={6.6} fontFamily="var(--font-mono)">TX1/2 NC</text>
-              <text x={77} y={211} textAnchor="end" fill={MUTED} fontSize={6.6} fontFamily="var(--font-mono)">RX1/2 NC</text>
-              <text x={77} y={224} textAnchor="end" fill={MUTED} fontSize={6.6} fontFamily="var(--font-mono)">SBU1/2 NC</text>
-              <text x={77} y={240} textAnchor="end" fill={GND_COL} fontSize={6.6} fontFamily="var(--font-mono)">GND×4+壳</text>
+              <rect x={16} y={48} width={72} height={228} rx={5} fill={ELEV} stroke={PWR} strokeWidth={1.8} />
+              <text x={52} y={63} textAnchor="middle" fill={WIRE} fontSize={9} fontFamily="var(--font-mono)" fontWeight={700}>J1 · 24P</text>
+              <text className="svg-part-val" x={52} y={75} textAnchor="middle" fill={PWR} fontSize={6.8} fontFamily="var(--font-mono)">全功能 USB-C</text>
+              <text x={84} y={96} textAnchor="end" fill={PWR} fontSize={6.7} fontFamily="var(--font-mono)">VBUS ×4</text>
+              <text x={84} y={136} textAnchor="end" fill={SIG} fontSize={6.7} fontFamily="var(--font-mono)">D+ A6=B6</text>
+              <text x={84} y={156} textAnchor="end" fill={SIG} fontSize={6.7} fontFamily="var(--font-mono)">D- A7=B7</text>
+              <text x={84} y={192} textAnchor="end" fill={SIG} fontSize={6.7} fontFamily="var(--font-mono)">CC1 A5</text>
+              <text x={84} y={208} textAnchor="end" fill={SIG} fontSize={6.7} fontFamily="var(--font-mono)">CC2 B5</text>
+              <text x={84} y={228} textAnchor="end" fill={MUTED} fontSize={6.6} fontFamily="var(--font-mono)">TX1/2 NC</text>
+              <text x={84} y={241} textAnchor="end" fill={MUTED} fontSize={6.6} fontFamily="var(--font-mono)">RX1/2 NC</text>
+              <text x={84} y={254} textAnchor="end" fill={MUTED} fontSize={6.6} fontFamily="var(--font-mono)">SBU1/2 NC</text>
+              <text x={84} y={268} textAnchor="end" fill={GND_COL} fontSize={6.6} fontFamily="var(--font-mono)">GND×4+壳</text>
             </g>
-            <line x1={48} y1={250} x2={48} y2={266} stroke={GND_COL} strokeWidth={1.5} />
-            <Gnd x={48} y={266} />
-            <line x1={80} y1={94} x2={168} y2={94} stroke={PWR} strokeWidth={2.4} />
-            <text x={124} y={84} textAnchor="middle" fill={PWR} fontSize={7.2} fontFamily="var(--font-mono)" fontWeight={700}>VBUS (A4/9·B4/9)</text>
-            <line x1={80} y1={122} x2={96} y2={122} stroke={SIG} strokeWidth={1.6} />
-            <line x1={96} y1={122} x2={96} y2={142} stroke={SIG} strokeWidth={1.6} />
-            <ResV cx={96} cy={164} refDes="R1" val="5.1k" labelLeft={false} />
-            <line x1={96} y1={186} x2={96} y2={266} stroke={GND_COL} strokeWidth={1.5} />
-            <Gnd x={96} y={266} />
-            <line x1={80} y1={140} x2={134} y2={140} stroke={SIG} strokeWidth={1.6} />
-            <line x1={134} y1={140} x2={134} y2={180} stroke={SIG} strokeWidth={1.6} />
-            <ResV cx={134} cy={202} refDes="R2" val="5.1k" labelLeft={false} />
-            <line x1={134} y1={224} x2={134} y2={266} stroke={GND_COL} strokeWidth={1.5} />
-            <Gnd x={134} y={266} />
-            <text x={89} y={298} textAnchor="middle" fill={SIG} fontSize={6.8} fontFamily="var(--font-mono)">D±→ESD→MCU PA11/12</text>
-            <text x={89} y={311} textAnchor="middle" fill={MUTED} fontSize={6.6} fontFamily="var(--font-mono)">SS/SBU 本板置 NC(X)</text>
+            <line x1={52} y1={276} x2={52} y2={294} stroke={GND_COL} strokeWidth={1.5} />
+            <Gnd x={52} y={294} />
+
+            {/* VBUS main feed */}
+            <line x1={88} y1={92} x2={270} y2={92} stroke={PWR} strokeWidth={2.4} />
+            <text x={172} y={82} textAnchor="middle" fill={PWR} fontSize={7.4} fontFamily="var(--font-mono)" fontWeight={700}>VBUS (A4/9·B4/9)</text>
+
+            {/* D2 ESD on D+/D- */}
+            <line x1={88} y1={132} x2={116} y2={132} stroke={SIG} strokeWidth={1.6} />
+            <line x1={88} y1={152} x2={116} y2={152} stroke={SIG} strokeWidth={1.6} />
+            <Dot x={152} y={92} color={PWR} />
+            <line x1={152} y1={92} x2={152} y2={118} stroke={PWR} strokeWidth={1.4} />
+            <g data-schematic-part="D2">
+              <rect x={116} y={118} width={72} height={54} rx={5} fill={PANEL} stroke={SIG} strokeWidth={1.7} />
+              <text x={152} y={134} textAnchor="middle" fill={SIG} fontSize={8.5} fontFamily="var(--font-mono)" fontWeight={700}>D2 · ESD</text>
+              <text className="svg-part-val" x={152} y={147} textAnchor="middle" fill={WIRE} fontSize={6.8} fontFamily="var(--font-mono)">USBLC6-2SC6</text>
+              <text x={152} y={161} textAnchor="middle" fill={MUTED} fontSize={6.5} fontFamily="var(--font-mono)">D±→PA12/11</text>
+            </g>
+            <line x1={180} y1={172} x2={180} y2={182} stroke={GND_COL} strokeWidth={1.4} />
+            <Gnd x={180} y={182} />
+
+            {/* R10 / R11 VBUS Sense Divider -> PA9 */}
+            <Dot x={220} y={92} color={PWR} />
+            <line x1={220} y1={92} x2={220} y2={114} stroke={PWR} strokeWidth={1.5} />
+            <ResV cx={220} cy={136} refDes="R10" val="10k" labelLeft={false} />
+            <line x1={220} y1={158} x2={220} y2={200} stroke={SIG} strokeWidth={1.5} />
+            <Dot x={220} y={178} color={SIG} />
+            <line x1={220} y1={178} x2={234} y2={178} stroke={SIG} strokeWidth={1.5} />
+            <text x={237} y={181} textAnchor="start" fill={SIG} fontSize={7.4} fontFamily="var(--font-mono)" fontWeight={700}>PA9</text>
+            <ResV cx={220} cy={222} refDes="R11" val="15k" labelLeft={false} />
+            <line x1={220} y1={244} x2={220} y2={294} stroke={GND_COL} strokeWidth={1.5} />
+            <Gnd x={220} y={294} />
+
+            {/* CC1 / CC2 independent 5.1k Rd */}
+            <line x1={88} y1={188} x2={108} y2={188} stroke={SIG} strokeWidth={1.6} />
+            <line x1={108} y1={188} x2={108} y2={212} stroke={SIG} strokeWidth={1.6} />
+            <ResV cx={108} cy={234} refDes="R1" val="5.1k" labelLeft={false} />
+            <line x1={108} y1={256} x2={108} y2={294} stroke={GND_COL} strokeWidth={1.5} />
+            <Gnd x={108} y={294} />
+
+            <line x1={88} y1={204} x2={162} y2={204} stroke={SIG} strokeWidth={1.6} />
+            <line x1={162} y1={204} x2={162} y2={224} stroke={SIG} strokeWidth={1.6} />
+            <ResV cx={162} cy={246} refDes="R2" val="5.1k" labelLeft={false} />
+            <line x1={162} y1={268} x2={162} y2={294} stroke={GND_COL} strokeWidth={1.5} />
+            <Gnd x={162} y={294} />
+
+            <text x={137} y={350} textAnchor="middle" fill={SIG} fontSize={7.2} fontFamily="var(--font-mono)">D±→D2(1↔6/3↔4)→PA12/11</text>
+            <text x={137} y={366} textAnchor="middle" fill={MUTED} fontSize={6.8} fontFamily="var(--font-mono)">R10/R11 分压→PA9(≈3V) · SS 置NC</text>
           </g>
 
           {/* B: Power Path + Charger */}
           <g {...gProps('blk-path')}>
-            <ZoneBox show={showZones} x={170} y={28} w={204} h={298} label="B · 路径管理 & 充电" color={WARN} active={isActive('blk-path')} />
-            <line x1={168} y1={94} x2={228} y2={94} stroke={PWR} strokeWidth={2.4} />
-            <Dot x={198} y={94} color={PWR} />
-            <DiodeH cx={246} cy={94} kind="schottky" refDes="D1" val="B5819W" color={PWR} />
-            <line x1={264} y1={94} x2={382} y2={94} stroke={PWR} strokeWidth={2.4} />
-            <text x={352} y={84} textAnchor="middle" fill={PWR} fontSize={8.5} fontFamily="var(--font-mono)" fontWeight={700}>VSYS</text>
+            <ZoneBox show={showZones} x={270} y={24} w={194} h={360} label="B · 路径管理 & 充电" color={WARN} active={isActive('blk-path')} />
+            <line x1={270} y1={92} x2={324} y2={92} stroke={PWR} strokeWidth={2.4} />
+            <Dot x={294} y={92} color={PWR} />
+            <DiodeH cx={342} cy={92} kind="schottky" refDes="D1" val="B5819W" color={PWR} />
+            <line x1={360} y1={92} x2={470} y2={92} stroke={PWR} strokeWidth={2.4} />
+            <text x={440} y={82} textAnchor="middle" fill={PWR} fontSize={8.5} fontFamily="var(--font-mono)" fontWeight={700}>VSYS</text>
             {/* PMOS Q1 from VBAT to VSYS */}
-            <PmosH cx={312} cy={154} leftIsDrain={true} refDes="Q1" part="AO3401A" />
-            <path d="M 340 154 L 354 154 L 354 94" fill="none" stroke={PWR} strokeWidth={2} />
-            <Dot x={354} y={94} color={PWR} />
+            <PmosH cx={406} cy={156} leftIsDrain={true} refDes="Q1" part="AO3401A" />
+            <path d="M 434 156 L 448 156 L 448 92" fill="none" stroke={PWR} strokeWidth={2} />
+            <Dot x={448} y={92} color={PWR} />
             {/* Gate tied to VBUS + R3 pulldown */}
-            <path d="M 198 94 L 198 206 L 312 206 L 312 182" fill="none" stroke={WARN} strokeWidth={1.6} />
-            <Dot x={198} y={206} color={WARN} />
-            <line x1={198} y1={206} x2={198} y2={232} stroke={PWR} strokeWidth={1.6} />
-            <Dot x={274} y={206} color={WARN} />
-            <line x1={274} y1={206} x2={274} y2={222} stroke={WARN} strokeWidth={1.5} />
-            <ResV cx={274} cy={244} refDes="R3" val="10k" labelLeft={false} />
-            <Gnd x={274} y={266} />
+            <path d="M 294 92 L 294 214 L 406 214 L 406 184" fill="none" stroke={WARN} strokeWidth={1.6} />
+            <Dot x={294} y={214} color={WARN} />
+            <line x1={294} y1={214} x2={294} y2={244} stroke={PWR} strokeWidth={1.6} />
+            <Dot x={368} y={214} color={WARN} />
+            <line x1={368} y1={214} x2={368} y2={232} stroke={WARN} strokeWidth={1.5} />
+            <ResV cx={368} cy={254} refDes="R3" val="10k" labelLeft={false} />
+            <line x1={368} y1={276} x2={368} y2={294} stroke={GND_COL} strokeWidth={1.5} />
+            <Gnd x={368} y={294} />
             {/* Charger U1 + BAT J2 */}
             <g data-schematic-part="U1">
-              <rect x={182} y={232} width={58} height={38} rx={5} fill={PANEL} stroke={SIG} strokeWidth={1.6} />
-              <text x={211} y={248} textAnchor="middle" fill={SIG} fontSize={9} fontFamily="var(--font-mono)" fontWeight={700}>U1 CHG</text>
-              <text className="svg-part-val" x={211} y={261} textAnchor="middle" fill={MUTED} fontSize={7.2} fontFamily="var(--font-mono)">TP4056</text>
+              <rect x={278} y={244} width={58} height={40} rx={5} fill={PANEL} stroke={SIG} strokeWidth={1.6} />
+              <text x={307} y={261} textAnchor="middle" fill={SIG} fontSize={9} fontFamily="var(--font-mono)" fontWeight={700}>U1 CHG</text>
+              <text className="svg-part-val" x={307} y={274} textAnchor="middle" fill={MUTED} fontSize={7.2} fontFamily="var(--font-mono)">TP4056</text>
             </g>
-            <path d="M 240 250 L 252 250 L 252 154 L 284 154" fill="none" stroke={GND_COL} strokeWidth={1.8} />
-            <Dot x={252} y={250} color={GND_COL} />
-            <path d="M 252 250 L 252 288 L 338 288 L 338 268" fill="none" stroke={GND_COL} strokeWidth={1.6} />
-            <text x={252} y={144} textAnchor="middle" fill={GND_COL} fontSize={8} fontFamily="var(--font-mono)">VBAT</text>
+            <path d="M 336 264 L 348 264 L 348 156 L 378 156" fill="none" stroke={GND_COL} strokeWidth={1.8} />
+            <Dot x={348} y={264} color={GND_COL} />
+            <path d="M 348 264 L 348 332 L 431 332 L 431 284" fill="none" stroke={GND_COL} strokeWidth={1.6} />
+            <text x={348} y={145} textAnchor="middle" fill={GND_COL} fontSize={8} fontFamily="var(--font-mono)">VBAT</text>
             <g data-schematic-part="J2">
-              <rect x={316} y={232} width={44} height={36} rx={4} fill={ELEV} stroke={GND_COL} strokeWidth={1.6} />
-              <text x={338} y={249} textAnchor="middle" fill={GND_COL} fontSize={8.5} fontFamily="var(--font-mono)" fontWeight={700}>J2 BAT</text>
-              <text className="svg-part-val" x={338} y={261} textAnchor="middle" fill={MUTED} fontSize={7} fontFamily="var(--font-mono)">3.7V</text>
+              <rect x={408} y={246} width={46} height={38} rx={4} fill={ELEV} stroke={GND_COL} strokeWidth={1.6} />
+              <text x={431} y={263} textAnchor="middle" fill={GND_COL} fontSize={8.5} fontFamily="var(--font-mono)" fontWeight={700}>J2 BAT</text>
+              <text className="svg-part-val" x={431} y={276} textAnchor="middle" fill={MUTED} fontSize={7} fontFamily="var(--font-mono)">3.7V 1S</text>
             </g>
           </g>
 
-          {/* C: LDO 3V3 + VDDA */}
+          {/* C: LDO 3V3 + C2 + FB1 + C3 VDDA */}
           <g {...gProps('blk-ldo33')}>
-            <ZoneBox show={showZones} x={382} y={28} w={156} h={298} label="C · LDO & VDDA" color={SIG} active={isActive('blk-ldo33')} />
-            <line x1={382} y1={94} x2={410} y2={94} stroke={PWR} strokeWidth={2.4} />
-            <CapV cx={396} cy={140} refDes="C1" val="10µF" />
-            <line x1={396} y1={94} x2={396} y2={124} stroke={WIRE} strokeWidth={1.5} />
-            <line x1={396} y1={156} x2={396} y2={266} stroke={GND_COL} strokeWidth={1.5} />
-            <Gnd x={396} y={266} />
+            <ZoneBox show={showZones} x={470} y={24} w={240} h={188} label="C · LDO (+3V3) & VDDA" color={SIG} active={isActive('blk-ldo33')} />
+            <line x1={470} y1={92} x2={524} y2={92} stroke={PWR} strokeWidth={2.4} />
+            <Dot x={486} y={92} color={PWR} />
+            <line x1={486} y1={92} x2={486} y2={116} stroke={WIRE} strokeWidth={1.5} />
+            <CapV cx={486} cy={132} refDes="C1" val="10µF" labelLeft={false} />
+            <line x1={486} y1={148} x2={486} y2={178} stroke={GND_COL} strokeWidth={1.5} />
+            <Gnd x={486} y={178} />
+
             <g data-schematic-part="U2">
-              <rect x={410} y={76} width={54} height={54} rx={6} fill={PANEL} stroke={SIG} strokeWidth={1.8} />
-              <text x={437} y={100} textAnchor="middle" fill={SIG} fontSize={9.5} fontFamily="var(--font-mono)" fontWeight={700}>U2 LDO</text>
-              <text className="svg-part-val" x={437} y={114} textAnchor="middle" fill={MUTED} fontSize={7} fontFamily="var(--font-mono)">RT9013</text>
+              <rect x={524} y={70} width={50} height={46} rx={6} fill={PANEL} stroke={SIG} strokeWidth={1.8} />
+              <text x={549} y={91} textAnchor="middle" fill={SIG} fontSize={9} fontFamily="var(--font-mono)" fontWeight={700}>U2 LDO</text>
+              <text className="svg-part-val" x={549} y={105} textAnchor="middle" fill={MUTED} fontSize={6.8} fontFamily="var(--font-mono)">RT9013</text>
             </g>
-            <line x1={437} y1={130} x2={437} y2={266} stroke={GND_COL} strokeWidth={1.5} />
-            <Gnd x={437} y={266} />
-            <line x1={464} y1={94} x2={618} y2={94} stroke={GND_COL} strokeWidth={2.4} />
-            <Dot x={488} y={94} color={GND_COL} />
-            <text x={556} y={84} textAnchor="middle" fill={GND_COL} fontSize={8.5} fontFamily="var(--font-mono)" fontWeight={700}>+3V3 (VDD)</text>
-            <line x1={488} y1={94} x2={488} y2={140} stroke={GND_COL} strokeWidth={1.6} />
-            <InductorH cx={514} cy={140} refDes="FB1" val="600Ω" core={false} />
-            <line x1={540} y1={140} x2={618} y2={140} stroke={SIG} strokeWidth={1.8} />
-            <text x={578} y={132} textAnchor="middle" fill={SIG} fontSize={8} fontFamily="var(--font-mono)">VDDA</text>
+            <line x1={549} y1={116} x2={549} y2={178} stroke={GND_COL} strokeWidth={1.5} />
+            <Gnd x={549} y={178} />
+
+            <line x1={574} y1={92} x2={722} y2={92} stroke={GND_COL} strokeWidth={2.4} />
+            <text x={656} y={82} textAnchor="middle" fill={GND_COL} fontSize={8.2} fontFamily="var(--font-mono)" fontWeight={700}>+3V3 (VDD)</text>
+
+            {/* C2 LDO Output Cap */}
+            <Dot x={588} y={92} color={GND_COL} />
+            <line x1={588} y1={92} x2={588} y2={116} stroke={GND_COL} strokeWidth={1.5} />
+            <CapV cx={588} cy={132} refDes="C2" val="10µF" labelLeft={false} color={GND_COL} />
+            <line x1={588} y1={148} x2={588} y2={178} stroke={GND_COL} strokeWidth={1.5} />
+            <Gnd x={588} y={178} />
+
+            {/* FB1 + C3 -> VDDA */}
+            <Dot x={628} y={92} color={GND_COL} />
+            <line x1={628} y1={92} x2={628} y2={122} stroke={GND_COL} strokeWidth={1.6} />
+            <InductorH cx={654} cy={122} refDes="FB1" val="600Ω" core={false} />
+            <line x1={680} y1={122} x2={722} y2={122} stroke={SIG} strokeWidth={1.8} />
+            <text x={693} y={113} textAnchor="middle" fill={SIG} fontSize={7.4} fontFamily="var(--font-mono)">VDDA</text>
+            <Dot x={694} y={122} color={SIG} />
+            <line x1={694} y1={122} x2={694} y2={146} stroke={SIG} strokeWidth={1.5} />
+            <CapV cx={694} cy={162} refDes="C3" val="1µF" labelLeft={true} color={SIG} />
+            <line x1={694} y1={178} x2={694} y2={182} stroke={GND_COL} strokeWidth={1.5} />
+            <Gnd x={694} y={182} />
           </g>
 
-          {/* D: Reset + Debounce */}
+          {/* D: Reset + Debounce (R4 / C4 / R5 / SW1) */}
           <g {...gProps('blk-rst')}>
-            <ZoneBox show={showZones} x={544} y={168} w={66} h={158} label="D · 复位" color={WARN} active={isActive('blk-rst')} />
-            <line x1={570} y1={188} x2={586} y2={188} stroke={GND_COL} strokeWidth={1.8} />
-            <text x={589} y={193} fill={GND_COL} fontSize={7} fontFamily="var(--font-mono)" fontWeight={700}>3V3</text>
-            <ResV cx={578} cy={210} refDes="R4" val="10k" labelLeft={true} />
-            <line x1={578} y1={230} x2={578} y2={242} stroke={WARN} strokeWidth={1.5} />
-            <Dot x={578} y={236} color={WARN} />
-            <line x1={578} y1={236} x2={618} y2={236} stroke={WARN} strokeWidth={1.8} />
-            <CapV cx={578} cy={258} refDes="C4" val="100n" labelLeft={true} />
-            <line x1={578} y1={274} x2={578} y2={288} stroke={GND_COL} strokeWidth={1.5} />
-            <Gnd x={578} y={288} />
-            <text x={598} y={228} textAnchor="middle" fill={WARN} fontSize={7.5} fontFamily="var(--font-mono)">NRST</text>
+            <ZoneBox show={showZones} x={470} y={220} w={240} h={164} label="D · 复位与按键消抖" color={WARN} active={isActive('blk-rst')} />
+            <line x1={514} y1={246} x2={530} y2={246} stroke={GND_COL} strokeWidth={1.8} />
+            <text x={534} y={250} fill={GND_COL} fontSize={7.4} fontFamily="var(--font-mono)" fontWeight={700}>+3V3</text>
+            <line x1={522} y1={246} x2={522} y2={254} stroke={GND_COL} strokeWidth={1.5} />
+            <ResV cx={522} cy={276} refDes="R4" val="10k" labelLeft={true} />
+            <line x1={522} y1={298} x2={522} y2={316} stroke={WARN} strokeWidth={1.5} />
+            <Dot x={522} y={306} color={WARN} />
+            <line x1={522} y1={306} x2={722} y2={306} stroke={WARN} strokeWidth={1.8} />
+            <text x={644} y={297} textAnchor="middle" fill={WARN} fontSize={7.8} fontFamily="var(--font-mono)" fontWeight={700}>NRST</text>
+            <CapV cx={522} cy={332} refDes="C4" val="100n" labelLeft={true} />
+            <line x1={522} y1={348} x2={522} y2={356} stroke={GND_COL} strokeWidth={1.5} />
+            <Gnd x={522} y={356} />
+
+            {/* R5 + SW1 reset switch branch */}
+            <Dot x={568} y={306} color={WARN} />
+            <path d="M 568 306 L 568 334 L 578 334" fill="none" stroke={WARN} strokeWidth={1.5} />
+            <ResH cx={600} cy={334} refDes="R5" val="100Ω" color={WARN} />
+            <line x1={622} y1={334} x2={644} y2={334} stroke={WARN} strokeWidth={1.5} />
+            <g data-schematic-part="SW1">
+              <rect x={644} y={322} width={36} height={24} fill="transparent" stroke="none" />
+              <circle cx={648} cy={334} r={2.4} fill={WARN} />
+              <circle cx={676} cy={334} r={2.4} fill={WARN} />
+              <line x1={650} y1={332} x2={674} y2={323} stroke={WIRE} strokeWidth={1.8} />
+              <line x1={662} y1={319} x2={662} y2={327} stroke={WARN} strokeWidth={1.5} />
+              <line x1={655} y1={319} x2={669} y2={319} stroke={WARN} strokeWidth={1.8} />
+              <text x={662} y={313} textAnchor="middle" fill={WIRE} fontSize={8.5} fontFamily="var(--font-mono)" fontWeight={700}>SW1</text>
+              <text className="svg-part-val" x={662} y={354} textAnchor="middle" fill={WARN} fontSize={7.2} fontFamily="var(--font-mono)">NO 复位</text>
+            </g>
+            <path d="M 678 334 L 694 334 L 694 356" fill="none" stroke={GND_COL} strokeWidth={1.5} />
+            <Gnd x={694} y={356} />
           </g>
 
-          {/* Central MCU Body */}
+          {/* Central MCU Body: STM32F407VGT6 */}
           <g data-schematic-part="U3">
-            <rect x={618} y={70} width={156} height={214} rx={8} fill={PANEL} stroke={SIG} strokeWidth={2.2} />
-            <text x={696} y={94} textAnchor="middle" fill={WIRE} fontSize={11.5} fontFamily="var(--font-mono)" fontWeight={700}>U3 · STM32 MCU</text>
-            <text className="svg-part-val" x={696} y={108} textAnchor="middle" fill={MUTED} fontSize={7.4} fontFamily="var(--font-mono)">STM32F407 / F411</text>
-            <text x={626} y={98} fill={GND_COL} fontSize={8.5} fontFamily="var(--font-mono)">VDD</text>
-            <text x={626} y={144} fill={SIG} fontSize={8.5} fontFamily="var(--font-mono)">VDDA</text>
-            <text x={626} y={240} fill={WARN} fontSize={8.5} fontFamily="var(--font-mono)">NRST</text>
-            <text x={766} y={120} textAnchor="end" fill={SIG} fontSize={8.5} fontFamily="var(--font-mono)">OSC_IN</text>
-            <text x={766} y={154} textAnchor="end" fill={SIG} fontSize={8.5} fontFamily="var(--font-mono)">OSC_OUT</text>
-            <text x={766} y={200} textAnchor="end" fill={WARN} fontSize={8.5} fontFamily="var(--font-mono)">VCAP</text>
-            <text x={766} y={246} textAnchor="end" fill={MUTED} fontSize={8.5} fontFamily="var(--font-mono)">BOOT0</text>
-            <text x={696} y={274} textAnchor="middle" fill={GND_COL} fontSize={8.5} fontFamily="var(--font-mono)">SWDIO / SWCLK / PA</text>
+            <rect x={722} y={42} width={160} height={282} rx={8} fill={PANEL} stroke={SIG} strokeWidth={2.2} />
+            <text x={802} y={60} textAnchor="middle" fill={WIRE} fontSize={10.2} fontFamily="var(--font-mono)" fontWeight={700}>U3 · STM32F407VGT6</text>
+            <text className="svg-part-val" x={802} y={73} textAnchor="middle" fill={MUTED} fontSize={7.2} fontFamily="var(--font-mono)">LQFP100 · 内部稳压开启</text>
+            <text x={730} y={96} fill={GND_COL} fontSize={8.2} fontFamily="var(--font-mono)">VDD (+3V3)</text>
+            <text x={730} y={126} fill={SIG} fontSize={8.2} fontFamily="var(--font-mono)">VDDA</text>
+            <text x={730} y={168} fill={SIG} fontSize={7.8} fontFamily="var(--font-mono)">PA12/11 (D±)</text>
+            <text x={730} y={188} fill={PWR} fontSize={7.8} fontFamily="var(--font-mono)">PA9 (VBUS)</text>
+            <text x={730} y={310} fill={WARN} fontSize={8.2} fontFamily="var(--font-mono)">NRST</text>
+            <text x={874} y={106} textAnchor="end" fill={SIG} fontSize={8.2} fontFamily="var(--font-mono)">OSC_IN</text>
+            <text x={874} y={136} textAnchor="end" fill={SIG} fontSize={8.2} fontFamily="var(--font-mono)">OSC_OUT</text>
+            <text x={874} y={202} textAnchor="end" fill={WARN} fontSize={8.2} fontFamily="var(--font-mono)">VCAP1 (49)</text>
+            <text x={874} y={222} textAnchor="end" fill={WARN} fontSize={8.2} fontFamily="var(--font-mono)">VCAP2 (73)</text>
+            <text x={874} y={282} textAnchor="end" fill={MUTED} fontSize={8.2} fontFamily="var(--font-mono)">BOOT0</text>
+            <text x={874} y={310} textAnchor="end" fill={SIG} fontSize={7.8} fontFamily="var(--font-mono)">PD12</text>
+            <text x={808} y={318} textAnchor="middle" fill={GND_COL} fontSize={7.6} fontFamily="var(--font-mono)">SWDIO</text>
+            <text x={846} y={318} textAnchor="middle" fill={GND_COL} fontSize={7.6} fontFamily="var(--font-mono)">SWCLK</text>
           </g>
 
-          {/* E: Crystal + VCAP + BOOT0 */}
+          {/* E: Crystal + C5/C6 + Dual VCAP (C7/C8) + BOOT0 (R6) */}
           <g {...gProps('blk-xtal')}>
-            <ZoneBox show={showZones} x={782} y={28} w={188} h={246} label="E · 晶振 / VCAP / BOOT" color={SIG} active={isActive('blk-xtal')} />
-            <line x1={774} y1={116} x2={836} y2={116} stroke={SIG} strokeWidth={1.6} />
-            <line x1={774} y1={150} x2={836} y2={150} stroke={SIG} strokeWidth={1.6} />
+            <ZoneBox show={showZones} x={894} y={24} w={256} h={300} label="E · 晶振 / 双 VCAP / BOOT0" color={SIG} active={isActive('blk-xtal')} />
+            <line x1={882} y1={102} x2={1048} y2={102} stroke={SIG} strokeWidth={1.6} />
+            <line x1={882} y1={132} x2={1048} y2={132} stroke={SIG} strokeWidth={1.6} />
             <g data-schematic-part="Y1">
-              <rect x={836} y={108} width={16} height={50} rx={2} fill={ELEV} stroke={SIG} strokeWidth={1.8} />
-              <text x={858} y={132} fill={WIRE} fontSize={9.5} fontFamily="var(--font-mono)" fontWeight={700}>Y1 晶振</text>
-              <text className="svg-part-val" x={858} y={144} fill={SIG} fontSize={7.4} fontFamily="var(--font-mono)">8MHz</text>
+              <rect x={1048} y={95} width={16} height={44} rx={2} fill={ELEV} stroke={SIG} strokeWidth={1.8} />
+              <text x={1072} y={114} fill={WIRE} fontSize={9.2} fontFamily="var(--font-mono)" fontWeight={700}>Y1 晶振</text>
+              <text className="svg-part-val" x={1072} y={128} fill={SIG} fontSize={7.4} fontFamily="var(--font-mono)">8MHz</text>
             </g>
-            <Dot x={798} y={116} color={SIG} />
-            <Dot x={824} y={150} color={SIG} />
-            <line x1={798} y1={116} x2={798} y2={152} stroke={WIRE} strokeWidth={1.3} />
-            <g data-schematic-part="C5">
-              <CapV cx={798} cy={168} color={SIG} />
-            </g>
-            <Gnd x={798} y={184} />
-            <line x1={824} y1={150} x2={824} y2={152} stroke={WIRE} strokeWidth={1.3} />
-            <CapV cx={824} cy={168} refDes="C5/C6" val="18pF" color={SIG} />
-            <Gnd x={824} y={184} />
-            {/* VCAP cap to GND */}
-            <line x1={774} y1={196} x2={902} y2={196} stroke={WARN} strokeWidth={1.8} />
-            <CapV cx={902} cy={214} refDes="C7" val="2.2µF" color={WARN} />
-            <line x1={902} y1={230} x2={902} y2={244} stroke={GND_COL} strokeWidth={1.5} />
-            <Gnd x={902} y={244} />
-            {/* BOOT0 pulldown */}
-            <line x1={774} y1={242} x2={822} y2={242} stroke={MUTED} strokeWidth={1.6} />
-            <ResH cx={844} cy={242} refDes="R6" val="10k" color={MUTED} />
-            <path d="M 866 242 L 878 242 L 878 250" fill="none" stroke={GND_COL} strokeWidth={1.5} />
-            <Gnd x={878} y={250} />
+            {/* C5 on OSC_IN */}
+            <Dot x={918} y={102} color={SIG} />
+            <line x1={918} y1={102} x2={918} y2={136} stroke={WIRE} strokeWidth={1.4} />
+            <CapV cx={918} cy={152} refDes="C5" val="18pF" labelLeft={false} color={SIG} />
+            <Gnd x={918} y={168} />
+            {/* C6 on OSC_OUT */}
+            <Dot x={984} y={132} color={SIG} />
+            <line x1={984} y1={132} x2={984} y2={136} stroke={WIRE} strokeWidth={1.4} />
+            <CapV cx={984} cy={152} refDes="C6" val="18pF" labelLeft={false} color={SIG} />
+            <Gnd x={984} y={168} />
+
+            {/* VCAP1 -> C7 */}
+            <line x1={882} y1={198} x2={1054} y2={198} stroke={WARN} strokeWidth={1.8} />
+            <line x1={1054} y1={198} x2={1054} y2={204} stroke={WARN} strokeWidth={1.6} />
+            <CapV cx={1054} cy={220} refDes="C7" val="2.2µF" labelLeft={false} color={WARN} />
+            <Gnd x={1054} y={236} />
+
+            {/* VCAP2 -> C8 */}
+            <line x1={882} y1={218} x2={934} y2={218} stroke={WARN} strokeWidth={1.8} />
+            <line x1={934} y1={218} x2={934} y2={224} stroke={WARN} strokeWidth={1.6} />
+            <CapV cx={934} cy={240} refDes="C8" val="2.2µF" labelLeft={false} color={WARN} />
+            <Gnd x={934} y={256} />
+
+            {/* BOOT0 pulldown R6 */}
+            <line x1={882} y1={278} x2={982} y2={278} stroke={MUTED} strokeWidth={1.6} />
+            <ResH cx={1004} cy={278} refDes="R6" val="10k" color={MUTED} />
+            <path d="M 1026 278 L 1054 278 L 1054 294" fill="none" stroke={GND_COL} strokeWidth={1.5} />
+            <Gnd x={1054} y={294} />
           </g>
 
-          {/* F: SWD + Heartbeat LED */}
+          {/* F: SWD (J3 + R7 + R8) + Heartbeat LED (R9 + LED1) */}
           <g {...gProps('blk-swd')}>
-            <ZoneBox show={showZones} x={614} y={292} w={356} h={78} label="F · SWD 调试 & 心跳 LED" color={GND_COL} active={isActive('blk-swd')} />
-            <line x1={696} y1={284} x2={696} y2={318} stroke={GND_COL} strokeWidth={1.8} />
+            <ZoneBox show={showZones} x={718} y={334} w={432} h={114} label="F · SWD & LED" color={GND_COL} active={isActive('blk-swd')} />
+            {/* SWDIO -> R7 -> J3 */}
+            <line x1={808} y1={324} x2={808} y2={346} stroke={GND_COL} strokeWidth={1.6} />
+            <ResV cx={808} cy={368} refDes="R7" val="33Ω" labelLeft={true} color={GND_COL} />
+            <line x1={808} y1={390} x2={808} y2={404} stroke={GND_COL} strokeWidth={1.6} />
+            {/* SWCLK -> R8 -> J3 */}
+            <line x1={846} y1={324} x2={846} y2={346} stroke={GND_COL} strokeWidth={1.6} />
+            <ResV cx={846} cy={368} refDes="R8" val="33Ω" labelLeft={false} color={GND_COL} />
+            <line x1={846} y1={390} x2={846} y2={404} stroke={GND_COL} strokeWidth={1.6} />
+            {/* J3 SWD 5P */}
             <g data-schematic-part="J3">
-              <rect x={636} y={318} width={156} height={38} rx={5} fill={ELEV} stroke={GND_COL} strokeWidth={1.8} />
-              <text x={714} y={341} textAnchor="middle" fill={GND_COL} fontSize={9.5} fontFamily="var(--font-mono)" fontWeight={700}>J3 · SWD (VTref/DIO/CLK/GND)</text>
+              <rect x={732} y={404} width={174} height={36} rx={5} fill={ELEV} stroke={GND_COL} strokeWidth={1.8} />
+              <text x={819} y={419} textAnchor="middle" fill={GND_COL} fontSize={8.8} fontFamily="var(--font-mono)" fontWeight={700}>J3 · SWD 5P</text>
+              <text className="svg-part-val" x={819} y={432} textAnchor="middle" fill={MUTED} fontSize={6.8} fontFamily="var(--font-mono)">VTref / DIO / CLK / GND / NRST</text>
             </g>
-            <path d="M 742 284 L 742 308 L 814 308 L 814 336 L 832 336" fill="none" stroke={SIG} strokeWidth={1.6} />
-            <ResH cx={854} cy={336} refDes="R9" val="1k" />
-            <line x1={876} y1={336} x2={894} y2={336} stroke={SIG} strokeWidth={1.6} />
-            <DiodeH cx={912} cy={336} kind="led" refDes="LED1" val="绿" color={WARN} />
-            <path d="M 930 336 L 942 336 L 942 348" fill="none" stroke={GND_COL} strokeWidth={1.5} />
-            <Gnd x={942} y={348} />
+            {/* PD12 -> R9 -> LED1 -> GND */}
+            <path d="M 882 308 L 912 308 L 912 378 L 932 378" fill="none" stroke={SIG} strokeWidth={1.6} />
+            <ResH cx={954} cy={378} refDes="R9" val="1k" />
+            <line x1={976} y1={378} x2={1004} y2={378} stroke={SIG} strokeWidth={1.6} />
+            <DiodeH cx={1022} cy={378} kind="led" refDes="LED1" val="绿" color={WARN} />
+            <path d="M 1040 378 L 1066 378 L 1066 396" fill="none" stroke={GND_COL} strokeWidth={1.5} />
+            <Gnd x={1066} y={396} />
+            <text x={1018} y={436} textAnchor="middle" fill={MUTED} fontSize={7.4} fontFamily="var(--font-mono)">PD12 高电平点亮 (~1.3mA)</text>
           </g>
 
           {/* 24-Pin Full-Featured USB-C Pinout Legend */}
           <g>
-            <rect x={10} y={334} width={596} height={42} rx={6} fill={ELEV} stroke={SIG} strokeWidth={1} strokeOpacity={0.45} />
-            <text x={22} y={351} fill={WIRE} fontSize={7.8} fontFamily="var(--font-mono)">
-              24P 全功能座：VBUS(A4/A9/B4/B9) · GND(A1/A12/B1/B12+壳) · CC1(A5)/CC2(B5) 独立 5.1kΩ · D+(A6=B6)/D-(A7=B7)→ESD→MCU
+            <rect x={10} y={394} width={698} height={54} rx={6} fill={ELEV} stroke={SIG} strokeWidth={1} strokeOpacity={0.45} />
+            <text x={22} y={414} fill={WIRE} fontSize={8} fontFamily="var(--font-mono)">
+              24P 全功能座：VBUS(A4/A9/B4/B9) · GND(A1/A12/B1/B12+壳) · CC1(A5)/CC2(B5) 独立 5.1kΩ · D+(A6=B6)/D-(A7=B7)→D2→PA12/11
             </text>
-            <text x={22} y={367} fill={MUTED} fontSize={7.6} fontFamily="var(--font-mono)">
+            <text x={22} y={434} fill={MUTED} fontSize={7.8} fontFamily="var(--font-mono)">
               高速/辅助：TX1±(A2/A3)·RX1±(B11/B10)·TX2±(B2/B3)·RX2±(A11/A10)·SBU1/2(A8/B8) — 本板仅 USB2.0 置 NC，USB3 须配 MUX+100nF
             </text>
           </g>

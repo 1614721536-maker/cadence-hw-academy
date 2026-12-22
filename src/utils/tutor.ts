@@ -7,9 +7,8 @@ import type {
 } from '../types';
 import { coreTutorContext, coreTutorParts, coreTutorReply } from './coreTutor';
 import { compositeTutorContext, compositeTutorParts, compositeTutorReply } from './compositeTutor';
-import { projectTutorContext, projectTutorReply } from './projectTutor';
+import { projectTutorContext, projectTutorParts, projectTutorReply } from './projectTutor';
 import { lessonTutorContext, lessonTutorReply } from './lessonTutor';
-import { LEVEL_ZERO_BOM } from '../data/levelZeroBom';
 import { LESSONS, STAGES } from '../data/curriculum';
 import { CIRCUIT_BLOCKS } from '../data/circuitBlocks';
 import { COMPOSITE_CIRCUITS } from '../data/compositeCircuits';
@@ -362,9 +361,7 @@ export function resolveStudyContext(ctx: StudyContext, question = ''): ResolvedS
     return {
       title: `Level ${project.level} · ${project.title}`,
       badge: `实战工坊`,
-      partOptions: project.level === 0 ? LEVEL_ZERO_BOM.map(p => ({
-        label: p.ref + ' · ' + p.value, target: p.ref,
-      })) : undefined,
+      partOptions: projectTutorParts(project),
       summaryText: summaryLines.join('\n'),
       quickPrompts: [
         '按信号与电源流讲清工作原理，逐个讲每个器件的作用、删掉的后果和实测方法',

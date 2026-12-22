@@ -3,7 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../App';
-import { LAB_GROUP } from '../data/engineeringLabs';
+import { LAB_GROUP, LABS } from '../data/engineeringLabs';
 import { loadProgress, parseProgressBackup, exportProgressJson, createDefaultProgress } from '../utils/storage';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -39,7 +39,7 @@ describe('engineering lab entry and study records', () => {
   });
 
   it('restores answers per lab, exports the evidence and preserves the pass on retry', () => {
-    click('独立工程实训 · 7 关');
+    click('独立工程实训 · ' + LABS.length + ' 关');
     click('核对答案');
     expect(el.textContent).toContain('尚未作答');
     const fields = el.querySelectorAll<HTMLInputElement>('.lab-input input');
@@ -66,7 +66,46 @@ describe('engineering lab entry and study records', () => {
     click('核对答案');
     click('重新练习');
     expect(loadProgress().labResponses?.budget).toEqual([]);
-    expect(el.textContent).toContain('已通过 1 / 7');
+    expect(el.textContent).toContain('已通过 1 / ' + LABS.length);
+  });
+
+  it('lets the learner revise an incorrect prediction, save findings and restart without overwriting notes', () => {
+    click('独立工程实训 · ' + LABS.length + ' 关');
+    click('PMU 测量');
+    const field = (i: number) => el.querySelectorAll<HTMLInputElement>('.lab-input input')[i];
+    type(field(0), 'x');
+    click('提交预测');
+    expect(el.querySelector('.lab-data')).toBeNull();
+    type(field(0), '2');
+    click('提交预测');
+    expect(el.querySelector('.lab-data')?.textContent).toContain('0.400 V');
+    const probe = el.querySelector<HTMLDetailsElement>('.lab-experiment details')!;
+    expect(probe.open).toBe(false);
+    act(() => probe.querySelector('summary')!.click());
+    expect(probe.open).toBe(true);
+    expect(probe.textContent).toContain('A 限流');
+    type(field(1), '.8');
+    act(() => el.querySelectorAll<HTMLInputElement>('.lab-choice input')[1].click());
+    click('核对答案');
+    expect(el.textContent).toContain('2 / 3 正确');
+    expect(loadProgress().projectStepStatus?.[LAB_GROUP]?.pmu).toBeUndefined();
+    type(field(0), '5');
+    click('核对答案');
+    expect(el.textContent).toContain('3 / 3 正确');
+    click('插入本关记录模板');
+    const note = loadProgress().lessonNotes['lab-pmu'];
+    expect(note).toContain('端口实测');
+    expect(loadProgress().labResponses?.pmu).toEqual(['5', '.8', '1']);
+    click('Kelvin 四线');
+    expect(el.querySelector('.lab-data')).toBeNull();
+    click('PMU 测量');
+    expect(field(1).value).toBe('.8');
+    expect(el.textContent).not.toContain('插入本关记录模板');
+    click('核对答案');
+    click('重新练习');
+    expect(el.querySelector('.lab-data')).toBeNull();
+    expect(loadProgress().lessonNotes['lab-pmu']).toBe(note);
+    expect(loadProgress().projectStepStatus?.[LAB_GROUP]?.pmu).toBe('guided');
   });
 
   it('accepts legacy backups and rejects malformed new records', () => {
@@ -85,7 +124,7 @@ describe('engineering lab entry and study records', () => {
     vi.stubGlobal('URL', FakeURL);
     vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
     try {
-      click('独立工程实训 · 7 关');
+      click('独立工程实训 · ' + LABS.length + ' 关');
       type(el.querySelector('.engineering-labs textarea')!, '其他关卡笔记');
       click('量产复盘');
       type(el.querySelector('.engineering-labs textarea')!, '待复核 P07');

@@ -184,27 +184,27 @@ export const COMPOSITE_CIRCUITS: CompositeCircuit[] = [
     sheetName: '02_MCU_CORE.SCH',
     domain: '主控核心与双源切换',
     difficulty: '整板实战',
-    title: 'USB-C / 锂电路径管理 + STM32 完整最小系统合图（7 模块合体）',
-    subtitle: '便携/桌面嵌入式主控板真实画法：把双源无缝切换、复位消抖、晶振、VDDA/VCAP 与 SWD 串成一张完整图',
+    title: 'USB-C 供电与数据、单节电池切换和 STM32F407VGT6（6 模块）',
+    subtitle: '逐网读图 · 双向插入、能充电但不枚举、拔线复位、SWD 与心跳排查',
     summary:
-      '拆开看 MCU 最小系统很简单，但真实板上还挂着 USB-C 握手识别、锂电池路径管理切换、内部 1.2V 核压电容、数字/模拟电源分叉与防误触发的 BOOT0/NRST/SWD。本合图带你逐一认出上百脚单片机周围每一颗小阻容的真实归属。',
-    partCount: 25,
-    combinedCount: 7,
+      '本图是 STM32F407VGT6（LQFP100、内部稳压开启）的分单元教学图。同名网络跨区相连。只做 USB 2.0 全速设备，电池也能给系统供电。省略充电器外围、电池保护与部分去耦，不能直接投板或接裸电芯试验。',
+    partCount: 32,
+    combinedCount: 6,
     blindReadStrategy: [
-      '先切左右两大片：左半边从 USB-C 和电池座出发，止于 LDO 输出 +3V3，全是供电；右半边围着大矩形 U3（MCU）转圈，全是最小系统四件套。',
-      '看左边路径管理三角区（Q1 + D1 + R3）：一旦看到一颗 PMOS 的栅极直接连到 VBUS 并且有一颗下拉电阻到地，同时 VBUS 经肖特基二极管汇入 S 极，立刻认出这是「插 USB 自动切电池」的路径管理！',
-      '看右边 MCU 四周顺时针分区：上方 VDD/VDDA/VBAT（带磁珠 FB1）与 VCAP 接地电容；左侧 NRST（上拉+电容+按键）与 BOOT0（下拉）；右侧晶振 Y1 夹着两颗 C0G 电容；下方 SWD 4/5 线下载座。',
-      '警惕两颗“不能瞎接”的特殊脚：VCAP 是芯片内部稳压器输出脚（必须接电容到地，绝不是电源输入）；SWD 座的 VTref 是给下载器检测电平的输入脚（接本地 +3V3，不是用来给板子供电）。',
+      '从 A 沿三条独立路径找终点。A5、B5 各自经 Rd 到地，VBUS 去供电和检测，D+、D− 经 D2 到 U3。看到 5V 只证明取电成功。',
+      '从 B 的 D1 和 Q1 共用端找到 VSYS。比较带载时 VSYS 和 U2 所需的 3.3V 加压差，预测拔线会不会复位。',
+      '从 C 找 U3 全部供电脚，再对照 D 的 NRST、E 的 BOOT0、VCAP1/2 和 HSE。器件型号、封装和内部稳压模式共同决定接法。',
+      '从 F 追 J3 的五根线。VTref 让下载器读目标板电平。再沿 PD12 → R9 → LED1 → GND 判断哪种电平点亮。',
     ],
     subBlocks: [
       {
         id: 'blk-usbc',
         tag: '模块 A',
-        title: '24Pin 全功能 USB-C 入口与独立双 CC',
-        refdes: ['J1 (USB-C 24P)', 'R1 (CC1)', 'R2 (CC2)', 'D2 (ESD)'],
-        role: '采用标准 24Pin 全功能母座引入 4×VBUS、4×GND+外壳、独立双 CC 与 USB 2.0 D+/D-，并规范处理未用的高速 SS 与 SBU 引脚。',
+        title: 'USB-C 受电、VBUS 检测与 USB 2.0 FS 数据',
+        refdes: ['J1', 'R1', 'R2', 'D2', 'R10', 'R11'],
+        role: 'CC 负责识别，VBUS 给系统供电，D2 保护两条数据线。电池独立供电时还要判断主机是否在场。',
         principle:
-          '24Pin 全功能母座按 180° 中心对称排列：VBUS（A4/A9/B4/B9）与 GND（A1/A12/B1/B12+壳）全部并联降阻；CC1（A5）与 CC2（B5）必须各自独立经 5.1kΩ 下拉接地（防 eMarker 线缆 VCONN 冲突）；D+（A6=B6）与 D-（A7=B7）就近短接走 90Ω 差分经 ESD 进 MCU。本板 STM32 仅支持 USB 2.0，高速 TX1±（A2/A3）、RX1±（B11/B10）、TX2±（B2/B3）、RX2±（A11/A10）与 SBU1/2（A8/B8）须放 No-Connect（X）悬空，严禁像 D± 直接短接或接地；若换成 USB 3.x 主控，须经高速 MUX 切换并在 TX 端串 100nF 隔直电容。',
+          'J1 的 A4/A9/B4/B9 接 VBUS，A1/A12/B1/B12 接地，屏蔽壳按 EMC 方案处理。A5、B5 分别经 R1、R2 各 5.1kΩ 到地。座旁 A6/B6 并为 D+，经 D2 的 1↔6 到 PA12，A7/B7 并为 D−，经 3↔4 到 PA11。D2.5 接 VBUS、D2.2 接地。TX/RX 和 SBU 均 NC。R10、R11 分压接 PA9 作普通 GPIO，软件确认 VBUS 有效才连接 USB，拔线关掉内部 D+ 上拉。此例未实现 PD 或 Rp 电流档检测。',
         linkedCircuitId: 'usbc-cc',
       },
       {
@@ -212,19 +212,19 @@ export const COMPOSITE_CIRCUITS: CompositeCircuit[] = [
         tag: '模块 B',
         title: 'USB / 锂电自动路径管理',
         refdes: ['U1 (Charger)', 'J2 (BAT)', 'Q1 (PMOS)', 'D1 (Schottky)', 'R3'],
-        role: '插 USB 时由 USB 直接供系统且独立给电池充电；拔 USB 时电池零中断接管。',
+        role: '插 USB 时由 USB 直接供系统且独立给电池充电；拔线时实测 VSYS 最低值和持续时间。',
         principle:
-          '拔掉 USB 后 VBUS 归零，R3 将 Q1 栅极下拉到地，电池电位高于栅极使 Q1 自动导通向 VSYS 供电；插上 USB 后，VBUS 一路经 D1 直接抬高 VSYS，另一路同时把 Q1 栅极顶高，Q1 栅源压差变为正值瞬间关断，彻底隔离电池与系统负载。',
+          'VBUS 足够高时 D1 导通，Q1.G 高于 S，沟道关断，体二极管由电池 D 指向 VSYS 的 S，处于反偏。拔线后 R3 和检测支路泄放栅电荷，体二极管可能先导通，随后沟道接管。切换期间 C1 放电，负载和电池内阻都会影响跌落。',
         linkedCircuitId: 'liion-charger-path',
       },
       {
         id: 'blk-ldo33',
         tag: '模块 C',
         title: '低压差 LDO (+3V3) 与 VDDA',
-        refdes: ['U2 (LDO)', 'C1', 'C2', 'FB1', 'C3'],
-        role: '把波动的 VSYS（锂电/USB）稳为 +3V3，并经磁珠派生洁净模拟轨 VDDA。',
+        refdes: ['U2 (LDO)', 'C1', 'C2', 'FB1', 'C3', 'U3'],
+        role: '检查 +3V3 的稳压余量与 FB1 两侧压差，区分电池正极和 U3 的备份电源。',
         principle:
-          '因电池放电末端电压已很接近 3.3V，此处必须用低压差 CMOS LDO（不能用高压差老式线性稳压器）。VDDA 即使不用 ADC 也必须供电，因为内部复位监控与锁相环往往挂在 VDDA 域。',
+          '若负载下 U2 压差为 0.2V，VSYS 至少 3.5V 才能维持 3.3V。U3 每处 VDD 就近补 100nF，另核总储能。无备份电池时 U3.VBAT 接 +3V3，切勿接单节锂电正极。VDDA、VREF+ 接 FB1 后，VSSA 接地，按手册另补高频旁路。',
         linkedCircuitId: 'ldo-basic',
       },
       {
@@ -241,10 +241,10 @@ export const COMPOSITE_CIRCUITS: CompositeCircuit[] = [
         id: 'blk-xtal',
         tag: '模块 E',
         title: '无源晶振与 VCAP / BOOT0',
-        refdes: ['Y1', 'C5', 'C6', 'C7 (VCAP)', 'R6 (BOOT0)'],
+        refdes: ['Y1', 'C5', 'C6', 'C7', 'C8', 'R6 (BOOT0)'],
         role: '提供精准系统时钟、稳定内部核压并锁定从 Flash 正常启动。',
         principle:
-          'Y1 与 C5/C6 配合芯片内部反相器构成皮尔斯振荡回路；C7 是芯片内部内核稳压器的外置稳环电容；R6 把 BOOT0 锚定在低电平，防止引脚悬空导致上电随机跳进烧录模式不跑程序。',
+          'Y1 与 C5/C6 配合芯片内部反相器构成皮尔斯振荡回路；VCAP1（49）和 VCAP2（73）各就近接一颗低 ESR 2.2µF 到地，分别为 C7、C8；R6 把 BOOT0 锚定在低电平，防止引脚悬空导致上电随机跳进烧录模式不跑程序。',
         linkedCircuitId: 'mcu-reset-xtal',
       },
       {
@@ -254,7 +254,7 @@ export const COMPOSITE_CIRCUITS: CompositeCircuit[] = [
         refdes: ['J3 (SWD)', 'R7', 'R8', 'R9', 'LED1'],
         role: '提供代码烧录、单步调试与硬件上电存活指示。',
         principle:
-          'SWDIO/SWCLK 串接小阻尼电阻抑制排线反射，顺带引出 NRST 便于固件误关调试口时“复位下强行救砖”。LED1 采用低电平灌电流点亮接法，减少对芯片内部 VDD 路径的占用。',
+          'SWDIO/SWCLK 串接小阻尼电阻抑制排线反射，顺带引出 NRST 便于固件误关调试口时“复位下强行救砖”。PD12 高电平输出电流，经 R9 进 LED1 阳极，阴极接地。若输出 3.3V、正向压降 2.0V，电流约 (3.3−2.0)/1kΩ = 1.3mA。灯灭先测 PD12 和 R9 两端。',
         linkedCircuitId: 'spi-flash-jtag',
       },
     ],
@@ -273,6 +273,19 @@ export const COMPOSITE_CIRCUITS: CompositeCircuit[] = [
         ],
       },
       {
+        id: 'tr-usb-data',
+        label: '能取电却不枚举',
+        kind: 'control',
+        summary: 'C-C 数据线正反各插一次，区分 CC、数据焊盘、检测电路和固件。',
+        pathChain: ['J1.A6/B6 → D2.1↔6 → PA12', 'J1.A7/B7 → D2.3↔4 → PA11', 'VBUS → R10/R11 → PA9', 'USB FS 固件'],
+        highlightBlockIds: ['blk-usbc', 'blk-ldo33', 'blk-xtal'],
+        steps: [
+          '断开 USB 和电池后，分别查两组同名焊盘到目标引脚的通断，再排除两线互短、对地短路。D2 是并联钳位，拆件后能否直通还取决于铜线。',
+          '两面都有 5V 却只有一面枚举，先查该面 A6/A7 或 B6/B7。两面都失败，先用已知可用的数据线与主机口。',
+          'PA9 按普通 GPIO 读取，5V 输入时约 3.0V。查固件是否随插拔连接和断开，确认 USB FS 的 48MHz 时钟、D+ 上拉和主机日志。万用表无法判读 USB 数据包。',
+        ],
+      },
+      {
         id: 'tr-boot',
         label: '上电开机启动链',
         kind: 'control',
@@ -280,7 +293,7 @@ export const COMPOSITE_CIRCUITS: CompositeCircuit[] = [
         pathChain: ['+3V3 建立', 'VDDA 达标', 'VCAP 内部核压稳定', 'C4 充电释放 NRST', '采样 BOOT0=低', 'HSE/Y1 起振'],
         highlightBlockIds: ['blk-ldo33', 'blk-rst', 'blk-xtal'],
         steps: [
-          '+3V3 与 VDDA 就位后，MCU 内部内核稳压器经 C7 建立稳定核压。',
+          '+3V3 与 VDDA 就位后，MCU 内部内核稳压器经 C7、C8 建立稳定核压。',
           'NRST 在 R4/C4 延迟后升为高电平，释放瞬间锁存 BOOT0 状态（由 R6 保证为低，从主 Flash 启动）。',
           '随后固件使能外部振荡器，Y1 与 C5/C6 起振供 PLL 倍频至主频，心跳灯 LED1 开始闪烁。',
         ],
@@ -293,7 +306,7 @@ export const COMPOSITE_CIRCUITS: CompositeCircuit[] = [
         pathChain: ['J3.VTref / GND', '+3V3 与 VDDA', 'VCAP 是否误接电源', 'NRST 是否被死拉低', 'SWDIO/SWCLK 交叉检查'],
         highlightBlockIds: ['blk-ldo33', 'blk-rst', 'blk-xtal', 'blk-swd'],
         steps: [
-          '若 C7 对应的 VCAP 脚误接到 +3V3，内部核压直接锁死，SWD 必然失联。',
+          '断电核对 C7、C8 各自接地，若 VCAP 误接 +3V3，先纠正再上电。',
           '若 C4 击穿短路或复位键 SW1 焊反常通，NRST 永久拉低，芯片无法响应调试器。',
           '若 FB1 开路或漏接 VDDA，芯片内部复位监控持续挂起，同样无法连接。',
         ],
@@ -308,7 +321,7 @@ export const COMPOSITE_CIRCUITS: CompositeCircuit[] = [
       },
       {
         boundary: '模块 C（+3V3）↔ 模块 E（VDDA & VCAP）',
-        glueParts: '磁珠 FB1 与 VCAP 独立电容 C7',
+        glueParts: '磁珠 FB1 与 VCAP 独立电容 C7、C8',
         whyNeeded: '隔离数字噪声进入模拟域，并为内部低阻内核稳压器提供环路补偿。',
         ifIgnored: 'VDDA 漏接或把 VCAP 当普通 VDD 接到 +3V3，芯片直接死机甚至烧毁内核。',
       },
@@ -322,8 +335,8 @@ export const COMPOSITE_CIRCUITS: CompositeCircuit[] = [
     debugOrder: [
       '插双头 Type-C 线若 VBUS 无电，优先断电量 J1 的 CC1、CC2 是否各自独立对地有下拉电阻。',
       '拔掉电池单插 USB，核对 VSYS、+3V3、VDDA 与 VCAP 均已建立且温升正常。',
-      '测 NRST 默认为高、按 SW1 变低，测 BOOT0 确认为低电平，再用 10X 探头确认 Y1 起振。',
-      '最后接调试器烧录最小闪烁程序验证 LED1 心跳。',
+      '测 NRST 默认为高、按 SW1 变低，测 BOOT0 确认为低电平，优先查 HSERDY 或分频时钟输出，避免探头负载令晶振停振。',
+      '烧录最小闪烁程序验证 PD12 高时 LED1 亮，再用已知正常的数据线正反插验证枚举及拔线断开。',
     ],
   },
 
@@ -734,7 +747,7 @@ export const COMPOSITE_CIRCUITS: CompositeCircuit[] = [
         refdes: ['U4 (RS485)', 'R_PU (A 上拉)', 'R_PD (B 下拉)'],
         role: '将单端逻辑转为长距离抗扰差分总线，并保证总线空闲态不乱码。',
         principle:
-          'DE 与 RE# 短接后由单线控制收发方向。当所有节点均处于接收态时，R_PU 把 A 拉高、R_PD 把 B 拉低，强制维持稳定正差压（空闲逻辑 1），防止接收器把微弱环境噪声误判成串口起始位。',
+          'DE 与 RE# 并接时由单线控制方向。无人驱动时 R_PU、R_PD 和终端决定空闲差压，本例 3.3 V 与两只 390 Ω 配双端 120 Ω，理想差压约 236 mV。',
         linkedCircuitId: 'rs485-isolated',
       },
       {
@@ -769,7 +782,7 @@ export const COMPOSITE_CIRCUITS: CompositeCircuit[] = [
         highlightBlockIds: ['blk-isoic', 'blk-rs485', 'blk-term'],
         steps: [
           '主控先拉高 DE 切为发送态，数据经 U1 跨缝送入 U4，转为镜像对称的 A/B 差分信号。',
-          '发完后拉低 DE/RE# 切回监听态，R_PU/R_PD 立刻把总线稳在空闲逻辑高。',
+          '发送最后一位后拉低 DE/RE# 切回监听，检查线路稳定后 RX 是否保持高电平。',
         ],
       },
       {
@@ -802,7 +815,7 @@ export const COMPOSITE_CIRCUITS: CompositeCircuit[] = [
     debugOrder: [
       '断电先用万用表电阻档测 GND1 与 GND_ISO 之间阻值，必须为无穷大（OL）才允许上电。',
       '上电后分别以各自参考地测量：对 GND1 测 +5V_PRI/+3V3_PRI，对 GND_ISO 测 +3V3_ISO（严禁两支普通示波器探头地夹同时夹 GND1 和 GND_ISO！）。',
-      '空闲态测 A 对 B 差分压差应为正值（说明偏置有效且未接反）；发送时用示波器确认 DE 切换与波形对称。',
+      '无人发送时测 A−B，对照偏置、实际端接与接收门限。发送已知数据检查方向切换和接收端差分幅度，不能只凭正负判断接反。',
     ],
   },
   ...COMPOSITE_CIRCUITS_2,
