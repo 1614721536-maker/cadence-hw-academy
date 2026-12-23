@@ -14,11 +14,13 @@ describe('engineering lab links and grading', () => {
   it('resolves each lab to a real course and preserves the fallback for missing links', () => {
     const lessons = new Set(LESSONS.map(lesson => lesson.id));
     expect(new Set(LABS.map(lab => lab.id)).size).toBe(LABS.length);
-    expect(LABS).toHaveLength(13);
+    expect(LABS).toHaveLength(19);
     expect(Object.fromEntries(LABS.map(lab => [lab.id, lab.lesson]))).toMatchObject({
       budget: 's0-3', isolation: 's1-3', footprint: 's2-2', eco: 's1-4',
       fixture: 's6-2', limits: 's6-1', yield: 's6-4',
       pmu: 's6-2', kelvin: 's4-3', relay: 's6-3', fpga: 's6-4', 'fault-eco': 's1-4', design: 's5-2',
+      'ate-pmu-design': 's5-1', 'ate-acquisition-design': 's5-1', 'ate-matrix-design': 's6-3',
+      'ate-fpga-design': 's6-4', 'ate-calibration-design': 's6-2', 'ate-sipi-design': 's3-3',
     });
     expect(labById()).toBe(LABS[0]);
     expect(labById('unknown-lab')).toBe(LABS[0]);
@@ -193,6 +195,49 @@ describe('engineering lab calculations', () => {
       const lab = labById(id);
       expect(lab.investigation?.probes.length, id).toBeGreaterThanOrEqual(2);
       expect(lab.investigation?.record.length, id).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it('verifies calculations and designGuide integrity for the 6 ATE specialty design labs', () => {
+    const pmuD = labById('ate-pmu-design');
+    expect(pmuD.checks[0].expected).toBeCloseTo(3.0 + 0.02 * 20);
+    expect(pmuD.checks[1].expected).toBeCloseTo((3.0 / 300) * 10 * 10);
+    expect(pmuD.checks[2].options?.[pmuD.checks[2].expected]).toContain('修正 SENSE');
+
+    const acq = labById('ate-acquisition-design');
+    expect(acq.checks[0].expected).toBeCloseTo(2.048 + 0.015 * 80);
+    expect(acq.checks[1].expected).toBeCloseTo(10 + 10 + 4 + (4.096 / 65536 / 2 / 80) * 1e6, 2);
+    expect(acq.checks[2].options?.[acq.checks[2].expected]).toContain('采样时序');
+
+    const mat = labById('ate-matrix-design');
+    expect(mat.checks[0].expected).toBeCloseTo(20 / 10);
+    expect(mat.checks[1].expected).toBeCloseTo((20 - 5) / 3);
+    expect(mat.checks[2].options?.[mat.checks[2].expected]).toContain('4.2 ms');
+
+    const fpgaD = labById('ate-fpga-design');
+    expect(fpgaD.checks[0].expected).toBeCloseTo(1.0 * 2.4 + 1.8 * 0.7 + 3.3 * 0.6 + 1.8 * 0.4 + 1.0 * 0.5 + 1.2 * 0.4, 2);
+    expect(fpgaD.checks[1].expected).toBeCloseTo(6.0 - 5.0);
+    expect(fpgaD.checks[2].options?.[fpgaD.checks[2].expected]).toContain('GTP 供电');
+
+    const cal = labById('ate-calibration-design');
+    expect(cal.checks[0].expected).toBeCloseTo((48100 - 100) / 3);
+    expect(cal.checks[1].expected).toBeCloseTo((((24190 - 100) / 16000) - 1.5) * 1000, 3);
+    expect(cal.checks[2].options?.[cal.checks[2].expected]).toContain('按温度分别复算');
+
+    const sipi = labById('ate-sipi-design');
+    expect(sipi.checks[0].expected).toBeCloseTo(25 / 1.5, 2);
+    expect(sipi.checks[1].expected).toBeCloseTo((52.6 - 50.0) * 6.5, 1);
+    expect(sipi.checks[2].options?.[sipi.checks[2].expected]).toContain('B 满足');
+
+    const designLabs = LABS.filter(l => l.designGuide);
+    expect(designLabs).toHaveLength(6);
+    for (const lab of designLabs) {
+      const g = lab.designGuide!;
+      expect(g.parts.length, lab.id).toBeGreaterThanOrEqual(3);
+      expect(g.states.length, lab.id).toBeGreaterThanOrEqual(3);
+      expect(g.acceptance.length, lab.id).toBeGreaterThanOrEqual(3);
+      expect(g.sources.length, lab.id).toBeGreaterThanOrEqual(2);
+      expect(lab.investigation?.probes.length, lab.id).toBeGreaterThanOrEqual(2);
     }
   });
 });

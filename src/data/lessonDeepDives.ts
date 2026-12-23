@@ -1,4 +1,5 @@
 import type { LessonDeepDive } from '../types';
+import { FOUNDATION_DEEP_DIVES } from './foundationLessons';
 
 /**
  * Structured engineering deep-dive supplements for Stages 1..6 (and Stage 0 cross-links).
@@ -6,6 +7,7 @@ import type { LessonDeepDive } from '../types';
  * depth, plus direct jumps into matching unit circuits and integrated multi-module schematics.
  */
 export const LESSON_DEEP_DIVES: Record<string, LessonDeepDive> = {
+  ...FOUNDATION_DEEP_DIVES,
   's0-1': {
     coreMechanism: '无源器件（R/C/L/磁珠）与二极管构成了原理图的全部骨架与安全网：电阻管电位与阻尼，电容管频域分流与隔直，电感管能量平滑，磁珠管高频耗散，二极管管单向导通与瞬态钳位。',
     keyQuestions: [

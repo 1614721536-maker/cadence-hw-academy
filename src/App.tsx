@@ -36,6 +36,7 @@ import { EngineeringLabs } from './components/EngineeringLabs';
 import { LAB_GROUP, labById } from './data/engineeringLabs';
 import { ProjectsLab, type ProjectTab } from './components/ProjectsLab';
 import { PROJECTS } from './data/projects';
+import { LESSONS } from './data/curriculum';
 import { CheatsheetView } from './components/CheatsheetView';
 import { CalculatorsView } from './components/CalculatorsView';
 import {
@@ -56,7 +57,7 @@ export const App: React.FC = () => {
   );
   const [lastVisited, setLastVisited] = useState<LastVisitedState | null>(() => loadLastVisited());
   const [activeSection, setActiveSection] = useState<NavSection>('dashboard');
-  const [selectedLessonId, setSelectedLessonId] = useState<string>('s0-1');
+  const [selectedLessonId, setSelectedLessonId] = useState<string>(LESSONS[0].id);
   const [curriculumCollapseToc, setCurriculumCollapseToc] = useState(false);
   const [selectedCircuitBlockId, setSelectedCircuitBlockId] = useState<CircuitBlockId | null>(
     'pmos-reverse'

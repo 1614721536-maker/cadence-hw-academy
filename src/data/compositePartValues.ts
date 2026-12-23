@@ -19,7 +19,7 @@ export const COMPOSITE_REF_CONDITIONS: Record<CompositeCircuitId, string> = {
   'comp-ate-prog-port':
     '参考工况：+5V_IN → V_DUT 可调 1.2~3.3V（TPS73101，V_FB=1.204V；MCP4725 0~3.3V DAC）',
   'comp-halfbridge-ocp-drive':
-    '参考工况：+VBUS=24V、+12V_DRV、持续 10A、硬件过流门槛 I_OCP=15A（V_REF=150mV）',
+    '纸面工况：+VBUS=24V、+12V_DRV、低边检流 10mΩ；3.3V 上拉与120mV参考，理想动作/恢复门限约151/119mV（15.1/11.9A），本图无故障锁存。',
   'comp-sensor-afe-chain':
     '参考工况：+5V_SW → 低噪 AVDD=3.3V、V_EXC=2.5V、INA333 增益 ≈201、Sallen-Key f_c≈1.07kHz',
   'comp-isolated-comm-ch':
@@ -31,7 +31,7 @@ export const COMPOSITE_REF_CONDITIONS: Record<CompositeCircuitId, string> = {
   'comp-precision-ccs-eload':
     '参考工况：V_DUT≤30V、0~2.48A 恒流负载（2.5V 基准、R_SENSE=100mΩ；3.3V ADC 回读可改 50mΩ）',
   'comp-usbpdbuckboost-wide':
-    '参考工况：USB-PD 5~20V ↔ 4S 锂电 12~16.8V（~60W 级；28V EPR 须升至 50V 电容 / 60V MOS）',
+    '纸面工况：SPR USB-PD 5~20V 与 4S 锂电名义端电压12~16.8V。FUSB302B 加主控协议栈，SC8815 外置四开关，目标功率上限由协商档位和功率级较低者决定。未实现 EPR 28V。',
   'comp-eth-rmii-qspi':
     '参考工况：3.3V QSPI NOR Flash + 50MHz 同源时钟 + LAN8720A 百兆 RMII 以太网',
   'comp-acdc-flyback-iso':
@@ -106,19 +106,22 @@ export const COMPOSITE_CARD_VALUES: Record<CompositeCircuitId, Record<string, st
     C_BUS: '470µF / 50V 低 ESR 电解 + 1µF / 50V X7R',
     R_S: '10mΩ 1%（2512 无感合金，3W；10A 时 1.0W，15A → 150mV）',
     'R_F / C_F': 'R_F: 100Ω · C_F: 1nF/50V C0G（τ=100ns LEB 消隐）',
-    U2: 'LM393（V_REF=150mV，R_PU=10kΩ；极速改 TLV3501）',
+    U2: 'LM393（开集电极输出，参考120mV；TLV3501 为推挽，不能照搬）',
+    'R_REF / R_H / R_PU': '10kΩ / 1MΩ / 10kΩ，V_REF=120mV，V_PU=3.3V，理想动作151.2mV，恢复118.8mV',
   },
   'comp-sensor-afe-chain': {
     'R_F1 / R_F2': '1kΩ 0.1% ×2（严格等值匹配）',
-    C_DIFF: '10nF / 50V C0G（配 C_CM=1nF C0G，差模 f_c≈7.96kHz）',
+    C_DIFF: '10nF / 50V C0G（配每侧 C_CM=1nF，忽略桥输出电阻时差模极点约7.58kHz）',
+    'C_CM1 / C_CM2': '1nF/50V C0G ×2（按容差匹配）',
     U1: 'INA333（零漂移仪放，G = 1 + 100kΩ / R_G）',
     R_G: '499Ω 0.1% 25ppm（G = 201.4）',
     U2: 'OPA333 / OPA2333（零漂移跟随，输出 VREF/2=1.25V）',
     'R1 / R2 / C1 / C2': 'R1/R2: 10kΩ 1% · C1: 22nF C0G · C2: 10nF C0G（f_c≈1.07kHz，Q≈0.74）',
     U3: 'OPA376（低噪轨到轨，GBW=5.5MHz ≫ f_c）',
     'R_ISO / C_ADC': 'R_ISO: 47Ω · C_ADC: 1nF/50V C0G（τ=47ns）',
-    D1: 'BAT54S（30V 串联双肖特基，低高温漏电）',
-    'Q1 / R_B / C_B': 'Q1: BC847C · R_B: 1kΩ · C_B: 47µF/10V · R_STOP: 100Ω（f_c≈3.4Hz）',
+    D1: 'BAT54S（串联双肖特基；1脚GND，2脚AVDD，3脚ADC_IN；核对实际温度/反压下漏电、正向压降与注入电流）',
+    'Q1 / R_B / C_B': 'Q1: BC847C · R_B: 1kΩ · C_B: 47µF/10V（无负载近似 f_c≈3.4Hz）',
+    'R_STOP / C_OUT': 'R_STOP: 100Ω · C_OUT: 10µF/10V（射极侧有效容值及稳定性另核）',
   },
   'comp-isolated-comm-ch': {
     U2: 'B0505S-1WR3（1W 非稳压隔离模块，空载可达 ~6V）',
@@ -169,16 +172,16 @@ export const COMPOSITE_CARD_VALUES: Record<CompositeCircuitId, Record<string, st
     Q2: '2N7002 / BSS123（60V 小信号 NMOS）',
   },
   'comp-usbpdbuckboost-wide': {
-    U1: 'FUSB302B / HUSB238（I2C USB-PD 协议芯片）',
+    U1: 'FUSB302B（PD2.0 BMC 物理层/CC 控制，需主控协议与电源路径策略；HUSB238 仅 Sink）',
     'Q_IN / Q_OUT': 'BSC050N04LS / AON6512（40V 背靠背 NMOS ×2）',
     'Q1 / Q2': 'BSC035N04LS / AON6504 ×2（40V，低 Q_g / R_DS(on)）',
     'Q3 / Q4': 'BSC035N04LS / AON6504 ×2（40V，低 Q_g / R_DS(on)）',
     L1: '4.7µH / I_sat≥15A（一体屏蔽合金电感）',
-    C_IN: '22µF/35V X7R ×4 + 100µF/35V 固态（EPR 28V 升至 50V）',
+    C_IN: '22µF/50V X7R ×4 + 100µF/35V 固态（仅示例 SPR 20V 包络，按偏压、浪涌和纹波核对有效值）',
     C_OUT: '22µF/35V X7R ×4 + 100µF/35V 固态',
     'R_SNS1 / R_SNS2': '10mΩ 1% ×2（2512 无感合金，2W，Kelvin）',
     'C_BT1 / C_BT2': '100nF / 16V X7R ×2（紧贴 BST-SW）',
-    U2: 'SC8815 / BQ25792（四开关双向 Buck-Boost 控制器）',
+    U2: 'SC8815（外置四开关双向控制器；BQ25792 内置四开关，需按独立方案重新画图）',
   },
   'comp-eth-rmii-qspi': {
     U2: 'W25Q64JV / W25Q128JV（3.3V，133MHz QSPI Flash）',
@@ -297,12 +300,17 @@ export const COMPOSITE_SINGLE_PARTS: Record<CompositeCircuitId, CompositeSingleP
     { refDes: 'R_F', shortVal: '100Ω', name: 'LEB 滤波电阻' },
     { refDes: 'C_F', shortVal: '1nF C0G', name: 'LEB 滤波电容' },
     { refDes: 'U2', shortVal: 'LM393', name: '硬件过流比较器' },
+    { refDes: 'R_REF', shortVal: '10kΩ', name: '基准串联电阻' },
+    { refDes: 'R_H', shortVal: '1MΩ', name: '迟滞反馈电阻' },
+    { refDes: 'R_PU', shortVal: '10kΩ', name: '开集电极上拉' },
   ],
   'comp-sensor-afe-chain': [
     { refDes: 'BRIDGE', shortVal: '全桥传感器', name: '惠斯通电桥' },
     { refDes: 'R_F1', shortVal: '1kΩ 0.1%', name: 'RFI 滤波电阻+' },
     { refDes: 'R_F2', shortVal: '1kΩ 0.1%', name: 'RFI 滤波电阻−' },
     { refDes: 'C_DIFF', shortVal: '10nF C0G', name: '差模滤波电容' },
+    { refDes: 'C_CM1', shortVal: '1nF C0G', name: '正输入共模滤波电容' },
+    { refDes: 'C_CM2', shortVal: '1nF C0G', name: '负输入共模滤波电容' },
     { refDes: 'U1', shortVal: 'INA333', name: '仪表放大器' },
     { refDes: 'R_G', shortVal: '499Ω 0.1%', name: '增益电阻 (G≈201)' },
     { refDes: 'U2', shortVal: 'OPA333', name: 'REF 跟随器' },
@@ -317,6 +325,8 @@ export const COMPOSITE_SINGLE_PARTS: Record<CompositeCircuitId, CompositeSingleP
     { refDes: 'R_B', shortVal: '1kΩ', name: '电容倍增偏置' },
     { refDes: 'C_B', shortVal: '47µF/10V', name: '基极滤波电容' },
     { refDes: 'Q1', shortVal: 'BC847C', name: '射随倍增三极管' },
+    { refDes: 'R_STOP', shortVal: '100Ω', name: '基极阻尼电阻' },
+    { refDes: 'C_OUT', shortVal: '10µF/10V', name: '射极输出旁路电容' },
   ],
   'comp-isolated-comm-ch': [
     { refDes: 'U2', shortVal: 'B0505S', name: '隔离 DC-DC' },

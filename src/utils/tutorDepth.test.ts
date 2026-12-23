@@ -5,6 +5,7 @@ import { CIRCUIT_BLOCKS } from '../data/circuitBlocks';
 import { COMPOSITE_CIRCUITS } from '../data/compositeCircuits';
 import { COMPOSITE_SINGLE_PARTS } from '../data/compositePartValues';
 import { LEVEL_ZERO_BOM } from '../data/levelZeroBom';
+import { LABS } from '../data/engineeringLabs';
 import { PROJECTS } from '../data/projects';
 import {
   answerOfflineQuestion, askRemoteTutor, askRemoteTutorDetailed, buildCopyableHandoffPrompt, buildTutorSystemPrompt,
@@ -48,12 +49,19 @@ describe('按当前学习内容回答', () => {
       expect(reply, lesson.id).toContain(deep.coreMechanism.replace(/[*\x60]/g,'').slice(0,28));
       expect(buildTutorSystemPrompt(all,ctx)).toContain(deep.benchChecklist[0]);
     }
-    const ctx: StudyContext = { ...pm, section:'curriculum' };
-    const concept = LESSONS[0].concepts[0];
+    const s01 = LESSONS.find((l) => l.id === 's0-1')!;
+    const ctx: StudyContext = { ...pm, section:'curriculum', lessonId: s01.id };
+    const concept = s01.concepts[0];
     const focused = answerOfflineQuestion('讲清知识点「'+concept.title+'」的底层原理',ctx);
     expect(focused).toContain('限流电阻');
     expect(focused).toContain('分压电阻');
-    expect(focused).not.toContain(LESSONS[0].concepts[1].title);
+    expect(focused).not.toContain(s01.concepts[1].title);
+
+    const f1 = LESSONS[0];
+    const f1Ctx: StudyContext = { ...pm, section:'curriculum', lessonId: f1.id };
+    const f1Focused = answerOfflineQuestion('讲清知识点「'+f1.concepts[0].title+'」的底层原理', f1Ctx);
+    expect(f1Focused).toContain('KCL');
+    expect(f1Focused).not.toContain(f1.concepts[1].title);
   });
 
   it('整页快捷入口在 50 个单元、12 张整图和实战板上均有完整数据', () => {
@@ -88,6 +96,7 @@ describe('按当前学习内容回答', () => {
       ...CIRCUIT_BLOCKS.map(b => ({...pm, circuitBlockId:b.id})),
       ...COMPOSITE_CIRCUITS.map(c => ({...sys, compositeCircuitId:c.id})),
       ...PROJECTS.map(p => ({...pm, section:'projects' as const, projectId:p.id})),
+      ...LABS.filter(l => l.designGuide).map(l => ({...pm, section:'labs' as const, labId:l.id})),
     ];
     const misses: string[] = [];
     for (const ctx of sheets) {

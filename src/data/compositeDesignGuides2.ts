@@ -9,28 +9,28 @@ export const COMPOSITE_DESIGN_GUIDES_2: Record<
    * ========================================================================= */
   'comp-halfbridge-ocp-drive': {
     designGoal:
-      '能独立设计一套安全抗炸管的功率半桥驱动与纯硬件极速过流保护回路，吃透高边自举浮升、不对称慢开快关、死区防直通、前沿消隐 LEB 与硬件 SD# 封锁的底层物理机制。',
+      '理解半桥驱动、自举、死区、低边检流及比较器门限和传输延迟。画出能检测与不能检测的故障路径，说明迟滞与真正锁存的差异。图为教学检测级，不作为完整功率保护设计。',
     architectureWhy: [
       {
         naiveIdea: '为什么不直接用 MCU 的 GPIO 输出 PWM 去推半桥上下管 MOSFET，非要加一颗专用驱动芯片 U1？',
         whyItFails:
           '三大死穴：① 高边 NMOS 导通时其源极 SW 会抬升到高压母线 +VBUS，必须给栅极加比 +VBUS 还高的驱动电压才能饱和导通，3.3V GPIO 根本抬不上去；② 功率 MOSFET 栅极电荷 Q_g 很大，弱 GPIO 充放电极慢，管子长时间停留在半导通线性区瞬间过热炸裂；③ GPIO 无法在硬件纳秒级可靠插入互锁死区，软件一旦跑飞同时打开 Q1 和 Q2，母线直接经两管硬短路爆管。',
         howThisSolvesIt:
-          '由专用半桥驱动 U1（如 IR2104）提供安培级推挽拉灌电流加速开关、内置硬件死区与上下管互锁、配合 D_BOOT/C_BOOT 生成高于 SW 的浮地电源 VB，并自带低有效硬件急停脚 SD#。',
+          'IR2104 提供半桥推挽驱动（原厂典型拉/灌电流 0.21A/0.36A）、内部死区与低有效 SD#，D_BOOT/C_BOOT 生成相对 SW 的浮地电源 VB。驱动时间仍需按门极电荷和输出电阻计算。手册：https://www.infineon.com/part/IR2104 。',
       },
       {
         naiveIdea: '过流保护为什么不让 MCU 用 ADC 采 R_S 电压，超限后再用软件关 PWM？省掉比较器 U2。',
         whyItFails:
           '当功率半桥负载硬短路时，电流以 di/dt = V_BUS / L_loop 的恐怖斜率飙升，几微秒内就能冲破 MOSFET 安全工作区（SOA）或击穿芯片。而 MCU 从 ADC 采样、转换、进中断、算逻辑到改写定时器寄存器往往耗时十几到几十微秒（且若 MCU 正在跑飞或关中断则彻底失灵），根本来不及救场。',
         howThisSolvesIt:
-          '搭建独立于 MCU 软件的纯硬件闭环（R_S → R_F/C_F → 比较器 U2 → U1.SD#）：几百纳秒至微秒级直接封锁 HO 与 LO，先保住功率管，再把故障信号上报 MCU 做停机与告警处理。',
+          '当故障电流经过 R_S 时，比较器可直接拉低 SD#。完整关断时间包含 RC、比较器、驱动器和门极回路响应。另设计可靠的锁存、故障恢复及高边或相电流检测；不能据此断言所有故障均能切断。',
       },
       {
         naiveIdea: '既然 R_F/C_F 会引入延迟，为什么不把 R_S 电压直接连进比较器 U2 输入端？',
         whyItFails:
           '下管刚导通的几十纳秒内，上管体二极管反向恢复以及 SW 节点寄生电容剧烈放电，会在 R_S 上压出幅值极高、但持续时间极窄的“假过流尖峰”。高速比较器若直接看到这个尖峰，每个 PWM 周期都会误触发保护导致电路根本无法正常启动。',
         howThisSolvesIt:
-          '插入极短时间常数的前沿消隐低通滤波 R_F/C_F（LEB）：恰好吞掉纳秒级无害开关尖峰，同时对持续上升的真实短路过流保持极快响应，在误动作与保命速度之间取得精准平衡。',
+          'R_F/C_F 是一阶低通而非固定时间的前沿消隐电路。对阶跃输入 V_IN，输出近似 V_IN·(1−e^(−t/τ))，据峰值、脉宽和门限判断会不会触发。',
       },
     ],
     stateWalkthrough: [
@@ -68,14 +68,14 @@ export const COMPOSITE_DESIGN_GUIDES_2: Record<
       },
       {
         phase: '阶段 4 · 负载短路与硬件极速过流封锁',
-        trigger: '负载发生硬短路或电机堵转，流经 Q2 与 R_S 的电流急剧飙升。',
+        trigger: '假定电流经过 Q2 与 R_S 并持续超过动作点。若 SW 经故障直接到 PGND，本检测级可能无响应。',
         causalChain: [
           'R_S 两端压降 V_S = I × R_S 迅速升高，因持续时间远超纳秒假尖峰，顺利穿过 R_F/C_F 进入比较器 U2 反相输入端（IN−）。',
-          '当 V_S 超过同相端（IN+）参考阈值 V_REF 时，开漏比较器 U2 瞬间翻转，内部输出管导通将 OCP_TRIP#（即 U1.SD#）死死拉低！',
-          'U1 检测到 SD# 为低电平，无视 PWM 状态，立即同步封锁并关断 HO 与 LO，在 MOSFET 热击穿前切断主功率通路。',
-          '正反馈滞回/自锁网络防止电流归零后 U2 立刻弹回高电平导致反复高速打嗝炸管（需由 MCU 或重启清零恢复）。',
+          '开集电极 LM393 的同相端通过 R_REF 接 120mV 参考，再由 R_H 接输出建立正反馈。正常输出释放，理想动作门限约151mV；采样反相端越界后，输出经传播延迟拉低 OCP_TRIP#。',
+          'U1 检测到低有效 SD# 后按其关断时序停止输出驱动。感性负载的剩余电流仍可能经过体二极管等路径，须校核器件 SOA 和能量吸收。',
+          'R_H 使理想恢复门限下降到约119mV。电流跌到约11.9A 以下可能恢复输出；这只是迟滞，不是锁存。如要求持续停机，必须另有故障锁存、受控清零和失效安全设计。',
         ],
-        keyNodeState: 'V_S > V_REF；U2 翻转拉低；U1.SD# = 低；HO = 低，LO = 低；功率管安全保命。',
+        keyNodeState: 'R_F 后电压超过动作门限后 U2 拉低，SD# 使 HO/LO 关断；降至恢复门限后可能释放。',
       },
       {
         phase: '阶段 5 · 100% 占空比陷阱（自举欠压失效态）',
@@ -120,8 +120,8 @@ export const COMPOSITE_DESIGN_GUIDES_2: Record<
         stepTitle: '第 4 步：选定低边采样电阻 R_S（无感合金）与过流门槛 V_REF',
         specToConfirm: '允许的峰值过流保护点 I_OCP、连续有效电流 I_rms、容忍的最大功耗与地弹压降。',
         principleAndRule:
-          'R_S 位于功率主回路底部，必须选用**低寄生电感**合金/厚膜检流电阻（严禁用绕线电阻，其电感会在 di/dt 下产生巨大虚假感应尖峰！）。过流门槛设为 V_REF = I_OCP × R_S，注意 R_S 压降不能抬高 Q2 源极太多以免削弱实际 V_GS 驱动或超过 U1.COM 允许偏差。',
-        keyConstraint: 'V_REF = I_OCP × R_S；P_RS = I_rms² × R_S（留足功率降额）；I_OCP 低于 MOSFET 脉冲极限电流与电感饱和电流。',
+          'R_S 位于 Q2 源极回路，选低寄生电感的 Kelvin 检流电阻。动作门限由比较器正反馈网络决定，并由 I_OCP=V_TH_H/R_S 换算。核对实际 V_GS、COM 参考点和电流是否经过这只电阻。',
+        keyConstraint: 'I_OCP≈V_TH_H/R_S；P_RS = I_rms² × R_S。先按 SOA、最高结温、延迟内电流爬升和故障能量反推门限，并核查低边盲区。',
         datasheetFocus: '合金电阻的寄生电感（nH 级）、脉冲过载能量耐受（Pulse Load Curve）与 TCR 温漂。',
         commonMistake: '用普通绕线水泥电阻当采样电阻，尖峰让保护天天误动作；只按 I_rms 算功率不看短路瞬间脉冲能量。',
       },
@@ -129,10 +129,10 @@ export const COMPOSITE_DESIGN_GUIDES_2: Record<
         stepTitle: '第 5 步：整定前沿消隐 R_F/C_F（LEB）与滞回比较器 U2',
         specToConfirm: '实测/估算的开关前沿尖峰宽度 t_spike、可接受的最长短路关断延迟、U2 响应时间与共模范围。',
         principleAndRule:
-          'R_F/C_F 时间常数 τ = R_F × C_F 应略大于假尖峰宽度、同时远小于最短允许短路保护时间（通常落在几百纳秒量级）。比较器 U2 必须支持输入共模包含地电位（0V，如 LM393/TLV3501），输出接上拉电阻 R_PU 到驱动逻辑轨并加入正反馈滞回/自锁机制避免过流点临界振荡打嗝。',
-        keyConstraint: 't_spike < τ = R_F × C_F ≪ t_short_max；比较器必须能“测到 0V”（Input Common-Mode includes GND）。',
+          '用 R_F=100Ω、C_F=1nF 得 τ=100ns。LM393 输入范围包含地端，但需另核共模、负尖峰、输出类型、传播延迟及上拉逻辑兼容性。R_PU 到3.3V，R_H=1MΩ，R_REF=10kΩ，V_REF=120mV；高态理想门限为 V_REF+(3.3−V_REF)×R_REF/(R_REF+R_H+R_PU)=151.2mV，低态理想门限为 V_REF×R_H/(R_REF+R_H)=118.8mV。实际还受输出低电压、失调、输入偏置及电阻误差影响。TLV3501 为推挽，不能照搬开集电极网络；若须换型另行核对。',
+        keyConstraint: '对题设200mV持续阶跃，达到151mV需 −100ns×ln(1−151/200)≈141ns；持续时间短、幅值更大也可能触发。总响应需在允许故障时间内，迟滞与锁存须分开验收。',
         datasheetFocus: '比较器传播延迟 t_PD（高速短路保护优选纳秒级而非微秒级）、输入失调电压 V_OS、开漏输出耐压与灌电流能力。',
-        commonMistake: '把普通运放当高速比较器（压摆率太慢、饱和恢复时间极长，炸完管子还没翻转！）；忘了加滞回或自锁，短路后半桥高频反复重启直至热击穿。',
+        commonMistake: '把普通运放当高速比较器（压摆率太慢、饱和恢复时间极长，炸完管子还没翻转！）；只有迟滞仍可能反复释放；别把滞回称为故障锁存。完整系统须明确上电状态、独立置位/清零、上/低边故障覆盖及热恢复限制。',
       },
       {
         stepTitle: '第 6 步：核对驱动电源 +12V_DRV 去耦与 COM/PGND 单点参考',
@@ -219,11 +219,19 @@ export const COMPOSITE_DESIGN_GUIDES_2: Record<
       },
       {
         refDes: 'U2',
-        name: '滞回硬件过流比较器（含 R_PU / V_REF）',
-        whyHere: '脱离 MCU 软件，一旦采样电压冲破 V_REF 立即拉低 U1.SD# 在微秒级关断半桥。',
-        keySpec: '支持输入包含 0V、低传播延迟 t_PD、低失调 V_OS、正反馈滞回/自锁防止打嗝。',
+        name: '开集电极过流比较器 LM393',
+        whyHere: '当滤波采样超过正反馈门限，开集电极输出拉低 SD#；实际响应按传播延迟和外部驱动核对。',
+        keySpec: '输入共模包括地、失调与输入偏置、输出灌电流、传播延迟。内部无故障记忆，外围迟滞也不保证停机锁存。',
         ifRemoved: '发生硬短路时只能等慢速 MCU 软件反应，功率管大概率先炸裂。',
-        ifWrongPart: '用普通运放替代响应极慢且易饱和锁死；缺少上拉电阻 R_PU 会导致 U1.SD# 悬空无法正常工作。',
+        ifWrongPart: '用普通运放替代响应极慢且易饱和锁死；TLV3501 等推挽输出不能作为开集电极直接替换。另核对低有效逻辑和故障并线。',
+      },
+      {
+        refDes: 'R_REF / R_H / R_PU',
+        name: '参考串阻、正反馈与输出上拉',
+        whyHere: 'R_REF 给参考节点供电，R_H 以输出电平改变翻转门限，R_PU 在 LM393 截止时提供高电平。高、低两个门限使噪声不易反复越界，但没有持续故障存储。',
+        keySpec: 'R_REF=10kΩ，R_H=1MΩ，R_PU=10kΩ，参考120mV，上拉3.3V。理想上、下门限约151.2mV、118.8mV。',
+        ifRemoved: 'R_REF 开路失去独立参考；R_H 开路迟滞消失；R_PU 开路正常释放时无可靠高电平，不能按安全默认允许使能。',
+        ifWrongPart: 'R_H 减小通常扩大迟滞；R_PU 过小增大灌电流、过大延迟拉升；更换推挽输出需重新核对电路。纸面验证故障电压从200mV回到0时应会释放，若系统要求保持关断需另加锁存。'
       },
     ],
     pcbLayoutRules: [
@@ -391,17 +399,17 @@ export const COMPOSITE_DESIGN_GUIDES_2: Record<
         stepTitle: '第 5 步：整定 ADC 入口 R_ISO / C_ADC 与钳位保护 D1',
         specToConfirm: 'MCU ADC 内部采样电容 C_SH、采样保持时间 t_acq、分辨率 N 位（建立误差需 < 0.5 LSB）。',
         principleAndRule:
-          '让 C_ADC ≥ 10~20 × C_SH 作为局部电荷储能缓冲，同时确保在采样周期内 R_ISO × C_ADC 能在给定 t_acq 窗口内完成充分建立（通常 t_acq ≥ k × R_ISO × C_ADC，且 R_ISO 避开运放环路不稳定区）。钳位二极管 D1 选低反向漏电流的肖特基（注意：普通大漏电肖特基在高温下会在 R_ISO 上压出额外直流误差！）。',
+          '让 C_ADC ≥ 10~20 × C_SH 作为局部电荷储能缓冲，同时确保在采样周期内 R_ISO × C_ADC 能在给定 t_acq 窗口内完成充分建立（通常 t_acq ≥ k × R_ISO × C_ADC，且 R_ISO 避开运放环路不稳定区）。BAT54S 两只二极管串联，1脚接地、2脚接AVDD、3脚接ADC。正负过压通过各自二极管引走电流；逐项核对高温漏电、正向压降、允许注入电流、掉电回灌与供电轨吸收能力。器件手册：https://assets.nexperia.com/documents/data-sheet/BAT54S.pdf#page=1 。',
         keyConstraint: 'C_ADC ≈ 10~20 × C_SH；R_ISO 与 C_ADC 须同时满足“运放不振铃”与“采样期建立误差 < 0.5 LSB”。',
         datasheetFocus: 'MCU 手册的 ADC 等效输入模型（R_AIN、C_ADC_INT、最大外部源阻抗与 t_acq）；BAT54S 高温反向漏电流 I_R 曲线。',
-        commonMistake: '不加 R_ISO 直接把大电容挂在 U3 输出脚导致运放持续振荡；选了高温漏电几十微安的肖特基钳位，高温时在 R_ISO 上凭空拉出几十毫伏误差。',
+        commonMistake: '不加 R_ISO 直接把大电容挂在 U3 输出脚导致运放持续振荡；遗漏漏电误差预算。例如题设漏电50µA、实际 R_ISO=47Ω，忽略其他阻抗时误差约2.35mV；另按 VREF 和分辨率换算 LSB。',
       },
       {
         stepTitle: '第 6 步：配置前端电容倍增低噪供电（Q1 / R_B / C_B / R_STOP）',
         specToConfirm: '整条模拟链总电流 I_load、输入 +5V_SW 允许损失的压差、开关纹波频率。',
         principleAndRule:
           '电容倍增器虽能以极低成本大幅衰减传统 LDO 压不住的高频纹波，但会固定吃掉 V_BE + I_B × R_B 的直流压降且本身不稳压。必须校核压降后剩余电压仍高于后级低噪 LDO 的 V_OUT + V_DO。R_B 不能太大（否则压降太大），也不宜太小（否则丧失滤波效果）。',
-        keyConstraint: 'V_E ≈ V_in − V_BE − (I_load / β) × R_B ≥ V_LDO_OUT + V_DO；基极必须串小阻值 R_STOP 防射随器自激。',
+        keyConstraint: '忽略电容漏电，V_E≈V_in−V_BE−I_B×(R_B+R_STOP)，且 I_B≈I_load/(β+1)。应使 V_E≥V_LDO_OUT+V_DO，并实测或仿真稳定性与阶跃。',
         datasheetFocus: 'NPN 三极管在目标电流下的最小直流增益 h_FE(min)、功耗与特征频率 f_T。',
         commonMistake: '忘了电容倍增器会吃掉约 0.7V~1V 压降，导致后级 LDO 压差不足失去稳压能力；省掉 R_STOP 在某些 PCB 寄生下射随器变成射频振荡器。',
       },
@@ -422,6 +430,14 @@ export const COMPOSITE_DESIGN_GUIDES_2: Record<
         keySpec: 'C0G/NP0 介质、容值 ≥ 10 × C_CM、低寄生电感。',
         ifRemoved: '高频差模与失配共模干扰直穿 U1，CMRR 在高频段严重劣化。',
         ifWrongPart: '错用 X7R 材质不仅容差大，还会因压电效应把板卡微弱机械振动转成电信号噪声。',
+      },
+      {
+        refDes: 'C_CM1 / C_CM2',
+        name: '匹配的共模射频旁路电容',
+        whyHere: '各从对应输入节点接模拟地。纯共模时 C_DIFF 两端电压相近、几乎无电流，两个 C_CM 支路才承担主要旁路。理想低源阻时每支路极点约159kHz。纯差模时等效为 C_DIFF+C_CM/2=10.5nF，按总2kΩ得约7.58kHz。',
+        keySpec: 'C_CM1=C_CM2=1nF C0G，核对容差、寄生与实际源阻。',
+        ifRemoved: '任一开路会使两路共模阻抗不匹配；两者均开路则失去这一级共模旁路。',
+        ifWrongPart: '两值不匹配可能令共模转为差模。用共模和差模分别作小信号仿真，核对输入两侧的幅值、相位和差值。'
       },
       {
         refDes: 'U1',
@@ -474,9 +490,9 @@ export const COMPOSITE_DESIGN_GUIDES_2: Record<
       {
         refDes: 'D1',
         name: '肖特基超压钳位二极管（如 BAT54S）',
-        whyHere: '在传感器断线或异常超压时先于 MCU 内部保护二极管导通，把引脚钳在安全轨内。',
-        keySpec: '低正向压降 V_F、**极低高温反向漏电流**、小结电容。',
-        ifRemoved: '前级输出意外超轨时电流直接灌入 MCU 内部寄生二极管，引发串扰、闩锁甚至烧片。',
+        whyHere: '正异常经上肖特基向 AVDD 分流，负异常经下肖特基由地支路分流。钳位电压并非固定，轨也可能被抬升。需核对实际器件的注入电流与轨吸收能力，再判断能否保护 ADC。',
+        keySpec: '正向压降及反向漏电的实际电流、温度条件，小结电容；绝对最大值、注入电流、掉电和供电轨吸收条件一起核对。',
+        ifRemoved: '失去外部分流通路，输入异常时可能由 ADC 内部结构承受更多电流。是否损坏需按幅值、持续时间和数据手册边界评估。',
         ifWrongPart: '漏电流大的肖特基在高温下会在 R_ISO 上产生显著直流偏移误差。',
       },
       {
@@ -486,6 +502,14 @@ export const COMPOSITE_DESIGN_GUIDES_2: Record<
         keySpec: '高 h_FE NPN 管、基极 R_STOP 消振、C_B 低漏电大容量、压降后余量充足。',
         ifRemoved: '高纹波直接进 LDO，在 LDO 高频 PSRR 下降区可能穿透污染敏感模拟信号链。',
         ifWrongPart: 'R_B 太大导致直流压降吃掉过多余量；漏掉 R_STOP 可能导致射随器高频自激。',
+      },
+      {
+        refDes: 'R_STOP / C_OUT',
+        name: '基极阻尼与射极侧旁路',
+        whyHere: 'R_STOP 靠近基极限制高频寄生振荡的增益，C_OUT 在射极侧为负载阶跃提供电荷。它们可能同样影响稳定性，不能保证任意容值与任意布局都无振铃。',
+        keySpec: 'R_STOP=100Ω，C_OUT=10µF/10V，按容差、DC 偏压后有效电容与实际负载核验。',
+        ifRemoved: 'R_STOP 开路则失去基极驱动，短接可能增加高频振铃；C_OUT 开路可能增大阶跃跌落。',
+        ifWrongPart: 'R_STOP 过大使带载输出压降增加；C_OUT 过大或过低 ESR 可能改变启动响应和稳定性。比较射极阶跃波形、温升、后级余量。'
       },
     ],
     pcbLayoutRules: [

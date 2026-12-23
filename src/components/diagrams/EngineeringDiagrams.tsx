@@ -53,7 +53,7 @@ const DIAGRAM_META: Record<DiagramId, { title: string; caption: string }> = {
   },
   'proj-l3': {
     title: 'Level 3 系统架构：6 层 Artix-7 FPGA + 高速总线工业测试主控板（SI-V300）',
-    caption: '教学假设为 24V_BUS 经前级产生独立 12V_BUS。LTM4657 从负载端采样，LTM4656 用 VFB 设定 31 V。实板前级须查原图。',
+    caption: '教学假设为 24V_BUS 经前级产生独立 12V_BUS。三颗 LTM4657 分别独立稳压并在各自负载端采样，LTM4656 用 VFB 设定 31 V。实板前级须查原图。',
   },
 };
 
@@ -398,9 +398,9 @@ function Stackup46Svg() {
   const layers6 = [
     { name: 'L1 TOP (器件 + 高速微带)', type: 'sig', thick: '1 oz', color: '#38bdf8' },
     { name: 'L2 GND02 (完整主参考地)', type: 'gnd', thick: '1 oz', color: '#10b981' },
-    { name: 'L3 SIG03 (高速带状线 / 差分)', type: 'sig', thick: '0.5~1 oz', color: '#38bdf8' },
-    { name: 'L4 SIG04 (正交信号 / 次地)', type: 'sig', thick: '0.5~1 oz', color: '#818cf8' },
-    { name: 'L5 PWR05 (多电源轨平面)', type: 'pwr', thick: '1 oz', color: '#f59e0b' },
+    { name: 'L3 SIG_IN (高速信号 / 差分)', type: 'sig', thick: '1 oz', color: '#38bdf8' },
+    { name: 'L4 PWR (示意电源平面)', type: 'pwr', thick: '1 oz', color: '#f59e0b' },
+    { name: 'L5 GND2 (完整第二参考地)', type: 'gnd', thick: '1 oz', color: '#10b981' },
     { name: 'L6 BOT (器件 + 低速走线)', type: 'sig', thick: '1 oz', color: '#38bdf8' },
   ];
 
@@ -408,7 +408,7 @@ function Stackup46Svg() {
     <svg viewBox="0 0 860 285" role="img" aria-label="4层板与6层板叠层对比">
       {/* Left: 4-layer */}
       <text x={205} y={24} textAnchor="middle" fill="var(--text)" fontSize={13.5} fontWeight={700}>
-        4 层板标准工业叠层（1.6mm FR-4）
+        4 层板功能叠层（厚度以板厂为准）
       </text>
       {(() => {
         let y = 40;
@@ -448,7 +448,7 @@ function Stackup46Svg() {
 
       {/* Right: 6-layer */}
       <text x={650} y={24} textAnchor="middle" fill="var(--text)" fontSize={13.5} fontWeight={700}>
-        6 层板高速推荐叠层（假八层 / 高密 BGA）
+        6 层板双地参考叠层（功能示意）
       </text>
       {layers6.map((l, idx) => {
         const y = 40 + idx * 36;
@@ -476,7 +476,7 @@ function Stackup46Svg() {
       })}
       <rect x={470} y={256} width={360} height={22} rx={6} fill="var(--accent-soft)" stroke="var(--accent)" strokeWidth={1} />
       <text x={650} y={271} textAnchor="middle" fill="var(--accent)" fontSize={10.5} fontWeight={600}>
-        要点：L3/L4 严格正交布线减少串扰；差分换层旁必放双回流 GND 过孔
+        要点：L1/L3 参考 L2，L6 参考 L5；换参考面核对回流
       </text>
       <rect x={30} y={256} width={350} height={22} rx={6} fill="var(--green-soft)" stroke="var(--green)" strokeWidth={1} />
       <text x={205} y={271} textAnchor="middle" fill="var(--green)" fontSize={10.5} fontWeight={600}>
@@ -828,8 +828,8 @@ function ProjectL3Svg() {
       <rect x={18} y={12} width={228} height={111} rx={8} fill="var(--panel)" stroke="var(--amber)" strokeWidth={1.6} />
       <g textAnchor="middle" fontSize={11} fill="var(--text)">
         <text x={132} y={31} fill="var(--amber)" fontWeight={700}>24V_BUS 分两路 · 教学假设</text>
-        <text x={132} y={53}>前级 → 12V_BUS → LTM4657</text>
-        <text x={132} y={70} fill="var(--accent)">VOSNS± 取样于 FPGA 负载端</text>
+        <text x={132} y={53}>前级 → 12V_BUS → LTM4657 ×3</text>
+        <text x={132} y={70} fill="var(--accent)">1.0 / 1.8 / 3.3 V 各自独立取样</text>
         <text x={132} y={91}>24V_BUS → LTM4656 → 31 V</text>
         <text x={132} y={108} fill="var(--green)">VFB 外接设定电阻到地</text>
       </g>
@@ -852,9 +852,9 @@ function ProjectL3Svg() {
       {/* High-speed Clock */}
       <rect x={574} y={20} width={264} height={94} rx={8} fill="var(--panel)" stroke="var(--green)" strokeWidth={1.6} />
       <text x={706} y={44} textAnchor="middle" fill="var(--green)" fontSize={12} fontWeight={700}>CDCDB800 PCIe 时钟扇出 & 高速总线</text>
-      <text x={706} y={66} textAnchor="middle" fill="var(--text)" fontSize={10.5} fontFamily="var(--font-mono)">100MHz HCSL 100Ω Diff (±5mil)</text>
-      <text x={706} y={86} textAnchor="middle" fill="var(--muted)" fontSize={10}>背板高速连接器 + 紧邻回流过孔</text>
-      <text x={706} y={102} textAnchor="middle" fill="var(--muted)" fontSize={10}>SI 串扰隔离 ≥ 3W 间距约束</text>
+      <text x={706} y={66} textAnchor="middle" fill="var(--text)" fontSize={10.5} fontFamily="var(--font-mono)">100MHz LP-HCSL · 85/100Ω 可配</text>
+      <text x={706} y={86} textAnchor="middle" fill="var(--muted)" fontSize={10}>按接收端选 DC/AC 耦合与偏置</text>
+      <text x={706} y={102} textAnchor="middle" fill="var(--muted)" fontSize={10}>端接、回流、抖动按接口验收</text>
 
       {/* Switch Matrix & Bench IO */}
       <rect x={574} y={130} width={264} height={94} rx={8} fill="var(--panel)" stroke="var(--accent)" strokeWidth={1.6} />

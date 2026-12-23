@@ -223,7 +223,7 @@ export const PROJECTS: ProjectSpec[] = [
         title: '模块 2：CP2102N 总线供电、VBUS 检测与单路 UART',
         role: '用三处测点区分连接器输入、芯片供电和插线检测',
         connections: [
-          '5V_USB（TP2）接 VREGIN。内部稳压器输出 VDD 形成 3V3_USB，接 VIO。按图 2.1 为电源脚就近配置去耦，中心焊盘接 GND_USB。',
+          '5V_USB（TP2）接 VREGIN。内部稳压器输出 VDD 形成 3V3_USB，接 VIO。按图 2.1 为电源脚就近配置去耦，中心焊盘接 GND_USB。QFN24 的 9 脚 RSTb 经 1 kΩ 上拉至 VIO。稳压器允许的总电流（含 CP2102N 自用电流）为 100 mA，先核算外部负载余量。',
           '从 VBUS_RAW（TP1）经 22.1 kΩ 到 TP3，TP3 经 47.5 kΩ 到 GND_USB。只有分压中点 TP3 接芯片 VBUS 检测脚。',
           '黑表笔接 GND_USB。若 TP1 为 5.00 V，TP2 约为 5 V 减去 F1 压降，TP3 理想值为 5.00 × 47.5 / (22.1 + 47.5) ≈ 3.41 V。',
           'USB_DP / USB_DN 分别接 D+ / D−。TXD_PRI 从桥接芯片输出，RXD_PRI 回到桥接芯片输入。',
@@ -322,7 +322,7 @@ export const PROJECTS: ProjectSpec[] = [
     checklist: [
       { id: 'l1-c1', phase: '原理图', text: 'USB-C CC1 与 CC2 已分别通过两颗独立 5.1kΩ 电阻下拉至 GND_USB（未合并共用单电阻）' },
       { id: 'l1-c2', phase: '原理图', text: '核对导出网表中的 GND_USB 与 GND_ISO 引脚成员，两个地网独立且没有跨接电阻' },
-      { id: 'l1-c3', phase: '原理图', text: 'CP2102N 的 VREGIN 接 TP2、VBUS 接 TP3 分压中点。ADuM1201 的发送和接收方向正确，JP1 中脚接 VDD2' },
+      { id: 'l1-c3', phase: '原理图', text: 'CP2102N 的 VREGIN 接 TP2、VBUS 接 TP3 分压中点，RSTb 经 1 kΩ 上拉至 VIO。ADuM1201 的发送和接收方向正确，JP1 中脚接 VDD2' },
       { id: 'l1-c4', phase: '原理图', text: 'OrCAD 执行 DRC 检查无未连接输入脚、无重号位号，所有器件均填写了准确的 PCB Footprint 与 MPN' },
       { id: 'l1-c5', phase: 'Layout', text: 'USBLC6-2SC6 ESD 器件紧贴 USB-C 连接器摆放，D+/D- 采用直通走线无 T 型分叉 stub' },
       { id: 'l1-c6', phase: 'Layout', text: 'USB D+/D- 差分线总长尽量短（< 30mm）、组内误差 < 10mil，且正下方 L2 地平面完整无割裂' },
@@ -363,7 +363,7 @@ export const PROJECTS: ProjectSpec[] = [
       {
         part: 'LAN8720A',
         role: '10/100Mbps RMII 接口以太网 PHY 收发器',
-        reason: 'QFN-24 小封装支持 50MHz REF_CLK 输入/输出模式，与 STM32 MAC 之间仅需 9 根 RMII 信号线，非常适合练习 Match Group 等长布线。',
+        reason: 'QFN-24 小封装支持 50MHz REF_CLK 输入/输出模式，与 STM32 MAC 之间使用 7 根 RMII 数据、控制及时钟线，加 2 根 MDC/MDIO 管理线，非常适合练习 Match Group 等长布线。',
       },
       {
         part: 'HR911105A',
@@ -392,8 +392,8 @@ export const PROJECTS: ProjectSpec[] = [
         title: '模块 1：受控 24 V 输入与两级电源树',
         role: '先判断台架和候选器件能否配合，再画保护支路、5 V 降压和 3.3 V 供电',
         connections: [
-          '先列电源最高持续电压、容差和瞬态波形。24 V 端子经保险丝、防反接级到 24V_BUS。TVS 是对回流地的并联泄放支路，按极性、脉冲电流和后级耐压确定型号与位置。',
-          '24V_BUS → TPS54331 → 5V_SYS。按 TI 典型电路核对 BOOT 与 PH 间的自举电容、PH 到地的续流二极管（阴极接 PH）、电感、反馈和补偿。按实际负载复核峰值电流。',
+          '先列电源最高持续电压、容差和瞬态波形。24V_IN 经 F1 到 24V_FUSED，再经防反接级到 24V_BUS。本练习 D_TVS 接在 24V_FUSED 与 GND_PWR 之间（按入口反接条件选双向或经验证的保护组合），使持续 TVS 短路电流经过 F1；按分断能力、钳位波形和后级耐压核对。',
+          '24V_BUS → TPS54331 → 5V_SYS。按 TI 典型电路核对输入/输出电容、BOOT 与 PH 间自举电容、续流二极管（阴极接 PH）、电感、反馈、SS 和 COMP。以 24 V、5 V、1 A、570 kHz、L=15 µH 为理想 CCM 题设：D≈0.208，ΔIL≈0.463 A，峰值约 1.23 A。VSENSE 基准 0.8 V，R_FB_LO=10 kΩ 时 R_FB_HI 理想值 52.5 kΩ；实装候选 52.3 kΩ 对应约 4.984 V，另核算容差与环路稳定性。',
           '5V_SYS 经第二级 Buck 或 LDO 产生 3V3_SYS，供 MCU 和 PHY。核算压差与功耗后，为 VDDA 设计 3V3_ANA 滤波支路。',
           '交一张耐压核算表，列各节点的最高电压、TVS 在指定电流下的钳位电压、后级工作上限和绝对最大值。缺数据写“待确认”，只做图纸练习。',
         ],
@@ -419,11 +419,11 @@ export const PROJECTS: ProjectSpec[] = [
         title: '模块 3：LAN8720A + HR911105A 百兆 RMII 以太网',
         role: '实现 10/100M 工业以太网通信，重点在于 50MHz 时钟和网变端接',
         connections: [
-          'STM32 MAC 与 LAN8720A 通过 9 根 RMII 线相连（TXD0/1、TX_EN、RXD0/1、CRS_DV、REF_CLK、MDC、MDIO），REF_CLK 串 33Ω 阻尼电阻',
-          'LAN8720A 的 TXP/TXN、RXP/RXN 各自接 49.9Ω 1% 上拉至 3V3（并配 0.1µF 退耦），直连 HR911105A 差分脚',
-          'HR911105A 金属外壳接 PGND，经 1000pF/2kV 高压安规电容 + 1MΩ 电阻跨接数字 GND',
+          'STM32 MAC 与 LAN8720A 通过 7 根 RMII 信号（TXD0/1、TX_EN、RXD0/1、CRS_DV、REF_CLK）相连。MDC、MDIO 是另外两根管理线。选定 50 MHz 时钟输入或输出模式，据此配置 nINTSEL 和时钟源；33 Ω 为源端阻尼初值。',
+          'LAN8720A 的 TXP/TXN、RXP/RXN 按厂商 49.9 Ω 1% 外部端接及实际 HR911105A 引脚图连接。RBIAS 用 12.1 kΩ 1% 到地，MDIO 上拉至 3V3_SYS，内部稳压模式 VDDCR 配专用旁路，完整供电、配置脚及网变连接参照 Microchip Rev D checklist。',
+          'HR911105A 金属外壳接 PGND；PGND 到数字地的跨接方式、电容安规等级、耐压以及可选高阻泄放支路须根据隔离与 EMC 目标、网变内部连接和设备标准审核。',
         ],
-        keyValues: ['端接电阻 = 49.9Ω 1% × 4', '安规跨接 = 1000pF / 2kV', 'REF_CLK 串阻 = 33Ω'],
+        keyValues: ['端接电阻 = 49.9 Ω 1% × 4（核对厂图）', 'RBIAS = 12.1 kΩ 1%', 'REF_CLK 串阻 = 33 Ω 初值'],
         beginnerTrap: 'LAN8720A 复用引脚（PHYAD0 / nINTSEL / MODE）在上电复位瞬间会被采样决定工作模式，务必照手册核对上下拉电阻！',
         recommendedCalc: 'impedance',
       },
@@ -433,10 +433,10 @@ export const PROJECTS: ProjectSpec[] = [
         role: '提供抗共模干扰、抗工业浪涌的长距离 RS485 总线通信',
         connections: [
           '原边接 STM32 UART TX/RX 及方向控制脚 DE/RE（加 10kΩ 下拉默认接收态）',
-          '副边隔离供电 5V_485/GND_485，A 线上拉 4.7kΩ 到 5V_485、B 线下拉 4.7kΩ 到 GND_485，A-B 间用跳线预留 120Ω 终端电阻',
+          '副边隔离供电 5V_485/GND_485；A/B 间的 120 Ω 跳线仅在总线末端接入。ADM2483 内置 true fail-safe，可预留外部偏置。若加 A 上拉/B 下拉各 4.7 kΩ，理想 5 V 双端终端下 V_AB=5×60/(4700+60+4700)≈31.7 mV；各 680 Ω 则约 211.3 mV，须再核对门槛、容差、噪声及驱动负载。',
           '外部端子按顺序经 GDT（接 PGND）→ PTC → SM712/TVS（接 GND_485）再进入芯片 A/B 引脚',
         ],
-        keyValues: ['终端电阻 = 120Ω (跳线可选)', '偏置电阻 = 4.7kΩ × 2', 'TVS = SM712'],
+        keyValues: ['终端电阻 = 120 Ω（总线末端选装）', '偏置电阻由失效保护与负载预算决定', 'SM712 的 VRWM 与 VC 分开核对'],
         beginnerTrap: 'RS485 DE/RE 若未下拉默认接收，单片机上电初始化瞬间会误占总线发乱码干扰同网其他设备。',
         circuitBlockId: 'rs485-isolated',
       },
@@ -542,7 +542,7 @@ export const PROJECTS: ProjectSpec[] = [
       { id: 'l2-c1', phase: '原理图', text: 'STM32 BOOT0/BOOT1、NRST 复位阻容、VDDA 独立磁珠滤波与 VCAP 2.2μF 电容配置完全符合数据手册' },
       { id: 'l2-c2', phase: '原理图', text: 'LAN8720A 硬件配置上/下拉电阻（PHYAD0、MODE[2:0]、nINTSEL）及 50MHz 时钟流向核对无误' },
       { id: 'l2-c3', phase: '原理图', text: 'HR911105A 中心抽头（CT）偏置电容与 49.9Ω 1% 精密端接电阻正确连接，PGND 与 GND 通过 1000pF/2kV 电容桥接' },
-      { id: 'l2-c4', phase: '原理图', text: '隔离 RS485 方向控制脚（DE/RE）具备明确默认电平，总线侧 A 上拉/B 下拉失效保护电阻与 120Ω 端接已预留' },
+      { id: 'l2-c4', phase: '原理图', text: '隔离 RS485 方向控制脚（DE/RE）具备明确默认电平，总线两端 120 Ω 端接配置明确，外置失效保护偏置根据接收器门限和总线负载核算' },
       { id: 'l2-c5', phase: 'Layout', text: 'L2 地平面保持完整连续，RMII 50MHz 时钟与 MDI 差分正下方无任何过孔群割槽或跨分割现象' },
       { id: 'l2-c6', phase: 'Layout', text: 'MDI TX±/RX± 100Ω 差分对长度匹配且组内误差 ≤ 5mil，RMII 总线全部满足 ±25~50mil Match Group 约束' },
       { id: 'l2-c7', phase: 'Layout', text: '晶振及起振负载电容紧贴芯片，外围施加 GND 包地护环并打过孔缝合，正下方所有相邻层均无信号穿行' },
@@ -571,7 +571,7 @@ export const PROJECTS: ProjectSpec[] = [
       { label: '板层与板厚', value: '6 层 2.0mm（SIG-GND-SIG-SIG-PWR-SIG），沉金 ENIG，阻抗控制' },
       { label: '核心 FPGA', value: 'XC7A35T-2FGG484C（1.0mm 间距 484-ball BGA，多 Bank 供电）' },
       { label: '双域电源架构', value: 'UPS+12V 常电监控域 + 受继电器/MOS 联锁控制的 +24V 业务功率域' },
-      { label: '模块电源系统', value: '24V_BUS → 前级降压 → 12V_BUS → LTM4657 → FPGA 各轨。24V_BUS 另经 LTM4656 升至 31 V。' },
+      { label: '模块电源系统', value: '24V_BUS → 前级降压 → 12V_BUS → 三颗独立 LTM4657，分别输出 1.0 V、1.8 V、3.3 V。24V_BUS 另经 LTM4656 升至 31 V。' },
       { label: '安全联锁链', value: '9 路并联线或（Wired-OR）光耦 TB_PG 电源好监测与急停联锁链' },
       { label: '高速与配置', value: 'CDCDB800 PCIe 100MHz 差分时钟扇出、MT25QL256 SPI Flash、串联 JTAG 链' },
     ],
@@ -583,8 +583,8 @@ export const PROJECTS: ProjectSpec[] = [
       },
       {
         part: 'LTM4657EY#PBF',
-        role: '由受控前级供电，给 FPGA 各电源轨降压',
-        reason: 'ADI 手册 Rev C 第 1–2、25 页给出 VIN 工作范围 3.1–20 V，绝对最大值 22 V。VOSNS+、VOSNS− 从负载端取样，补偿大电流走线压降。',
+        role: '单路降压模块，教学例每个 FPGA 电压轨各用一颗',
+        reason: 'ADI 手册 Rev C 第 1–2、25 页给出 VIN 工作范围 3.1–20 V，绝对最大值 22 V。输出可调范围 0.5–5.5 V，每颗仅有一个独立输出，按表 1 为各颗配置独立设定电阻。VOSNS+、VOSNS− 从各自负载端取样。',
       },
       {
         part: 'LTM4656EY',
@@ -599,12 +599,12 @@ export const PROJECTS: ProjectSpec[] = [
       {
         part: 'CDCDB800',
         role: '超低抖动 PCIe 100MHz 差分时钟缓冲与多路扇出器',
-        reason: '为 FPGA GTP/高速总线与背板槽位分发同源 100MHz HCSL/LVDS 差分时钟，要求严格 100Ω/85Ω 阻抗、端接匹配与极低 Skew。',
+        reason: '提供 8 路 LP-HCSL 输出，集成可编程 85 Ω（默认）或 100 Ω 差分输出端接。按具体接收器规格决定直流/交流耦合、偏置、线阻抗与抖动限值。',
       },
       {
         part: 'MT25QL256',
         role: '256Mbit Quad-SPI FPGA 启动配置 Flash',
-        reason: '连接至 FPGA Bank 0/14 专用配置引脚（CCLK/FCS_B/D00~D03），CCLK 需做好源端阻尼匹配，并与串联 JTAG 链协同支持在线烧录。',
+        reason: '本例 MT25QL256 为 2.7–3.6 V 的 L 系列；若采用 1.8 V，另选 MT25QU256 U 系列并复核配置 Bank 的电压。逐脚核对 CCLK/FCS_B/D00~D03 及串联 JTAG。',
       },
       {
         part: 'ADG1409 / ULN2803',
@@ -619,7 +619,7 @@ export const PROJECTS: ProjectSpec[] = [
         role: '分清常电监控、FPGA 降压和 31 V 升压支路，为每条路径标出输入、反馈、使能和验收测点',
         connections: [
           'UPS+12V 给监控电路供电。联锁控制 24V_BUS。先画电源树，标出前级型号、最大负载和启动过冲，确认两款模块的输入均在工作范围内后再布线。',
-          '教学假设为 24V_BUS 经前级降至独立 12V_BUS，接 LTM4657 的 VIN。各路 RUN 按时序控制，PGOOD 按允许电平上拉。VOSNS+、VOSNS− 分别取自负载端同一去耦电容的电源和地。',
+          '教学假设为 24V_BUS 经前级降至独立 12V_BUS，分别接 U1、U_AUX、U_IO 三颗 LTM4657 的 VIN。VOUT 彼此独立，分别供 1.0 V、1.8 V、3.3 V。每路的 VFB 到本路 VOSNS− 设置各自 R_FB，按表 1 为 60.4 kΩ、23.2 kΩ、10.7 kΩ。每路 RUN、PGOOD、VOSNS± 分别核对，各负载端独立取样，避免跨网误接。',
           '在 FPGA 负载端测 1.0 V、1.8 V、3.3 V 及相应 PGOOD。若 8 A 经过 5 mΩ，压降为 40 mV，须对照模块输出端和负载端两处读数。',
           '另一路由 24V_BUS 经 LTM4656 的输入保护路径升至 31 V。核对 VIN、BVIN、VBIAS 连接与 SHDN、RUN 条件，记录 PGOOD。VFB 外接电阻到地，理想值为 221 kΩ × 1.2 / (31 − 1.2) ≈ 8.90 kΩ。复核容差后在输出电容两端测电压和纹波。',
         ],
@@ -633,7 +633,7 @@ export const PROJECTS: ProjectSpec[] = [
         role: '任何一路电源异常或急停触发，立即拉低 TB_PG 总轨切断危险功率输出',
         connections: [
           'TB_PG 总线上拉至 3.3V，9 路光耦输出侧并联接在 TB_PG 与 GND 之间（任一路导通即拉低整条总轨）',
-          '逐路核对常闭（TLP4176G，1-Form-B）与常开（TLP3215，1-Form-A）选型逻辑，每路输入 LED 串合适限流电阻控制 If ≈ 5~10mA',
+          '逐路核对常闭（TLP4176G，1-Form-B）与常开（TLP3215，1-Form-A）选型逻辑，分别根据常闭关断与常开导通所需电流、VF、驱动级压降、供电容差及温度降额计算每路 LED 电阻。常闭 SOP4 2.54 mm 与常开 SSOP4 1.27 mm 不可直接混贴',
           '关键可维护性设计：每路输出进入 TB_PG 总轨前串联一颗 0Ω 排查电阻并引出丝印测试点 TP！',
         ],
         keyValues: ['常闭 = TLP4176G (NC)', '常开 = TLP3215 (NO)', '每路预留 0Ω + TP'],
@@ -647,7 +647,7 @@ export const PROJECTS: ProjectSpec[] = [
         connections: [
           '在 OrCAD 中按配置、各 I/O Bank、PWR、GND 拆分异构符号。用对应封装的官方球位表逐一核对 Bank、球号、专用脚与保留脚。',
           'Bank 0 专用配置脚接 JTAG（TMS/TCK/TDI/TDO，串联链注意前级 TDO 接后级 TDI），Bank 14 接 MT25QL256 Quad-SPI Flash（CCLK 串 33Ω）',
-          '每个 VCCO/VCCINT/VCCAUX 电源组背面配置阶梯去耦电容矩阵（100µF + 4.7µF + 0.47µF + 0.1µF）',
+          '按 FPGA 电源轨负载阶跃、目标阻抗、封装偏置下有效电容和安装电感分别设计去耦。100 µF、4.7 µF、0.47 µF、0.1 µF 仅为候选，需检查并联反谐振及原厂要求。',
         ],
         keyValues: ['CCLK 串阻 = 33Ω', 'JTAG 上拉 = 4.7kΩ', 'Flash = MT25QL256'],
         beginnerTrap: 'FPGA 配置引脚 MODE[2:0] 决定上电从 JTAG 还是 QSPI Flash 启动，若上下拉画错，烧进 Flash 的程序断电重启不会自动加载。',
@@ -657,10 +657,10 @@ export const PROJECTS: ProjectSpec[] = [
         title: '模块 4：CDCDB800 PCIe 时钟扇出 & ULN2803 / CFx_LED 面板指示',
         role: '分发超低抖动 100MHz 差分时钟，并用集电极开路驱动面板灯与测试继电器',
         connections: [
-          'CDCDB800 输出多路 100MHz 差分时钟经成对 0.1µF 隔直电容（0402）接入 FPGA 与背板槽位',
+          'CDCDB800 输出 8 路 LP-HCSL。对每个接收端列输入格式、允许共模与差分摆幅、端接和抖动预算，根据接口选 85 Ω 或 100 Ω 驱动端接与线阻抗。支持直流耦合的端点可按原厂例直接连接；需要交流耦合时另算 C_AC 与接收端偏置。',
           'ULN2803 低边驱动面板 CFx_LED（3.3V → 限流电阻 → LED 阳极 → LED 阴极 → ULN2803 输出脚），驱动继电器时 COM 脚必须接对应电源正极用于续流',
         ],
-        keyValues: ['时钟隔直电容 = 0.1µF (0402)', '差分阻抗 = 100Ω / 85Ω'],
+        keyValues: ['输出格式 LP-HCSL', '集成端接可配 85 Ω / 100 Ω', '耦合、偏置、抖动按具体接收端'],
         beginnerTrap: '若完好的 330 Ω 电阻两端都读 3.30 V，支路电流在测量分辨率内接近零。即使 CF3_LED 阴极为 0 V，也要查反贴、开路、焊点或对地短路。另测驱动输入并核对 DONE、INIT_B 和启动时序，才能判断 FPGA 配置状态。',
         circuitBlockId: 'led-drive-debug',
         recommendedCalc: 'led',
@@ -712,8 +712,8 @@ export const PROJECTS: ProjectSpec[] = [
       },
       {
         rule: 'PCIe / 高速差分时钟（CDCDB800）',
-        value: '100Ω（或 PCIe Gen3 85Ω）±10% 差分阻抗，组内等长 ±5mil，多路时钟间 Skew ≤ ±25mil',
-        note: '隔直电容对称成对摆放，焊盘正下方相邻参考层按仿真尺寸开窗（Void）补偿容性突变',
+        value: '按实际接收器规范确定 85 Ω 或 100 Ω 差分阻抗及其允许误差；由对内时延不匹配及系统抖动预算推导长度约束',
+        note: '若端点需要隔直，电容成对对称摆放；过孔、焊盘与参考平面的补偿尺寸通过场求解或测量验证，先保证连续回流',
       },
       {
         rule: 'LTM4657 远端采样与 LTM4656 反馈',
@@ -760,10 +760,10 @@ export const PROJECTS: ProjectSpec[] = [
       { id: 'l3-c1', phase: '原理图', text: 'XC7A35T-FGG484 各异构 Part 的引脚与官方球位表逐项一致，无重号引脚且电源引脚全部显式可见' },
       { id: 'l3-c2', phase: '原理图', text: 'UPS+12V 常电监控域与受控 +24V 业务域网络名及供电边界清晰，无跨域漏电（反向灌电）路径' },
       { id: 'l3-c3', phase: '原理图', text: '9 路并联线或 TB_PG 联锁链中常闭光耦（TLP4176G）与常开光耦（TLP3215）料号及有效极性逐颗核验无误' },
-      { id: 'l3-c4', phase: '原理图', text: '已确认 12V_BUS 前级和 LTM4657 的 VIN、RUN、VOSNS± 及 PGOOD。24V_BUS 未直连 LTM4657' },
+      { id: 'l3-c4', phase: '原理图', text: '已确认 12V_BUS 前级与三颗 LTM4657 各路 VIN、独立 VOUT、R_FB、RUN、VOSNS± 及 PGOOD。24V_BUS 未直连 LTM4657' },
       { id: 'l3-boost-review', phase: '原理图', text: 'LTM4656 的 VIN、BVIN、VBIAS、SHDN、RUN 与 PGOOD 均已核对，按 VFB 设定电阻和容差复算 31 V 输出' },
       { id: 'l3-c5', phase: 'Layout', text: 'FGG484 BGA 采用 NSMD 非阻焊限定焊盘、Region 4/4mil 规则与十字通道扇出，背面去耦电容回路电感最小化' },
-      { id: 'l3-c6', phase: 'Layout', text: 'CDCDB800 输出的多路 100MHz 差分时钟满足 100Ω/85Ω 阻抗、组内 ±5mil 等长，隔直电容下方参考层已按规开窗' },
+      { id: 'l3-c6', phase: 'Layout', text: '每路 CDCDB800 已记录接收器型号、LP-HCSL 兼容性、85 Ω/100 Ω 端接、耦合方案、阻抗与时延预算及验证记录' },
       { id: 'l3-c7', phase: 'Layout', text: 'LTM4657 的 VOSNS± 到达同一负载端去耦电容两端。LTM4656 的 VFB 电阻就近接地，两路反馈均避开 SW 节点' },
       { id: 'l3-c8', phase: 'Layout', text: 'L2 主地平面全程完整无割裂，L3 与 L4 相邻信号层走线严格正交，跨层高速线过孔旁均配置伴随地过孔' },
       { id: 'l3-c9', phase: 'Layout', text: '9 路光耦每路均预留带丝印位号的测试点与 0Ω 排查电阻，ADG1409 精密模拟通道已加 Guard Ring 护环' },
@@ -775,7 +775,7 @@ export const PROJECTS: ProjectSpec[] = [
       { id: 'l3-c15', phase: '上电Debug', text: '限流源先上电 UPS+12V 常电域，逐路确认 9 路并联线或光耦 TB_PG 静态极性与拉低逻辑，防止误焊常闭/常开件导致锁死' },
       { id: 'l3-c16', phase: '上电Debug', text: '按联锁流程启动后，核对 LTM4657 前级 12V_BUS、FPGA 负载端电压和上电时序，另记录 LTM4656 的 24 V 输入、31 V 输出与纹波，逐路对照 PGOOD' },
       { id: 'l3-c17', phase: '上电Debug', text: '由限流电阻压降估算 CF3_LED 支路电流，保留至少两种相容解释，写出区分测量。独立核对驱动与 FPGA 配置，说明在路 0.64 V 不能证明 LED 完好' },
-      { id: 'l3-c18', phase: '上电Debug', text: 'Vivado 通过串联 JTAG 链稳定识别 XC7A35T 并完成 MT25QL256 SPI Flash 固化启动，实测 CDCDB800 100MHz 差分时钟眼图与抖动合格' },
+      { id: 'l3-c18', phase: '上电Debug', text: 'Vivado 通过串联 JTAG 链识别 XC7A35T，核对 MT25QL256 电压并完成启动验证；按接收器规定的测量点、探头/夹具、滤波及抖动限值验收 CDCDB800 时钟' },
     ],
   },
 ];

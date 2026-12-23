@@ -332,6 +332,10 @@ export const CompositeSchematic: React.FC<CompositeSchematicProps> = ({
               <text className="svg-part-val" x={152} y={147} textAnchor="middle" fill={WIRE} fontSize={6.8} fontFamily="var(--font-mono)">USBLC6-2SC6</text>
               <text x={152} y={161} textAnchor="middle" fill={MUTED} fontSize={6.5} fontFamily="var(--font-mono)">D±→PA12/11</text>
             </g>
+            <line x1={188} y1={132} x2={203} y2={132} stroke={SIG} strokeWidth={1.6} />
+            <line x1={188} y1={152} x2={203} y2={152} stroke={SIG} strokeWidth={1.6} />
+            <text x={195} y={126} fill={SIG} fontSize={6}>DP</text>
+            <text x={195} y={146} fill={SIG} fontSize={6}>DM</text>
             <line x1={180} y1={172} x2={180} y2={182} stroke={GND_COL} strokeWidth={1.4} />
             <Gnd x={180} y={182} />
 
@@ -484,8 +488,9 @@ export const CompositeSchematic: React.FC<CompositeSchematicProps> = ({
             <text className="svg-part-val" x={802} y={73} textAnchor="middle" fill={MUTED} fontSize={7.2} fontFamily="var(--font-mono)">LQFP100 · 内部稳压开启</text>
             <text x={730} y={96} fill={GND_COL} fontSize={8.2} fontFamily="var(--font-mono)">VDD (+3V3)</text>
             <text x={730} y={126} fill={SIG} fontSize={8.2} fontFamily="var(--font-mono)">VDDA</text>
-            <text x={730} y={168} fill={SIG} fontSize={7.8} fontFamily="var(--font-mono)">PA12/11 (D±)</text>
-            <text x={730} y={188} fill={PWR} fontSize={7.8} fontFamily="var(--font-mono)">PA9 (VBUS)</text>
+            <text x={730} y={154} fill={SIG} fontSize={7.8} fontFamily="var(--font-mono)">PA12 (71) · DP</text>
+            <text x={730} y={170} fill={SIG} fontSize={7.8} fontFamily="var(--font-mono)">PA11 (70) · DM</text>
+            <text x={730} y={186} fill={PWR} fontSize={7.8} fontFamily="var(--font-mono)">PA9 (68) · VBUS 检测</text>
             <text x={730} y={310} fill={WARN} fontSize={8.2} fontFamily="var(--font-mono)">NRST</text>
             <text x={874} y={106} textAnchor="end" fill={SIG} fontSize={8.2} fontFamily="var(--font-mono)">OSC_IN</text>
             <text x={874} y={136} textAnchor="end" fill={SIG} fontSize={8.2} fontFamily="var(--font-mono)">OSC_OUT</text>
@@ -771,13 +776,25 @@ export const CompositeSchematic: React.FC<CompositeSchematicProps> = ({
           <g {...gProps('blk-ocp')}>
             <ZoneBox show={showZones} x={24} y={240} w={486} h={126} label="D · 比较器硬件过流保护 → 拉低 SD# 关断" color={WARN} active={isActive('blk-ocp')} />
             <OpAmpSym x={346} cy={296} plusOnTop={false} label="U2" />
-            <text x={320} y={316} textAnchor="end" fill={SIG} fontSize={9} fontFamily="var(--font-mono)">V_REF</text>
-            <line x1={326} y1={312} x2={346} y2={312} stroke={SIG} strokeWidth={1.6} />
-            {/* Sense signal enters inverting (-) input at (346, 280) */}
+            <text x={246} y={315} textAnchor="end" fill={SIG} fontSize={7.4} fontFamily="var(--font-mono)">120mV</text>
+            <ResH cx={274} cy={312} refDes="R_REF" val="10k" color={SIG} />
+            <line x1={296} y1={312} x2={346} y2={312} stroke={SIG} strokeWidth={1.6} />
+            {/* Sense signal enters inverting (-) input. R_PU supplies the open collector output. */}
             <path d="M 504 270 L 504 260 L 310 260 L 310 280 L 346 280" fill="none" stroke={WARN} strokeWidth={1.6} />
-            {/* Output drives U1.SD# low when OCP trips */}
-            <path d="M 408 296 L 444 296 L 444 344 L 210 344 L 210 178 L 264 178" fill="none" stroke={WARN} strokeWidth={2} />
+            <path d="M 408 296 L 444 296 L 444 358 L 210 358 L 210 178 L 264 178" fill="none" stroke={WARN} strokeWidth={2} />
             <text x={202} y={222} textAnchor="end" fill={WARN} fontSize={8.5} fontFamily="var(--font-mono)" fontWeight={700}>OCP_TRIP#</text>
+            <text x={59} y={280} fill={SIG} fontSize={8.5} fontFamily="var(--font-mono)">+3V3</text>
+            <line x1={92} y1={284} x2={108} y2={284} stroke={SIG} strokeWidth={1.6} />
+            <ResH cx={130} cy={284} refDes="R_PU" val="10k" color={SIG} />
+            <line x1={152} y1={284} x2={210} y2={284} stroke={WARN} strokeWidth={1.6} />
+            <Dot x={210} y={284} color={WARN} />
+            {/* Positive feedback for hysteresis only; no latch. */}
+            <ResH cx={372} cy={336} refDes="R_H" val="1M" color={SIG} />
+            <path d="M 350 336 L 316 336 L 316 312" fill="none" stroke={SIG} strokeWidth={1.5} />
+            <Dot x={316} y={312} color={SIG} />
+            <line x1={394} y1={336} x2={444} y2={336} stroke={WARN} strokeWidth={1.5} />
+            <Dot x={444} y={336} color={WARN} />
+            <text x={60} y={342} fill={MUTED} fontSize={8}>迟滞 · 无锁存</text>
           </g>
         </svg>
       );
@@ -787,22 +804,36 @@ export const CompositeSchematic: React.FC<CompositeSchematicProps> = ({
      * ===================================================================== */
     case 'comp-sensor-afe-chain':
       return (
-        <svg viewBox="0 0 980 370" role="img" aria-label="微弱传感器精密模拟采集全链路联合原理图">
+        <svg viewBox="0 0 980 435" role="img" aria-label="微弱传感器精密模拟采集全链路联合原理图">
           {/* E: Top Clean AVDD Cap Multiplier */}
           <g {...gProps('blk-avdd')}>
-            <ZoneBox show={showZones} x={180} y={14} w={620} h={92} label="E · 电容倍增低噪模拟供电 (+5V_SW → 洁净 AVDD)" color={GND_COL} active={isActive('blk-avdd')} />
-            <text x={198} y={66} fill={PWR} fontSize={9.5} fontFamily="var(--font-mono)" fontWeight={700}>+5V_SW</text>
-            <line x1={250} y1={62} x2={482} y2={62} stroke={PWR} strokeWidth={2} />
-            <Dot x={290} y={62} color={PWR} />
-            <ResH cx={332} cy={80} refDes="R_B" val="1k" labelBelow={false} />
-            <path d="M 290 62 L 290 80 L 310 80" fill="none" stroke={PWR} strokeWidth={1.5} />
-            <line x1={354} y1={80} x2={448} y2={80} stroke={SIG} strokeWidth={1.5} />
-            <text data-schematic-part="C_B / R_STOP" x={400} y={96} textAnchor="middle" fill={GND_COL} fontSize={8} fontFamily="var(--font-mono)">C_B<tspan className="svg-part-val"> 47µF</tspan> + R_STOP</text>
-            <NpnSym cx={472} cy={70} refDes="Q1" part="BC847C" />
-            <line x1={482} y1={94} x2={610} y2={94} stroke={GND_COL} strokeWidth={2} />
-            <text x={678} y={70} textAnchor="middle" fill={GND_COL} fontSize={10} fontFamily="var(--font-mono)" fontWeight={700}>→ 低噪 LDO → AVDD</text>
+            <ZoneBox show={showZones} x={180} y={14} w={620} h={144} label="E · 电容倍增低噪模拟供电（教学示意）" color={GND_COL} active={isActive('blk-avdd')} />
+            <text x={198} y={39} fill={PWR} fontSize={9.5} fontFamily="var(--font-mono)" fontWeight={700}>+5V_SW</text>
+            <path d="M 250 35 L 524 35 L 524 49" fill="none" stroke={PWR} strokeWidth={2} />
+            <Dot x={290} y={35} color={PWR} />
+            <path d="M 290 35 L 290 73 L 310 73" fill="none" stroke={PWR} strokeWidth={1.5} />
+            <ResH cx={332} cy={73} refDes="R_B" val="1k" />
+            <line x1={354} y1={73} x2={428} y2={73} stroke={SIG} strokeWidth={1.5} />
+            <Dot x={385} y={73} color={SIG} />
+            <line x1={385} y1={73} x2={385} y2={89} stroke={SIG} strokeWidth={1.5} />
+            <CapV cx={385} cy={105} refDes="C_B" val="47µF" labelLeft={true} />
+            <Gnd x={385} y={121} />
+            <ResH cx={450} cy={73} refDes="R_STOP" val="100Ω" />
+            <line x1={472} y1={73} x2={490} y2={73} stroke={SIG} strokeWidth={1.5} />
+            <NpnSym cx={514} cy={73} refDes="Q1" part="BC847C" />
+            <line x1={524} y1={97} x2={636} y2={97} stroke={GND_COL} strokeWidth={2} />
+            <Dot x={590} y={97} color={GND_COL} />
+            <CapV cx={590} cy={113} refDes="C_OUT" val="10µF" />
+            <Gnd x={590} y={129} />
+            <rect x={636} y={74} width={80} height={46} rx={5} fill={PANEL} stroke={SIG} strokeWidth={1.5}/>
+            <text x={676} y={93} textAnchor="middle" fill={WIRE} fontSize={8.5}>低噪 LDO</text>
+            <text x={676} y={108} textAnchor="middle" fill={MUTED} fontSize={7}>另选型</text>
+            <line x1={716} y1={97} x2={745} y2={97} stroke={GND_COL} strokeWidth={1.5} />
+            <text x={748} y={101} fill={GND_COL} fontSize={8}>AVDD</text>
           </g>
 
+          {/* A–D: signal chain displaced down to leave room for the supply circuit. */}
+          <g transform="translate(0 55)">
           {/* A: Bridge + RFI */}
           <g {...gProps('blk-bridge')}>
             <ZoneBox show={showZones} x={12} y={120} w={236} h={226} label="A · 电桥 & RFI 滤波" color={PWR} active={isActive('blk-bridge')} labelPos="top-right" />
@@ -822,9 +853,18 @@ export const CompositeSchematic: React.FC<CompositeSchematicProps> = ({
             <line x1={194} y1={254} x2={264} y2={254} stroke={SIG} strokeWidth={1.6} />
             <Dot x={208} y={196} color={GND_COL} />
             <Dot x={208} y={254} color={GND_COL} />
-            <CapV cx={208} cy={225} refDes="C_DIFF" val="10nF" color={GND_COL} />
-            <line x1={208} y1={196} x2={208} y2={209} stroke={GND_COL} strokeWidth={1.4} />
-            <line x1={208} y1={241} x2={208} y2={254} stroke={GND_COL} strokeWidth={1.4} />
+            <CapV cx={208} cy={231} refDes="C_DIFF" val="10nF" labelLeft={true} color={GND_COL} />
+            <line x1={208} y1={196} x2={208} y2={215} stroke={GND_COL} strokeWidth={1.4} />
+            <line x1={208} y1={247} x2={208} y2={254} stroke={GND_COL} strokeWidth={1.4} />
+            {/* Matched common-mode capacitors return to analog ground. */}
+            <Dot x={236} y={196} color={SIG} />
+            <line x1={236} y1={196} x2={236} y2={190} stroke={WIRE} strokeWidth={1.4} />
+            <CapV cx={236} cy={174} refDes="C_CM1" val="1nF" labelLeft={true} />
+            <g transform="rotate(180 236 158)"><Gnd x={236} y={158} /></g>
+            <Dot x={236} y={254} color={SIG} />
+            <line x1={236} y1={254} x2={236} y2={262} stroke={WIRE} strokeWidth={1.4} />
+            <CapV cx={236} cy={278} refDes="C_CM2" val="1nF" labelLeft={true} />
+            <Gnd x={236} y={294} />
           </g>
 
           {/* B: InAmp + REF Buffer */}
@@ -890,9 +930,17 @@ export const CompositeSchematic: React.FC<CompositeSchematicProps> = ({
             <DiodeV cx={872} cy={204} kind="schottky" up={true} refDes="D1" val="BAT54S" labelLeft={true} color={WARN} />
             <line x1={872} y1={222} x2={872} y2={240} stroke={WARN} strokeWidth={1.5} />
             <Dot x={872} y={240} color={WARN} />
+            {/* BAT54S contains a second diode, anode at GND, cathode at ADC. */}
+            <line x1={872} y1={240} x2={872} y2={256} stroke={WARN} strokeWidth={1.5} />
+            <g data-schematic-part="D1">
+              <DiodeV cx={872} cy={274} kind="schottky" up={true} color={WARN} />
+            </g>
+            <line x1={872} y1={292} x2={872} y2={304} stroke={GND_COL} strokeWidth={1.5} />
+            <Gnd x={872} y={304} />
             <rect x={896} y={206} width={60} height={68} rx={6} fill={ELEV} stroke={SIG} strokeWidth={2} />
             <text x={926} y={236} textAnchor="middle" fill={SIG} fontSize={10} fontFamily="var(--font-mono)" fontWeight={700}>MCU</text>
             <text x={926} y={252} textAnchor="middle" fill={GND_COL} fontSize={8.5} fontFamily="var(--font-mono)">ADC_IN</text>
+          </g>
           </g>
         </svg>
       );

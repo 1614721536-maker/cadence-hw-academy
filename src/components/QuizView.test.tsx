@@ -3,6 +3,7 @@ import { act, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, describe, expect, it } from 'vitest';
 import { QuizView } from './QuizView';
+import { QUIZ_QUESTIONS } from '../data/quiz';
 import { createDefaultProgress } from '../utils/storage';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -49,11 +50,12 @@ describe('QuizView round isolation', () => {
       root.render(<QuizHarness />);
     });
 
-    // q0-1 answerIndex is 3; click wrong option 0 in stage mode
+    // Click a guaranteed wrong option for the first displayed question in stage mode
+    const wrongIdx = (QUIZ_QUESTIONS[0].answerIndex + 1) % QUIZ_QUESTIONS[0].options.length;
     const stageOptions = Array.from(host.querySelectorAll<HTMLButtonElement>('button.quiz-option'));
     expect(stageOptions).toHaveLength(4);
     await act(async () => {
-      stageOptions[0].click();
+      stageOptions[wrongIdx].click();
     });
     expect(host.querySelectorAll<HTMLButtonElement>('button.quiz-option:disabled')).toHaveLength(4);
     expect(host.textContent).toContain('回答有误');

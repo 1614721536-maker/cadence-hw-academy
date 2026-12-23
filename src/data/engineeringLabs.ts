@@ -1,4 +1,5 @@
 import { LEVEL_ZERO_NETLIST_SAMPLE } from './levelZeroBom';
+import { ATE_DESIGN_LABS } from './ateDesignLabs';
 
 export interface LabQuestion {
   prompt: string;
@@ -24,12 +25,22 @@ export interface Lab {
   handoff: string;
   challenge: string;
   keywords: string;
+  designGuide?: LabDesignGuide;
   // For these labs the first question is a prediction made before the data is revealed.
   investigation?: {
     probes: { point: string; reading: string }[];
     record: string[];
     reference?: { title: string; url: string };
   };
+}
+
+export interface LabDesignGuide {
+  scope: string;
+  path: string;
+  parts: { ref: string; connection: string; role: string; selection: string; failure: string }[];
+  states: { name: string; expected: string; check: string }[];
+  acceptance: string[];
+  sources: { title: string; url: string }[];
 }
 
 export const LAB_GROUP = 'engineering-labs';
@@ -304,6 +315,7 @@ export const LABS: Lab[] = [
     challenge: '忽略 ADC 采样开关，在理想电流源和标称电阻条件下，从 CF 向左求等效电阻，再求截止频率。把输入改成有共地风险的工业回路，列出需要重新评审的条件。',
     keywords: 'ATE 4-20mA 独立设计 OrCAD Capture Allegro 电流采样 分流器 低通 ADC PSpice 网表 DRC 验收',
   },
+  ...ATE_DESIGN_LABS,
 ];
 
 export const labById = (id?: string) => LABS.find(lab => lab.id === id) ?? LABS[0];

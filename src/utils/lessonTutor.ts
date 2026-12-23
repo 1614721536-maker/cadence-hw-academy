@@ -34,6 +34,7 @@ export function lessonTutorContext(lesson: Lesson, question: string) {
     '【实板应用】' + d.inRealBoard,
     '【实测核对】' + d.benchChecklist.join(' / '),
     ...d.keyQuestions.map(item => item.q + ' ' + item.a),
+    ...(lesson.references?.map(ref => ref.title + ' ' + ref.url) ?? []),
   ].join('\n');
 }
 

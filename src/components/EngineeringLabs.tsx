@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ArrowRight, BookOpen, CheckCircle2, Download, FileCheck2, RotateCcw } from 'lucide-react';
 import type { UserProgress } from '../types';
 import { LABS, LAB_GROUP, correctLabAnswer, ecoSample, isLabNumber, isolationSample, labById, labCsv } from '../data/engineeringLabs';
+import type { LabDesignGuide } from '../data/engineeringLabs';
 import { LESSONS } from '../data/curriculum';
 import { parseOrcadNetlist, auditOrcadDesign, getOrcadRuleStatuses, diffOrcadDesigns } from '../utils/orcadAuditor';
 import './engineeringLabs.css';
@@ -57,6 +58,46 @@ function NetlistExperiment({ isolation }: { isolation: boolean }) {
   </div>;
 }
 
+function DesignGuide({ guide }: { guide: LabDesignGuide }) {
+  return <section className="lab-design stack-md" aria-label="专项设计指导">
+    <div className="stack-sm">
+      <h3>设计边界与连接路径</h3>
+      <p>{guide.scope}</p>
+      <p className="lab-signal-path">{guide.path}</p>
+    </div>
+    <div className="stack-sm">
+      <h3>逐器件设计与故障分析</h3>
+      <div className="lab-design-parts">
+        {guide.parts.map(part => <article className="lab-design-part stack-sm" key={part.ref}>
+          <h4>{part.ref}</h4>
+          <dl>
+            <dt>连接</dt><dd>{part.connection}</dd>
+            <dt>作用</dt><dd>{part.role}</dd>
+            <dt>选型及计算</dt><dd>{part.selection}</dd>
+            <dt>失效表现</dt><dd>{part.failure}</dd>
+          </dl>
+        </article>)}
+      </div>
+    </div>
+    <div className="stack-sm">
+      <h3>工作状态与测量</h3>
+      {guide.states.map(state => <div className="lab-design-state" key={state.name}>
+        <strong>{state.name}</strong>
+        <div>{state.expected}</div>
+        <p className="text-muted">测量与核对 · {state.check}</p>
+      </div>)}
+    </div>
+    <div className="stack-sm">
+      <h3>设计验收要求</h3>
+      <ol>{guide.acceptance.map(item => <li key={item}>{item}</li>)}</ol>
+      <h3>原厂资料</h3>
+      <ul>{guide.sources.map(source => <li key={source.url}>
+        <a href={source.url} target="_blank" rel="noopener noreferrer">{source.title} ↗</a>
+      </li>)}</ul>
+    </div>
+  </section>;
+}
+
 export function EngineeringLabs({ labId, progress, onSelect, onOpenLesson, onNote, onAnswers, onPass }: Props) {
   const lab = labById(labId);
   const index = LABS.indexOf(lab);
@@ -83,7 +124,13 @@ export function EngineeringLabs({ labId, progress, onSelect, onOpenLesson, onNot
     {lab.checks[i].unit}
   </label>;
   const report = () => {
-    const lines = [lab.title, '教学模拟 · ' + lab.phase, '', lab.task, '', labCsv(lab), '',
+    const guide = lab.designGuide;
+    const designRecord = guide ? ['专项设计指导', guide.scope, guide.path, '',
+      ...guide.parts.flatMap(part => [part.ref, '连接　' + part.connection, '作用　' + part.role, '选型　' + part.selection, '故障　' + part.failure]),
+      '', ...guide.states.flatMap(state => [state.name, state.expected, state.check]), '',
+      '设计验收要求', ...guide.acceptance, '', '原厂资料',
+      ...guide.sources.map(source => source.title + '　' + source.url), ''] : [];
+    const lines = [lab.title, '教学模拟 · ' + lab.phase, '', lab.task, '', ...designRecord, labCsv(lab), '',
       ...(investigation?.probes.map(p => p.point + '\n' + p.reading) ?? []),
       ...(investigation?.reference ? [investigation.reference.title, investigation.reference.url, ''] : []),
       ...lab.checks.map((q, i) => {
@@ -100,11 +147,17 @@ export function EngineeringLabs({ labId, progress, onSelect, onOpenLesson, onNot
       </div>
       <span className="badge badge-green">已通过 {completed} / {LABS.length} 组自测</span>
     </div>
-    <nav className="lab-index" aria-label="选择实训案例">
-      {LABS.map((l, i) => <button key={l.id} type="button" aria-current={lab === l ? 'step' : undefined} onClick={() => onSelect(l.id)}>
-        <span>{status[l.id] === 'guided' ? <CheckCircle2 size={16} aria-label="已通过" /> : String(i + 1).padStart(2, '0')}</span>{l.phase}
-      </button>)}
-    </nav>
+    {[{ title: '基础工程与排故实训', labs: LABS.filter(l => !l.designGuide) },
+      { title: 'ATE 专项设计', labs: LABS.filter(l => l.designGuide) }].map(group =>
+      <section className="stack-sm" key={group.title}>
+        <h3>{group.title}</h3>
+        <nav className="lab-index" aria-label={group.title}>
+          {group.labs.map(l => <button key={l.id} type="button" aria-current={lab === l ? 'step' : undefined} onClick={() => onSelect(l.id)}>
+            <span>{status[l.id] === 'guided' ? <CheckCircle2 size={16} aria-label="已通过" /> : String(LABS.indexOf(l) + 1).padStart(2, '0')}</span>{l.phase}
+          </button>)}
+        </nav>
+      </section>
+    )}
     <article className="card stack-md">
       <div className="flex-between flex-wrap">
         <span className="badge badge-accent">实训 {index + 1} · {lab.minutes} 分钟</span>
@@ -114,6 +167,7 @@ export function EngineeringLabs({ labId, progress, onSelect, onOpenLesson, onNot
         <h2>{lab.title}</h2>
         <p>{lab.task}</p>
       </div>
+      {lab.designGuide && <DesignGuide guide={lab.designGuide} />}
       {!revealed ? <form className="lab-experiment stack-sm" onSubmit={e => {
         e.preventDefault();
         if (isLabNumber(answers[0])) setRevealed(true);

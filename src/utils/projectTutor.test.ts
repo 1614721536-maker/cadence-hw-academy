@@ -65,6 +65,25 @@ describe('实战工坊逐件讲解', () => {
     expect(ask('TB_PG 作用', 3)).toContain('不旁路联锁');
   });
 
+  it('独立 FPGA 电源轨与反馈设定、时钟接口保持一致', () => {
+    const reply = ask('LTM4657 的工作原理', 3);
+    for (const term of ['1V0_CORE', '1V8_AUX', '3V3_IO', '60.4 kΩ', '23.2 kΩ', '10.7 kΩ']) {
+      expect(reply).toContain(term);
+    }
+    expect(ask('U_AUX 的取值和连接', 3)).toContain('独立 VOUT → 1V8_AUX');
+    expect(ask('CDCDB800 的工作原理', 3)).toContain('LP-HCSL');
+    expect(ask('C_AC 的作用', 3)).toContain('条件选装');
+    expect(ask('C_AC 的作用', 3)).toContain('接收端需构建');
+  });
+
+  it('入口保险、TVS 和 PHY 的关键连接可以逐件定位', () => {
+    expect(ask('F1 的连接', 2)).toContain('24V_FUSED');
+    expect(ask('D_TVS 的连接', 2)).toContain('24V_FUSED → GND_PWR');
+    expect(ask('D_SM712 的选型', 2)).toContain('−14 / +26 V');
+    expect(ask('R_PHYBIAS 的取值', 2)).toContain('12.1 kΩ');
+    expect(ask('R_MDIO 的作用', 2)).toContain('1.5 kΩ');
+  });
+
   it('Level 1-3 逐块教学位号完整覆盖且单件查询与下拉选项一致', () => {
     for (const project of PROJECTS.slice(1)) {
       const options = projectTutorParts(project);

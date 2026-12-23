@@ -14,6 +14,7 @@ import { CompositeSchematic } from './components/diagrams/CompositeSchematics';
 import { COMPOSITE_CIRCUITS } from './data/compositeCircuits';
 import { SENIOR_TOPICS } from './data/seniorTopics';
 import { LESSONS } from './data/curriculum';
+import { QUIZ_QUESTIONS } from './data/quiz';
 import { ProjectsLab } from './components/ProjectsLab';
 import { CheatsheetView } from './components/CheatsheetView';
 import { CalculatorsView } from './components/CalculatorsView';
@@ -211,8 +212,8 @@ describe('UI views and diagrams smoke rendering', () => {
       }
     }
 
-    // Verify ALL 30 enriched lessons render cleanly without raw ** or ` markdown leaks
-    expect(LESSONS).toHaveLength(30);
+    // Verify all enriched lessons render cleanly without raw ** or ` markdown leaks
+    expect(LESSONS).toHaveLength(36);
     for (const lesson of LESSONS) {
       const lessonHtml = renderToStaticMarkup(
         <CurriculumView
@@ -359,7 +360,7 @@ describe('UI views and diagrams smoke rendering', () => {
         onOpenLesson={noop}
       />
     );
-    expect(quizHtml).toContain('第 1 / 48 题');
+    expect(quizHtml).toContain('第 1 / ' + QUIZ_QUESTIONS.length + ' 题');
     expect(quizHtml).toContain('随机 10 题模考');
 
     const modalHtml = renderToStaticMarkup(
@@ -373,7 +374,7 @@ describe('UI views and diagrams smoke rendering', () => {
         onOpenQuizQuestion={noop}
       />
     );
-    expect(modalHtml).toContain('共检索 30 节课程');
+    expect(modalHtml).toContain('共检索 ' + LESSONS.length + ' 节课程');
   });
 
   it('renders all 12 EngineeringDiagrams and both ImpedanceSectionDiagrams cleanly', () => {

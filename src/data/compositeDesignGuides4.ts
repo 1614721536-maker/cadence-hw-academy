@@ -9,14 +9,14 @@ export const COMPOSITE_DESIGN_GUIDES_4: Record<
    * ========================================================================= */
   'comp-usbpdbuckboost-wide': {
     designGoal:
-      '能独立理解并设计支持 USB-PD 宽压协商的非反相四开关 Buck-Boost 电源级，掌握双高频热环路布局、最低压升压满载电感饱和校核、三态平滑过渡与输入/输出双电流环 DPM 管理。',
+      '理解外置四开关的 Buck/Boost/过渡工作状态与双向能量路径。以 SPR 5～20V 纸面算例，把 PD 合同、功率级、电感电流及故障隔离连接起来；不把合图当可直接接电芯的完整设计。',
     architectureWhy: [
       {
         naiveIdea: '为什么不用“先 Buck 降到 5V、再 Boost 升到 12V”的两级串联方案，或者用一颗便宜的反相 Buck-Boost / SEPIC？',
         whyItFails:
           '两级串联方案效率是两级相乘（例如 0.9 × 0.9 = 0.81），在大功率（60W~140W）下损耗翻倍严重发烫，且要两颗笨重大电感。单管反相 Buck-Boost 输出是负压无法共地；SEPIC 虽然同极性但需要两颗电感（或耦合电感）和一颗扛全电流的串联高压耦合电容，大功率下效率偏低、器件应力高达 V_IN + V_OUT。',
         howThisSolvesIt:
-          '四开关 H 桥 Buck-Boost 只需**一颗**共享电感，输出同极性，且 MOSFET 仅承受各自一侧的 V_IN 或 V_OUT（不叠加！）；更重要的是在 V_IN > V_OUT 或 V_IN < V_OUT 时只有一侧半桥开关、另一侧常通，效率轻易突破 95%～98%，还天然支持能量双向流动（充电 + 反向 PD 输出）。',
+          '四开关 H 桥 Buck-Boost 只需**一颗**共享电感，输出同极性，且 MOSFET 仅承受各自一侧的 V_IN 或 V_OUT（不叠加！）；更重要的是在 V_IN > V_OUT 或 V_IN < V_OUT 时只有一侧半桥开关、另一侧常通，效率轻易突破 95%～98%，在合适的双向控制器、电池管理与 PD 端口策略支持下才可反向供电。',
       },
       {
         naiveIdea: '既然在 Buck 模式下 Q3 常通、Boost 模式下 Q1 常通，那它是不是也会像 SYS-04 普通自举半桥一样 100% 占空比掉电炸管？',
@@ -28,9 +28,9 @@ export const COMPOSITE_DESIGN_GUIDES_4: Record<
       {
         naiveIdea: '为什么 USB-C 入口还要加一颗背靠背/阻断管 Q_IN 和检流电阻 R_SNS1，不直接把 VBUS 连到 Q1 漏极？',
         whyItFails:
-          'USB-PD 协议规定：如果从机拉取的电流超过充电头声明的 PDO 上限，充电头会立刻硬断电重启（反复打嗝）；而且当本机给手机反向供电或拔插热切换时，需要阻止未协商前的非法倒灌电流。',
+          '吸收超过协商或通告电流可能触发源端限流、降压或关断，具体行为取决于源端。双向模式切换时还须防止未确认角色、电压或开关状态时倒灌。',
         howThisSolvesIt:
-          'Q_IN 在 PD 握手完成前阻断通路、故障时彻底切断端口；R_SNS1 让 U2 实时执行输入限流（I_INDPM）与输入欠压环（V_INDPM），插任何小功率充电头都能自适应降功率稳健工作绝不掉线。',
+          'Q_IN 需按主控策略管理入口和浪涌；R_SNS1 给 U2 提供输入电流反馈，使可用输出功率受合同和控制器限值约束。必须验证过载、热插拔和故障隔离是否有效。',
       },
     ],
     stateWalkthrough: [
@@ -38,11 +38,11 @@ export const COMPOSITE_DESIGN_GUIDES_4: Record<
         phase: '阶段 1 · USB-C 插入与 PD 协议握手协商',
         trigger: '双头 Type-C 线缆接入支持 PD 的大功率充电头。',
         causalChain: [
-          '初始阶段充电头仅输出安全 5V；Q_IN 保持可控/关断，避免未协商前大电容猛抽冲击。',
-          'PD 协议芯片 U1 通过 CC1/CC2 接收源端广播的 Source_Capabilities（如 5V/3A、9V/3A、15V/3A、20V/5A、28V/5A EPR），向源端发送 Request 选中最优档位。',
-          '源端回复 Accept 并把 VBUS 抬升到目标高压（如 20V），发出 PS_RDY 通知；U1 经 I2C 告诉控制器 U2 最新输入限流值并完全打开 Q_IN。',
+          '源端确认 CC 附着后建立默认5V；入口大电容通电时机由浪涌限流和系统策略控制。',
+          'FUSB302B 通过 CC/BMC 收发消息，主控读取 Source_Capabilities，按所需电压、电流及实际能力选择 Request。纸面示例以 5V/3A、9V/3A、15V/3A、20V/3A SPR 合同为范围，非所有供电端都提供这些档位。',
+          '源端 Accept、切换 VBUS 后发出 PS_RDY。主控通过 FUSB302B 的 I2C/FIFO 获取状态，并通过独立 I2C 配置 SC8815 和入口开关驱动，核对 VBUS 与允许输入电流后使能功率级。',
         ],
-        keyNodeState: 'CC 完成 BMC 协议握手；VBUS 升至协商档位；U2 按新 PDO 锁死输入限流上限。',
+        keyNodeState: 'CC 完成 BMC 协议握手；VBUS 升至协商档位；主控按实际合同配置 U2 输入限值，核对调节和故障响应。',
       },
       {
         phase: '阶段 2 · 纯降压模式（V_IN 显著高于 V_OUT）',
@@ -79,19 +79,19 @@ export const COMPOSITE_DESIGN_GUIDES_4: Record<
         trigger: '输出负载超过小功率充电头能力，或切入双向反向放电（DRP），或输出硬短路。',
         causalChain: [
           '若负载企图抽超过充电头 PDO 的电流，R_SNS1 检流先触发 U2 输入限流环（或输入电压跌至 V_INDPM），自动压低输出电流/电压保住充电头不重启。',
-          '若进入双向反向模式（如充电宝给笔记本供电），U2 反转功率流向：从右侧电池取电，经四开关精准稳出目标 5V/9V/20V 给左侧 USB-C！',
-          '若发生输出短路，R_SNS2 与 U2 迅速关断 Q1/Q4（四开关天生具备**真输出关断**能力，不像普通单管 Boost 短路时会经体二极管直通烧炸输入！）。',
+          '在真实 DRP/Source 策略允许、受电器附着、电池与功率级就绪且已确认供电合同后，主控才配置反向放电。本机不得在尚未成为有效源端或未收到合规 Request 时擅自给端口输出高压。',
+          '输出短路时能否隔离需核对实际控制器的关断响应、Q_IN/Q_OUT 背靠背接法及所有 MOSFET 体二极管路径。储能电感、电容和电池在关断后仍可提供故障能量。',
         ],
-        keyNodeState: 'R_SNS1 护源端不重启；R_SNS2 实现真短路切断（Q1 物理阻断直通通路！）。',
+        keyNodeState: '检流用于限制输入及输出电流；实际故障隔离和反向供电要在专门方案中验证。',
       },
     ],
     designFromScratch: [
       {
         stepTitle: '第 1 步：确立双向/宽压包络并核对 4 颗 MOSFET 最恶劣应力',
-        specToConfirm: 'V_IN 范围（min/max）、V_OUT 范围（min/max）、最大输出功率 P_max、是否支持 28V EPR 与双向。',
+        specToConfirm: 'V_IN/V_OUT 上下限、协商档位和可用功率、电池工作范围及角色策略。本例为 SPR 5～20V，28V EPR 不在范围内。',
         principleAndRule:
-          '四开关的最大福利是左臂 Q1/Q2 仅按 V_IN(max) 选耐压，右臂 Q3/Q4 仅按 V_OUT(max) 选耐压（留足 1.4~1.5 倍余量防开关振铃！）。注意：20V PD 通常选 30V~40V MOS；若升级到 28V EPR，**绝对不能再用 30V MOS**，必须升级到 40V~60V！同时比较导通损耗（低 R_DS(on)）与开关损耗（低 Q_g）。',
-        keyConstraint: 'V_DSS(Q1/Q2) ≥ 1.4~1.5 × V_IN(max)；V_DSS(Q3/Q4) ≥ 1.4~1.5 × V_OUT(max)；30V MOS 严禁跑 28V EPR！',
+          '按左、右桥臂各自最高连续及瞬态电压、温度和开关条件核算耐压余量，比较导通和开关损耗。进入 EPR 时需重新定义完整电源包络、协议、端口保护和所有器件选型，不是换耐压即可。',
+        keyConstraint: '初筛时可取 1.4～1.5 倍额定持续电压，再核对最坏瞬态、SOA、降额及实际 V_DRV。',
         datasheetFocus: 'MOSFET 的 R_DS(on)@V_DRV（控制器内部 VCC 常为 5V 或 6V~10V）、Q_g、Q_gd 与反向恢复电荷 Q_rr。',
         commonMistake: '为了 20V PD 选了 25V MOS（振铃尖峰轻松过 28V 击穿）；或者没看 U2 内部驱动电压（仅 5V）却错选了需要 10V 才能导通的高阈值 MOS。',
       },
@@ -99,10 +99,10 @@ export const COMPOSITE_DESIGN_GUIDES_4: Record<
         stepTitle: '第 2 步：按“最低压升压满载”核定共享电感 L1（最容易炸管的一步！）',
         specToConfirm: '开关频率 f_SW、目标纹波率 r（通常 0.3~0.4）、最低效率估算 η。',
         principleAndRule:
-          '分别在“最高 V_IN 纯 Buck”和“最低 V_IN 纯 Boost”两种极端下计算所需电感量 L，取**两者较大值**。而饱和电流 I_sat **必须按 Boost 模式下 V_IN 最低、V_OUT 最高、功率最大时的峰值电流**来选！因为此时输入平均电流 = P_out / (η × V_IN_min)，可能比输出电流大出 3~4 倍！',
+          '分别在“最高 V_IN 纯 Buck”和“最低 V_IN 纯 Boost”两种极端下计算所需电感量 L，取**两者较大值**。而饱和电流 I_sat **必须在每个允许的 V_IN/V_OUT 与协商限功率组合下核算峰值电流**来选！因为此时输入平均电流 = P_out / (η × V_IN_min)，可能比输出电流大出 3~4 倍！',
         keyConstraint: 'L = max(L_buck_maxVin, L_boost_minVin)；I_L_peak(max) = P_out/(η·V_IN_min) + ΔI_L/2；I_sat > 1.3 × I_L_peak(max)。',
         datasheetFocus: '一体成型/屏蔽合金功率电感的 I_sat（30% 跌落）、I_rms（40°C 温升）与高频交流损耗/DCR。',
-        commonMistake: '只按标称输出电流（如 20V/3A = 3A）选 5A 电感，结果插 5V 充电头升压到 20V 时电感电流飙到十几安直接磁饱和，瞬间炸毁 Q3/Q4！',
+        commonMistake: '不能将60W输出预算不变地代入5V/3A输入合同。按效率0.90时最多约13.5W输出（还未计辅助损耗），16.8V负载理想可供约0.80A；应设输入限流并逐档重算电感峰值。',
       },
       {
         stepTitle: '第 3 步：同时规划左右两套输入/输出电容（C_IN 与 C_OUT）',
@@ -133,9 +133,9 @@ export const COMPOSITE_DESIGN_GUIDES_4: Record<
       },
       {
         stepTitle: '第 6 步：核对 USB-PD 协议芯片（U1）、CC 耐压与 VBUS 泄放',
-        specToConfirm: 'Type-C 物理引脚间距极密（0.5mm 细间距），防止插拔歪斜时 20V/28V VBUS 短路到 CC1/CC2！',
+        specToConfirm: 'CC 与 VBUS 邻近触点，核对 20V SPR 包络下可能发生的短路、瞬态和拔插。另定义 Source/Sink/DRP 角色、协议栈、供电策略和端口放电。',
         principleAndRule:
-          '选择支持 **CC 引脚耐压 ≥ 24V（20V PD）或 ≥ 34V（28V EPR）** 的 PD 控制器或外加专用 CC/SBU 过压保护芯片（如 TCPP01/TPD4S480）。同时确认 U1 在拔线或降档（20V→5V）时具备 VBUS 主动快速泄放通路，满足 USB-PD 协议规定的电压回落时间。',
+          'FUSB302B 是 CC/BMC PHY（内部不承担完整协议策略），需主控软件、外部开关驱动、必要的 CC/SBU 过压保护与 VBUS 放电通路。先按原厂绝对最大值核对保护器件的残压、脉冲电流和地回流，再验证电压回落时间。HUSB238 仅 Sink，故不能支撑本双向演示的 Source/DRP 功能。',
         keyConstraint: 'CC1/CC2 必须耐受邻近 VBUS 意外短路（VBUS-to-CC Short Protection）；CC 线上并联电容总值严禁超 USB-PD 协议上限（否则毁掉 300kbps BMC 波形！）。',
         datasheetFocus: 'PD 协议芯片的 CC 绝对最大耐压、BMC 电容预算（cReceiver）与 I2C 上拉域。',
         commonMistake: '在 CC1/CC2 上随手挂了 100nF 大去耦电容（瞬间把 300kbps PD 通信信号吃光，永远协商不出高压！）；忽略 VBUS 短 CC 防护导致一插歪就烧毁 PD 芯片。',
@@ -145,10 +145,10 @@ export const COMPOSITE_DESIGN_GUIDES_4: Record<
       {
         refDes: 'U1',
         name: 'USB-PD 协议控制器',
-        whyHere: '经 CC1/CC2 与源端协商最优电压电流档位（PDO），并经 I2C 动态配置 U2。',
-        keySpec: '支持 PD 3.0/3.1 EPR、CC 引脚防 VBUS 短路高压耐受、内置 VBUS 泄放。',
-        ifRemoved: '只能停留在 5V 默认受电（无法获取 9V/15V/20V/28V 大功率）。',
-        ifWrongPart: 'CC 不耐 20V/28V 短路在 Type-C 异物或歪插时瞬间烧毁。',
+        whyHere: '提供 CC 和 BMC 收发，由主控解析 PDO、处理角色和保护状态，再配置 U2。',
+        keySpec: 'FUSB302B（PD2.0，需主控软件实现协议/角色策略）：https://www.onsemi.com/download/data-sheet/pdf/fusb302b-d.pdf#page=11 。HUSB238 仅 Sink：https://en.hynetek.com/2421.html 。耐压和放电另查外围。',
+        ifRemoved: '可能无法声明有效受电或供电端身份，VBUS 甚至不会建立；若另有符合规范的独立 Rd 才可讨论默认5V。',
+        ifWrongPart: '把仅 Sink 的 HUSB238 当成 DRP、或遗漏 CC 对 VBUS 短路保护，都会改变端口功能与损坏风险。',
       },
       {
         refDes: 'Q_IN / Q_OUT',
@@ -179,7 +179,7 @@ export const COMPOSITE_DESIGN_GUIDES_4: Record<
         name: '中心共享主功率电感',
         whyHere: '在全部降压、过渡、升压与双向工况中完成核心磁能中转。',
         keySpec: 'L 取极端较大值；**I_sat 按最低 V_IN 升压满载峰值选**；低 DCR 一体屏蔽结构。',
-        ifRemoved: 'H 桥四管失去储能核心，彻底短路。',
+        ifRemoved: '开路时两桥臂能量通路被断开；控制器异常响应仍须核对。只有短接等故障才会失去受控储能并形成危险电流。',
         ifWrongPart: '按输出电流错选 I_sat 会在低压升压满载瞬间磁饱和炸管。',
       },
       {
@@ -217,8 +217,8 @@ export const COMPOSITE_DESIGN_GUIDES_4: Record<
       {
         refDes: 'U2',
         name: '四开关 Buck-Boost 控制器',
-        whyHere: '统筹四路驱动、常通侧电荷泵刷新、三态平滑过渡、双电流环与 I2C 通信。',
-        keySpec: '宽压范围、是否支持双向、开关频率、内置驱动电压与过渡区纹波控制。',
+        whyHere: 'SC8815 外置 MOS 型双向电源管理控制器，协调四路开关、输入输出电压及电流，并通过主控 I2C 设置工作状态。',
+        keySpec: 'SC8815 官方外置 MOS、典型应用60W：https://www.southchip.com/en/product/SC8815 。BQ25792 集成四 MOS、电流采样及环路补偿，不是图中外置 Q1–Q4 的可替换控制器：https://www.ti.com/lit/gpn/BQ25792#page=1 。',
         ifRemoved: '整套功率级失去大脑与互锁保护。',
         ifWrongPart: '无常通自举刷新或死区控制不良易在模式切换瞬间引发直通或电压跳变。',
       },
@@ -247,16 +247,16 @@ export const COMPOSITE_DESIGN_GUIDES_4: Record<
     ],
     selfDesignChallenges: [
       {
-        scenario: '你设计了一块 100W（20V/5A）USB-PD 双向四开关电源（输入 5V~20V，输出 16.8V）。测试 20V 降压到 16.8V 一切正常；换 5V/3A 充电头升压到 16.8V 一切正常；换 9V/3A 升压也没事；但换 15V/5A（75W）升压到 16.8V 满载时，发现右侧 Q3/Q4 异常滚烫且 SW2 振铃高达 30V！最先排查哪两点？',
-        hint: '想想 Buck 和 Boost 模式下，高频热环路和电感电流发生了什么变化！',
+        scenario: '纸面比较三档 SPR 合同5V/3A、9V/3A、20V/3A，假设效率90%、输出16.8V。分别算可用输出功率和电流，说明为什么不能要求每档均输出60W。若给定9V升压波形中 SW2 振铃大，先查哪些路径和器件？',
+        hint: '功率守恒：P_OUT≤η×V_IN×I_IN(max)，然后查看 Buck/Boost 的热环路。',
         answer:
-          '① **右侧热环路（C_OUT → Q3 → Q4）布局过大或 C_OUT 高频 MLCC 不足**：纯 Buck（20V→16.8V）时右臂 Q3 常通、Q4 不动，看不出右环问题；一切入 Boost 或过渡模式大电流下，SW2 剧烈跳变立刻暴露右环寄生电感！② **L1 接近磁饱和**：升压满载时电感电流高于输出电流，若 L1 在 15V/5A 下开始逼近 I_sat，峰值电流陡增会同步拉高 SW2 尖峰并烤熟 Q3/Q4。③ 若处于 15V→16.8V 过渡区，还需核对四管同时开关的效率散热与栅极串阻。',
+          '三档输出上限分别约13.5W、24.3W、54W，对应0.80A、1.45A、3.21A（未计辅助损耗）。9V 升压时检查 C_OUT→Q3/Q4 的换流路径、SW2 振铃与电感纹波、驱动死区及器件耐压，再与负载和温升记录比对。不能靠振铃单一现象认定电感饱和。',
       },
       {
-        scenario: '为什么普通单管 Boost 升压电路发生输出对地硬短路时无法靠关断 MOSFET 切断电流，而 SYS-10 四开关 Buck-Boost 却能实现“真输出关断”？',
+        scenario: '普通 Boost 下管关断后为什么还可能向短路输出供电？四开关图的 Q1 能否阻断该路径等于全系统故障隔离吗？',
         hint: '沿着“输入 → 电感 → 输出”画一条直通路径，看看中间拦着谁！',
         answer:
-          '普通 Boost 里，输入经过电感和二极管直接连到输出（且二极管正向导通指向输出），即使彻底关掉下管 MOSFET，输入电流依然会经电感和二极管狂泄进短路点烧毁整板！而在四开关 Buck-Boost 中，最左侧串着高边管 **Q1**（其体二极管阳极在 SW1、阴极在 V_IN，**反向阻断** V_IN→SW1！），只要 U2 彻底关断 Q1（同时关断 Q2），V_IN 到输出之间就被彻底物理切断，实现了真短路关断！',
+          '普通 Boost 有输入→电感→整流二极管→输出路径；关断下管并不能阻断。四开关 Q1 关断时其体二极管阳极 SW1、阴极 VIN，阻断 VIN→SW1 的续供路径，但电池、输出电容及电感储能可能继续供故障电流。还须查 Q_IN/Q_OUT 接法、控制器故障策略与放电路径。',
       },
       {
         scenario: '为了防止静电干扰 PD 通信，同事在 USB-C 的 CC1 和 CC2 引脚对地各并了一颗 0.1µF（100nF）陶瓷电容。插上 100W 充电头后永远只能出 5V，协商不出 20V。为什么？',

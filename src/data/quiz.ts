@@ -1,6 +1,8 @@
 import type { QuizQuestion } from '../types';
+import { FOUNDATION_QUESTIONS } from './foundationLessons';
 
 export const QUIZ_QUESTIONS: QuizQuestion[] = [
+  ...FOUNDATION_QUESTIONS,
   // =========================================================================
   // STAGE 0: 硬件电路原理基石与 Datasheet 抄图 (6 题)
   // =========================================================================

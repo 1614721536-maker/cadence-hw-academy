@@ -606,6 +606,29 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
             </div>
           </div>
 
+          {!!lesson.references?.length && (
+            <div className="card stack-sm">
+              <h3 className="card-title">
+                <BookOpen size={16} className="text-accent" />
+                <span>参考原厂与应用资料</span>
+              </h3>
+              <ul style={{ margin: 0, paddingLeft: '18px' }} className="stack-sm">
+                {lesson.references.map((ref) => (
+                  <li key={ref.url} style={{ fontSize: '13px' }}>
+                    <a
+                      href={ref.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      style={{ color: 'var(--accent)', overflowWrap: 'anywhere' }}
+                    >
+                      {ref.title} ↗
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
           {/* Personal Auto-Saved Notes */}
           <div className="card stack-sm">
             <div className="flex-between flex-wrap">

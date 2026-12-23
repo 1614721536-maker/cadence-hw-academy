@@ -436,12 +436,12 @@ export const COMPOSITE_CIRCUITS_2: CompositeCircuit[] = [
     title: '宽压四开关 Buck-Boost + USB-PD 双向升降压电源整图',
     subtitle: '便携大功率电源与多电压适配器核心：一套 H 桥 + 一颗共享电感，自动在降压 / 升降压 / 升压三态间无缝平滑切换',
     summary:
-      '当输入电压既可能高于输出、又可能低于输出（例如 USB-PD 5V～28V 给 3～4 串锂电池充放电，或 9V～36V 宽压母线稳出 12V/24V）时，纯 Buck 和纯 Boost 都无能为力。本合图拆解工业最常用的非反相四开关 H 桥升降压架构，结合 USB-PD 协议协商与输入/输出双侧检流，并标出最关键的双高频热环路与模式切换死区。',
+      '本图仅为外置四开关功率拓扑教学（SC8815，SPR 5～20V）。双向 USB-PD 需要控制器之外的主控协议策略、实际端口保护与充电管理，外围未展开，不能按图直接接电芯或发起反向供电。28V EPR 与集成四开关方案需重新选型。',
     partCount: 24,
     combinedCount: 5,
     blindReadStrategy: [
       '先看整张图的「对称蝴蝶造型」：正中央横着唯一一颗共享大电感 L1；左边是一竖排上管 Q1 + 下管 Q2（Buck 桥臂，中点 SW1）；右边是一竖排上管 Q3 + 下管 Q4（Boost 桥臂，中点 SW2）。',
-      '再看最左侧与最右侧两颗“守门员”：最左是 USB-C 座 J1 + PD 协议芯片 U1（通过 I2C 告诉控制器目标电压，并控制入口阻断管 Q_IN）；最右是输出隔离管 Q_OUT 与输出大电容 C_OUT。',
+      '再看最左侧与最右侧两颗“守门员”：最左 USB-C J1 与 U1 负责 CC 和 BMC，主控通过 I2C 读取协议状态，再配置 U2 及外置隔离开关。最右是 Q_OUT 与 C_OUT。主控策略和实际保护驱动另画。',
       '认出下方核心大脑 U2（四开关控制器）：它同时伸出 4 根驱动线推 Q1～Q4，外加两颗独立自举电容 C_BT1（左高边 Q1）和 C_BT2（右高边 Q3），以及左右对称的两颗毫欧检流电阻 R_SNS1（输入限流）和 R_SNS2（输出恒流）。',
       '把三种工作模式装进脑子：V_IN > V_OUT 时左臂开关、Q3 常通（纯 Buck）；V_IN < V_OUT 时 Q1 常通、右臂开关（纯 Boost）；V_IN ≈ V_OUT 时左右协同四管同切（平滑过渡 Buck-Boost，消除跳变抖动）。',
     ],
@@ -450,10 +450,10 @@ export const COMPOSITE_CIRCUITS_2: CompositeCircuit[] = [
         id: 'blk-pd',
         tag: '模块 A',
         title: 'USB-PD 协议协商与入口开关',
-        refdes: ['J1 (USB-C)', 'U1 (PD 协议芯片)', 'Q_IN (阻断管)', 'R_CC/ESD'],
-        role: '经 CC1/CC2 与充电头完成 PD 握手申请高压（9V/15V/20V/28V EPR），并控制热插拔通断。',
+        refdes: ['J1 (USB-C)', 'U1 (PD PHY)', 'Q_IN (阻断管)'],
+        role: '经 CC/BMC 与充电头协商可用 SPR 电压及电流。FUSB302B 配主控协议栈；额外 CC 短路防护、VBUS 放电和开关驱动须按参考设计补齐。',
         principle:
-          '插入瞬间充电头默认只给 5V 安全冷电；U1 通过 CC 线读取源端 PDO 档位表并发送请求帧，源端切换至高压后，U1 才经 I2C 通知 U2 调整输入限流与工作点并打开背靠背阻断管 Q_IN，防止拔插打火与反向倒灌。',
+          'Type-C 源端确认附着后才建立默认5V。FUSB302B 提供 CC/BMC 与 FIFO，由主控读取 PDO、发送 Request、等待 Accept/PS_RDY，再按照实测 VBUS 与协商限值配置 U2 和 Q_IN。HUSB238 是仅受电端控制器，不能直接实现双角色反向供电。',
         linkedCircuitId: 'usbc-cc',
       },
       {
@@ -463,7 +463,7 @@ export const COMPOSITE_CIRCUITS_2: CompositeCircuit[] = [
         refdes: ['Q1', 'Q2', 'C_BT1', 'C_IN', 'R_SNS1'],
         role: '负责降压斩波与输入侧能量控制，在 Boost 模式下 Q1 锁死常通、Q2 锁死关断。',
         principle:
-          'C_IN 紧贴 Q1/Q2 组成左侧第一大高频热环路；R_SNS1 实时监测输入电流，确保绝不超抽 PD 适配器声明的最大电流引发前级过流重启（DPM 动态功率管理）。',
+          'C_IN 紧贴 Q1/Q2 组成左侧第一大高频热环路；R_SNS1 实时监测输入电流，输入限值由协议档位和系统允许值共同决定。仍须验证启动浪涌、DPM 动作和源端保护。',
         linkedCircuitId: 'buck-basic',
       },
       {
@@ -483,17 +483,17 @@ export const COMPOSITE_CIRCUITS_2: CompositeCircuit[] = [
         refdes: ['Q3', 'Q4', 'C_BT2', 'C_OUT', 'R_SNS2', 'Q_OUT'],
         role: '负责升压斩波与输出侧同步整流，在 Buck 模式下 Q3 锁死常通、Q4 锁死关断。',
         principle:
-          'C_OUT 紧贴 Q3/Q4 组成右侧第二大高频热环路；R_SNS2 监测输出电流以实现精准 CC/CV 充电或过流保护，Q_OUT 在故障时彻底切断电池/负载侧。',
+          'C_OUT 紧贴 Q3/Q4 组成右侧第二大高频热环路；R_SNS2 提供输出电流反馈；Q_OUT 的双向隔离能力取决于实际背靠背接法、驱动和故障控制。',
         linkedCircuitId: 'boost-basic',
       },
       {
         id: 'blk-bb-ctrl',
         tag: '模块 E',
         title: '四开关控制器与双环管理',
-        refdes: ['U2 (SC8815/BQ25792)', 'R_FB1/2', 'C_VCC', 'I2C'],
+        refdes: ['U2 (SC8815)'],
         role: '统管四个栅极驱动、双路自举刷新、输入/输出双电流环、电压环与 I2C 动态调参。',
         principle:
-          '最容易被忽视的精妙之处在于：当 Q3（Buck 模式）或 Q1（Boost 模式）需要“常通”时，普通自举电容会掉电，因此 U2 内部必然集成周期性极短刷新脉冲或内置弱电荷泵，持续为常通侧 C_BT1/C_BT2 维持栅极高电位。',
+          '最容易被忽视的精妙之处在于：当 Q3（Buck 模式）或 Q1（Boost 模式）需要“常通”时，普通自举电容会掉电，因此 需选能在常通侧维持驱动电压的控制器，按实际型号核对充电泵、刷新脉冲和自举欠压限制。SC8815 是外置 MOS 双向充电控制器；BQ25792 自带四开关和环路补偿，应另按其参考图设计。',
         linkedCircuitId: 'buck-boost-4sw',
       },
     ],
@@ -527,7 +527,7 @@ export const COMPOSITE_CIRCUITS_2: CompositeCircuit[] = [
         label: '过渡模式（V_IN ≈ V_OUT）与双向 PD 握手',
         kind: 'control',
         summary: '消除最小导通/关断时间死区，实现无抖动无缝穿越。',
-        pathChain: ['U1 经 CC 握手 PD', 'I2C 下发目标 V/I', 'U2 判定 V_IN ≈ V_OUT', '交替协同切换 Q1/Q2 与 Q3/Q4', '平滑穿越无纹波跳变'],
+        pathChain: ['U1 处理 CC/BMC', '主控解析 PDO 并配置 U2', 'U2 判定 V_IN ≈ V_OUT', '协同调制左右桥臂', '核对模式切换波形'],
         highlightBlockIds: ['blk-pd', 'blk-bb-ctrl', 'blk-ind'],
         steps: [
           '由于受 t_ON(min) 与 t_OFF(min) 限制，纯 Buck 无法做到 100% 占空比、纯 Boost 无法做到 0% 占空比。',
@@ -544,8 +544,8 @@ export const COMPOSITE_CIRCUITS_2: CompositeCircuit[] = [
       },
       {
         boundary: '模块 A（PD 控制器 U1）↔ 模块 B（U2 限流）',
-        glueParts: 'EPR 28V 耐压与动态功率管理（DPM）',
-        whyNeeded: 'PD 3.1/3.0 支持高达 20V/28V（热插拔瞬态更高），且不同充电头最大功率不同。',
+        glueParts: 'SPR 协商档位、端口耐压与动态功率管理（DPM）',
+        whyNeeded: '本图 FUSB302B 需主控实现 SPR 协商策略，典型 5～20V 档位；EPR 不在此方案范围。各档功率不同，连接器、线缆与输入限流一起确定可用功率。',
         ifIgnored: '若用仅 25V 耐压器件跑 20V PD 或忘了按协商 PDO 同步收紧 R_SNS1 输入限流，插小功率充电头会反复打嗝掉电重启。',
       },
       {
@@ -556,9 +556,9 @@ export const COMPOSITE_CIRCUITS_2: CompositeCircuit[] = [
       },
     ],
     debugOrder: [
-      '先固定在 5V 纯 Buck 或纯 Boost 轻载态（断开 PD 高压协商），验证 U2.VCC、I2C 通信与双侧 SW1/SW2 波形干净无异常振铃。',
-      '用可调限流电源缓慢把 V_IN 从低于 V_OUT 一路平滑扫过 V_IN = V_OUT 再到高于 V_OUT，示波器 AC 耦合紧盯 V_OUT 在模式切换点是否平稳无剧烈毛刺。',
-      '最后做最恶劣工况（最低 V_IN 升压满载）热成像温升测试与 PD 多档位（5V/9V/15V/20V）热插拔测试。',
+      '先在纸面或仿真确认功率路径、主控 PD 消息、驱动电源和实际开关状态；根据真实参考设计再开展限能小信号验证。',
+      '用仿真或已有低风险波形对照 V_IN 高于、等于和低于 V_OUT 的三态与输出纹波。',
+      '分别按协商电压、电流与效率计算每档可用输出功率和峰值电感电流，再决定可测范围；图例不授权接电芯或超合同加载。',
     ],
   },
 

@@ -482,15 +482,15 @@ export const COMPOSITE_CIRCUITS: CompositeCircuit[] = [
     domain: '功率驱动与硬件保护',
     difficulty: '工业高频',
     title: '半桥自举驱动 + 低边采样 + 硬件过流关断联锁合图',
-    subtitle: '电机/大功率逆变板核心：看懂软件来不及救场时，硬件如何在微秒级把半桥 SD# 摁死保命',
+    subtitle: '低边采样、迟滞门限、关断传播延迟与保护盲区',
     summary:
-      '功率半桥一旦发生负载短路或电机堵转，等 MCU 进 ADC 中断再软件关 PWM 往往需要几十微秒，MOSFET 早已炸裂。本合图展示真实功率板如何把「低边采样电阻 → RC 消隐滤波 → 滞回比较器 → 驱动芯片 SD# 关断脚」闭合成一条纯硬件极速保命环路。',
-    partCount: 20,
-    combinedCount: 5,
+      '教学合图：当电流经过低边 R_S，RC 滤波与比较器可直接触发驱动器 SD#。本例为有迟滞、无持续故障锁存的检测级，SW 对 PGND 的故障电流可能绕过 R_S。不能当完整短路保护设计或用实板硬短路验证。',
+    partCount: 16,
+    combinedCount: 4,
     blindReadStrategy: [
-      '先认主功率竖柱：最右侧从 +VBUS 经上管 Q1、开关节点 SW、下管 Q2、底部合金采样电阻 R_S 到 PGND，这是唯一承载几十安培大电流的粗线骨架。',
+      '先认主功率竖柱：先按工作状态或故障状态找闭合路径。R_S 只测经过 Q2 源极回路的电流；上管导通向负载供电时，负载回流可能不经过 R_S。',
       '再看驱动芯片 U1 左侧与右侧：左侧吃 MCU 的 PWM 与保护脚 SD#；右侧 HO/LO 经不对称栅极电阻（R_G1 并反相快关管 D_OFF）推 Q1/Q2；上方 D_BOOT + C_BOOT 跨在 VB 与 SW 之间是经典自举升压。',
-      '最后盯住从底部 R_S 上端向左下折返的细信号线：进 RC 滤除开关尖峰 → 进比较器 U2 与基准 V_REF 对比 → 经上拉/反馈折返插回 U1 的 SD# 关断脚！这就是独立于 MCU 的硬件过流保护环。',
+      '最后盯住从底部 R_S 上端向左下折返的细信号线：进 RC 滤波 → 进比较器 U2 与带迟滞参考节点比较 → 由 R_PU/R_H/R_REF 决定翻转门限，经 OCP_TRIP# 到 SD#。再看关断后电流归零时输出是否会释放。',
     ],
     subBlocks: [
       {
@@ -507,10 +507,10 @@ export const COMPOSITE_CIRCUITS: CompositeCircuit[] = [
         id: 'blk-bridge',
         tag: '模块 B',
         title: '半桥功率管与母线储能',
-        refdes: ['Q1', 'Q2', 'C_BUS', 'D_TVS'],
+        refdes: ['Q1', 'Q2', 'C_BUS'],
         role: '交替将负载节点 SW 切换至高压母线与功率地，吸收换流泵升尖峰。',
         principle:
-          '感性负载急停或换流时能量会反冲抬高母线电压，紧贴 Q1/Q2 摆放的 C_BUS 与 TVS 负责就近吃掉瞬态能量与高频电流环路。',
+          'C_BUS 为换流提供局部回流和瞬态能量；感性负载回馈可能抬高母线。未画 TVS/制动吸收，实设计另按最大能量核算，并确保驱动关断后感性电流有合法路径。',
         linkedCircuitId: 'h-bridge-motor',
       },
       {
@@ -520,16 +520,16 @@ export const COMPOSITE_CIRCUITS: CompositeCircuit[] = [
         refdes: ['R_S (Shunt)', 'R_F', 'C_F'],
         role: '将流经下管的电流线性转为电压，并滤除导通瞬间反向恢复尖峰。',
         principle:
-          'MOS 刚导通的几十纳秒内存在极窄的寄生电容充放电尖峰电流；若直接进高速比较器会误触发保护。R_F/C_F 组成极短时间常数的低通（前沿消隐 LEB），放过真过流、过滤假尖刺。',
+          'MOS 刚导通的几十纳秒内存在极窄的寄生电容充放电尖峰电流；若直接进高速比较器会误触发保护。R_F/C_F 构成低通，τ=100ns；输出达到门限的时间取决于尖峰幅值和宽度。它并非真正定时消隐。',
       },
       {
         id: 'blk-ocp',
         tag: '模块 D',
-        title: '滞回比较器硬件过流自锁',
-        refdes: ['U2 (LM393)', 'V_REF', 'R_H', 'R_PU'],
-        role: '不依赖 MCU 软件，微秒内判定过流并将驱动芯片 SD# 强行拉低关断。',
+        title: '迟滞比较器故障检测（无锁存）',
+        refdes: ['U2 (LM393)', 'R_REF', 'R_H', 'R_PU'],
+        role: '将经过 R_S 的持续过流转换为低有效故障信号。LM393 传播延迟和驱动器关断延迟需另核。',
         principle:
-          '正常时采样电压低于 V_REF，开漏比较器 U2 截止，R_PU 把 SD# 维持在高电平允许工作；一旦短路使采样电压冲破 V_REF，U2 立刻拉低 SD# 同时强关 Q1 与 Q2，R_H 提供的滞回/自锁防止电流掉零后立刻反复重启打嗝炸管。',
+          'LM393 开集电极截止时 R_PU 上拉，R_REF 与 R_H 形成正反馈门限。忽略输出漏电、偏置及失调，V_REF=120mV、R_REF=10kΩ、R_H=1MΩ、R_PU=10kΩ、上拉3.3V时，下降动作前门限约151mV，低输出近0V时恢复门限约119mV。电流降到0即可能释放 SD#；持续锁存须另设计明确置位、清零与上电默认状态。',
         linkedCircuitId: 'hysteresis-comparator',
       },
     ],
@@ -550,13 +550,22 @@ export const COMPOSITE_CIRCUITS: CompositeCircuit[] = [
         id: 'tr-ocp-trip',
         label: '微秒级硬件过流切断链',
         kind: 'fault',
-        summary: '负载短路时完全绕开 MCU 软件的极速保护链路。',
-        pathChain: ['负载短路电流↑', 'Q2 → R_S 压降↑', 'R_F/C_F 消隐', 'U2 翻转拉低', 'U1.SD# = 低', 'HO/LO 同时强制关断'],
+        summary: '当故障电流确实经过 R_S 时，可直接通过比较器触发驱动器关断。',
+        pathChain: ['过流经过 Q2/R_S', 'R_S 压降上升', 'R_F/C_F 滤波', 'U2 翻转拉低', 'U1.SD# = 低', 'HO/LO 关断'],
         highlightBlockIds: ['blk-shunt', 'blk-ocp', 'blk-drv'],
         steps: [
-          '故障电流经 R_S 建立压降，跨过 R_F/C_F 后超过 U2 参考门槛 V_REF。',
-          'U2 直接拉低 U1.SD#（低有效关断），几百纳秒内切断 HO 与 LO，同时通知 MCU 记录故障。',
+          '例：持续 16A 经 R_S=10mΩ 得160mV，经 RC 后超过约151mV 动作门槛。',
+          'U2 拉低 SD#，驱动器关断 HO/LO；响应时间需包含 RC、比较器、驱动器及栅极放电。当电流跌到约11.9A 以下，比较器可能释放，须另有锁存才能保持停机。',
         ],
+      },
+      {
+        id: 'tr-ocp-blind',
+        label: '低边检流盲区与恢复',
+        kind: 'fault',
+        summary: 'SW 对 PGND 的故障不一定经过 R_S。未锁存的比较器也可能重复释放。',
+        pathChain: ['+VBUS → Q1', 'SW → 故障支路 → PGND', '绕过 Q2/R_S', '需另用适合的检测方案'],
+        highlightBlockIds: ['blk-bridge', 'blk-shunt', 'blk-ocp'],
+        steps: ['Q1 导通时 SW 对 PGND 的故障回路可能完全绕开 R_S，采样电压不能证明无过流。参见 TI SBOA347A： https://www.ti.com/document-viewer/lit/html/SBOA347A/GUID-0959BA6C-735A-494C-855E-9A33B378EC4E 。', '另按风险核对高边/相电流检测、驱动器保护及锁存恢复策略。采用纸面或仿真检查，不制造实际短路。'],
       },
     ],
     interfaceTraps: [
@@ -574,9 +583,9 @@ export const COMPOSITE_CIRCUITS: CompositeCircuit[] = [
       },
     ],
     debugOrder: [
-      '先彻底断开高压母线 +VBUS，仅上 +12V_DRV，双通道示波器确认 U1 的 HO/LO 有清晰死区。',
-      '用可调微电压源人工注入 R_F 输入端，验证超过 V_REF 时 U1.SD# 立刻拉低且 HO/LO 同时封锁。',
-      '再接限流高压母线带轻载运行，用高压差分探头（严禁普通探头地夹直夹 SW！）观测上管 Vgs 与 SW 振铃。',
+      '使用已有记录或仿真，核对 U1 的 HO−VS、LO−COM 与死区。不能把接地探头夹到浮动 SW。',
+      '纸面或低能量逻辑独立仿真扫 R_F 输入，找约151mV 上翻转与119mV 下恢复点。观测 SD# 低后的释放，记录传播延迟并核对有无独立锁存。',
+      '在纸面分别追 Q2 导通电流、Q1 供电及 SW 对地短路路径。未经完整保护设计与工程验收，不接高压母线做故障实测。',
     ],
   },
 
@@ -590,11 +599,11 @@ export const COMPOSITE_CIRCUITS: CompositeCircuit[] = [
     domain: '精密模拟信号链',
     difficulty: '工业高频',
     title: '微弱传感器精密模拟采集全链路（电桥 → 仪表放大 → 低通滤波 → 钳位 ADC + 低噪电源）',
-    subtitle: '模拟硬件教科书级整链：从毫伏差分信号到稳定 ADC 读数，每一级为什么不能省、阻抗怎么接力',
+    subtitle: '毫伏差分测量：逐级检查增益、带宽、偏置、ADC 建立时间与保护电流',
     summary:
       '很多新人以为测传感器只要“接一颗运放进 ADC”，结果读数乱跳、温漂严重、手机一靠近就漂移。本合图把 6 级精密模拟前端完整串起来，展示共模抑制、射频滤波、低阻基准偏置、抗混叠陡降滤波、端口钳位与电容倍增低噪供电如何无缝协作。',
     partCount: 22,
-    combinedCount: 6,
+    combinedCount: 5,
     blindReadStrategy: [
       '按「信号流从左到右」五刀切开：菱形电桥 → 对称 RC 射频滤网 → 仪表放大器 U1（配单电阻 R_G 与下方 REF 跟随器 U2）→ 二阶有源滤波 U3 → 肖特基钳位 D1 + ADC。',
       '看清每一级的“阻抗交接棒”：电桥内阻高 → 必须进超高输入阻抗的 U1；U1 基准脚 REF 内部接精密电阻网 → 必须由低输出阻抗跟随器 U2 驱动；U3 二阶滤波输出阻抗极低 → 轻松喂饱 SAR ADC 采样电容。',
@@ -608,7 +617,7 @@ export const COMPOSITE_CIRCUITS: CompositeCircuit[] = [
         refdes: ['BRIDGE', 'R_F1', 'R_F2', 'C_DIFF', 'C_CM1', 'C_CM2'],
         role: '将微小阻值变化转为差分电压，并在进芯片前拦住射频干扰。',
         principle:
-          '高频无线电信号若直接打进运放非线性输入级会被整流成无法通过软件平均消除的直流漂移。必须保证跨接在两线间的 C_DIFF 远大于对地 C_CM，防止两颗 C_CM 容差微小失配把共模噪声恶化转化为差模误差。',
+          'R_F1/R_F2=1kΩ 各自串联，C_DIFF=10nF 跨接两线，C_CM1/C_CM2=1nF 各自接模拟地。理想桥输出低阻、忽略运放负载时，纯差模等效容值为10nF+1nF/2=10.5nF，极点约 1/(2π·2kΩ·10.5nF)=7.58kHz；共模时 C_DIFF 近似无电流，每支路极点约159kHz。两只 C_CM 失配可能令共模转为差模。',
       },
       {
         id: 'blk-ina',
@@ -637,7 +646,7 @@ export const COMPOSITE_CIRCUITS: CompositeCircuit[] = [
         refdes: ['R_ISO', 'C_ADC', 'D1 (BAT54S)'],
         role: '隔离运放与采样电容防自激、就地提供采样瞬态电荷并防超压烧脚。',
         principle:
-          'R_ISO 隔开 U3 输出级与 C_ADC 避免环路相位滞后振荡；D1 在输出意外超轨时先于 MCU 内部保护二极管导通将引脚钳位在安全窗口内。',
+          'R_ISO 隔开 U3 输出级与 C_ADC，稳定性仍需验证。D1 的 BAT54S 1脚接地、2脚接 AVDD、3脚接 ADC_IN，正异常向 AVDD 分流、负异常由地端分流。必须核算电流、温度、ADC 注入限值和掉电回灌，不能由二极管型号认定保护合格。',
         linkedCircuitId: 'adc-conditioning',
       },
       {

@@ -190,8 +190,8 @@ describe('compositeHighlight exact single-part targeting & reference value cover
       }
     }
 
-    expect(totalCards).toBe(137);
-    expect(totalSingleParts).toBeGreaterThanOrEqual(200);
+    expect(totalCards).toBe(140);
+    expect(totalSingleParts).toBeGreaterThanOrEqual(205);
 
     // Ensure showValues=false adds svg-hide-values class
     const hiddenHtml = renderToStaticMarkup(

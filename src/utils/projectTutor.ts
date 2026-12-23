@@ -1,5 +1,5 @@
 import { LEVEL_ZERO_BOM } from '../data/levelZeroBom';
-import { PART_SCOPE, PROJECT_PARTS, type StudyPart } from '../data/projectParts';
+import { PART_SCOPE, PROJECT_PARTS, PROJECT_PART_SOURCES, type StudyPart } from '../data/projectParts';
 import type { PROJECTS } from '../data/projects';
 
 type Project = (typeof PROJECTS)[number];
@@ -275,14 +275,14 @@ const focus: Record<string, { match: RegExp; parts: RegExp | null; failure: stri
     failure: '漏装一条支路会让该路失去拉低能力。仅看总线电平无法证明九路都正常，须逐路核对常开、常闭真值表和已有测试记录。',
   },
   'l3-b3': {
-    match: /Artix|XC7A35T|FPGA|MT25QL256|QSPI|CCLK|JTAG/i,
+    match: /Artix|XC7A35T|FPGA|MT25Q[LU]256|QSPI|CCLK|JTAG/i,
     parts: /XC7A35T|MT25QL256/,
     failure: 'CCLK 串阻漏装会中断 Flash 时钟。结合 MODE、CCLK 和 DONE 记录，区分启动模式选错与配置链路故障。',
   },
   'l3-b4': {
     match: /CDCDB800|ADG1409|ULN2803|CF\w*_LED|PCIe/i,
     parts: /CDCDB800|ADG1409/,
-    failure: '漏装一路隔直电容会中断对应的时钟通路。面板灯支路则按限流电阻压降求电流，另核对驱动输入。',
+    failure: '仅在选定 AC 耦合方案时，漏装一路隔直电容会中断对应通路。DC 耦合与 AC 耦合须按接收器选择，CDCDB800 输出为 LP-HCSL。面板灯支路则按限流电阻压降求电流，另核对驱动输入。',
   },
 };
 
@@ -337,6 +337,7 @@ function explainBlocks(project: Project, blocks = project.schematicBlocks) {
         group?.failure,
         b.beginnerTrap,
         ...studyParts.map(describeStudyPart),
+        ...(PROJECT_PART_SOURCES[b.id] ?? []).map(source => source.title + " " + source.url),
       ].filter(Boolean).join('\n');
     }),
   ].join('\n\n');
@@ -365,7 +366,7 @@ export function projectTutorReply(question: string, project: Project): string | 
     return [
       `【Level ${project.level} · 教学支路单件拆解】${boundaryFor(project)}`,
       PART_SCOPE,
-      ...matchedParts.map(({ block: owner, part }) => `【${owner.title}】\n${describeStudyPart(part)}`),
+      ...matchedParts.map(({ block: owner, part }) => [`【${owner.title}】`, describeStudyPart(part), ...(PROJECT_PART_SOURCES[owner.id] ?? []).map(source => source.title + " " + source.url)].join("\n")),
     ].join('\n\n');
   }
   const matches = project.schematicBlocks.filter((b, i) => block ? i + 1 === Number(block) : focus[b.id]?.match.test(q));

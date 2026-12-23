@@ -517,11 +517,11 @@ export const CompositeSchematicPart2: React.FC<Part2Props> = ({
             <g data-schematic-part="U1">
               <rect x={44} y={156} width={154} height={54} rx={6} fill={PANEL} stroke={SIG} strokeWidth={1.8} />
               <text x={121} y={176} textAnchor="middle" fill={SIG} fontSize={9} fontFamily="var(--font-mono)" fontWeight={700}>U1 · PD 协议芯片</text>
-              <text x={121} y={191} textAnchor="middle" fill={MUTED} fontSize={7.6} fontFamily="var(--font-mono)">CC1/2 (耐高压) + I2C</text>
-              <text className="svg-part-val" x={121} y={204} textAnchor="middle" fill={SIG} fontSize={6.8} fontFamily="var(--font-mono)">FUSB302B / HUSB238</text>
+              <text x={121} y={191} textAnchor="middle" fill={MUTED} fontSize={7.6} fontFamily="var(--font-mono)">CC1/2 + I2C（保护另画）</text>
+              <text className="svg-part-val" x={121} y={204} textAnchor="middle" fill={SIG} fontSize={6.8} fontFamily="var(--font-mono)">FUSB302B · BMC PHY</text>
             </g>
             <path d="M 80 114 L 100 114 L 100 156" fill="none" stroke={SIG} strokeWidth={1.5} />
-            <line x1={161} y1={90} x2={161} y2={156} stroke={WARN} strokeWidth={1.4} strokeDasharray="3 2" />
+            <path d="M 161 90 L 161 102 L 214 102 L 214 284" fill="none" stroke={WARN} strokeWidth={1.4} strokeDasharray="3 2" />
           </g>
 
           {/* Module B: Left Buck Leg (Q1/Q2) */}
@@ -587,19 +587,22 @@ export const CompositeSchematicPart2: React.FC<Part2Props> = ({
               <rect x={312} y={276} width={356} height={68} rx={8} fill={PANEL} stroke={SIG} strokeWidth={2} />
               <text x={490} y={300} textAnchor="middle" fill={SIG} fontSize={10.5} fontFamily="var(--font-mono)" fontWeight={700}>U2 · 四开关 Buck-Boost 控制器</text>
               <text data-schematic-part="C_BT1 / C_BT2" x={490} y={318} textAnchor="middle" fill={MUTED} fontSize={8.2} fontFamily="var(--font-mono)">
-                SC8815 / BQ25792 · 4 路驱动 + C_BT1/C_BT2<tspan className="svg-part-val"> (100nF)</tspan>
+                SC8815 · 外置4路驱动 + C_BT1/C_BT2<tspan className="svg-part-val"> (100nF)</tspan>
               </text>
               <text x={490} y={334} textAnchor="middle" fill={GND_COL} fontSize={7.8} fontFamily="var(--font-mono)">降压 (Q3 常通)  ↔  过渡 (四管协同)  ↔  升压 (Q1 常通)</text>
             </g>
-            {/* Dashed I2C link from U1 to U2 */}
-            <path d="M 121 210 L 121 310 L 312 310" fill="none" stroke={SIG} strokeWidth={1.6} strokeDasharray="5 3" />
-            <text x={216} y={302} textAnchor="middle" fill={SIG} fontSize={8} fontFamily="var(--font-mono)">I2C 动态设 V/I</text>
+            {/* U1 and U2 communicate with a host policy controller, not directly with each other. */}
+            <path d="M 121 210 L 121 310 L 174 310" fill="none" stroke={SIG} strokeWidth={1.6} strokeDasharray="5 3" />
+            <rect x={174} y={284} width={126} height={52} rx={5} fill={PANEL} stroke={SIG} strokeWidth={1.4} />
+            <text x={237} y={304} textAnchor="middle" fill={SIG} fontSize={8.8}>主控 MCU / PD 策略</text>
+            <text x={237} y={320} textAnchor="middle" fill={MUTED} fontSize={7.4}>I2C · 配置 V/I 与开关</text>
+            <line x1={300} y1={310} x2={312} y2={310} stroke={SIG} strokeWidth={1.6} strokeDasharray="5 3" />
             {/* Drive / sense dashed ties */}
             <line x1={376} y1={276} x2={376} y2={230} stroke={WARN} strokeWidth={1.5} strokeDasharray="3 2" />
             <line x1={590} y1={276} x2={590} y2={230} stroke={WARN} strokeWidth={1.5} strokeDasharray="3 2" />
             <path d="M 668 310 L 746 310 L 746 230" fill="none" stroke={GND_COL} strokeWidth={1.4} strokeDasharray="3 2" />
             <text x={820} y={308} textAnchor="middle" fill={GND_COL} fontSize={8} fontFamily="var(--font-mono)">R_SNS1/2 Kelvin 检流</text>
-            <text x={820} y={324} textAnchor="middle" fill={WARN} fontSize={7.8} fontFamily="var(--font-mono)">支持双向反向 PD 输出</text>
+            <text x={820} y={324} textAnchor="middle" fill={WARN} fontSize={7.8} fontFamily="var(--font-mono)">双向需主控策略及隔离保护</text>
           </g>
         </svg>
       );

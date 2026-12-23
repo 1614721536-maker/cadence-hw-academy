@@ -14,7 +14,7 @@ import { CIRCUIT_BLOCKS } from '../data/circuitBlocks';
 import { COMPOSITE_CIRCUITS } from '../data/compositeCircuits';
 import { COMPOSITE_DESIGN_GUIDES } from '../data/compositeDesignGuides';
 import { SENIOR_TOPICS } from '../data/seniorTopics';
-import { labById } from '../data/engineeringLabs';
+import { LABS, labById, type LabDesignGuide } from '../data/engineeringLabs';
 import { PROJECTS } from '../data/projects';
 import { ALLEGRO_CHEATS, DRC_ERRORS, ORCAD_CHEATS } from '../data/cheatsheet';
 import { BRINGUP_GUIDES } from '../data/bringup';
@@ -247,6 +247,17 @@ export function saveTutorConfig(cfg: TutorConfig): void {
   }
 }
 
+function labDesignNotes(guide: LabDesignGuide): string[] {
+  return [
+    guide.scope,
+    guide.path,
+    ...guide.parts.map(p => [p.ref, p.connection, p.role, p.selection, p.failure].join(' · ')),
+    ...guide.states.map(state => [state.name, state.expected, state.check].join(' · ')),
+    ...guide.acceptance,
+    ...guide.sources.map(source => source.title + ' ' + source.url),
+  ];
+}
+
 export function resolveStudyContext(ctx: StudyContext, question = ''): ResolvedStudyContext {
   if (ctx.section === 'senior') {
     const topic =
@@ -341,8 +352,9 @@ export function resolveStudyContext(ctx: StudyContext, question = ''): ResolvedS
   if (ctx.section === 'labs') {
     const lab = labById(ctx.labId);
     return { title: lab.title, badge: '工程实训 · ' + lab.phase,
-      summaryText: [lab.task, lab.headers.join(' / '), ...lab.rows.map(r => r.join(' / ')), ...lab.steps, lab.handoff].join('\n'),
-      quickPrompts: ['第一步怎么做？', '检查时容易漏掉什么？', '我该交付哪些证据？'],
+      summaryText: [lab.task, lab.headers.join(' / '), ...lab.rows.map(r => r.join(' / ')), ...lab.steps, ...(lab.designGuide ? labDesignNotes(lab.designGuide) : []), lab.handoff, lab.challenge].join('\n'),
+      partOptions: lab.designGuide?.parts.map(p => ({ label: p.ref, target: p.ref })),
+      quickPrompts: lab.designGuide ? ['按信号流逐个讲器件原理、选型和失效', '哪些状态和测点可以区分故障？', '我该交付哪些证据？'] : ['第一步怎么做？', '检查时容易漏掉什么？', '我该交付哪些证据？'],
     };
   }
   if (ctx.section === 'projects') {
@@ -463,7 +475,7 @@ export function resolveStudyContext(ctx: StudyContext, question = ''): ResolvedS
     title: 'Cadence 硬件学习平台全站知识',
     badge: '全局问答',
     summaryText:
-      '用户正在浏览 Cadence 硬件工程师学习平台（包含阶段 0-6 共 30 节课程、50 套核心电路、12 套进阶整图与设计、6 篇高级专题与整改、10 大品类器件选型、4 级实战项目、68 条速查/DRC 与 6 合 1 计算器）。',
+      '用户正在浏览 Cadence 硬件工程师学习平台（包含阶段 0-6 共 ' + LESSONS.length + ' 节课程、' + LABS.length + ' 项工程实训、50 套核心电路、12 套进阶整图与设计、6 篇高级专题与整改、10 大品类器件选型、4 级实战项目、68 条速查/DRC 与 6 合 1 计算器）。',
     quickPrompts: [
       '从原理透彻对比 LDO 和 Buck 降压的选型边界',
       '为什么 I2C 必须接上拉电阻？阻值过大/过小会怎样？',
@@ -534,7 +546,21 @@ function answerOfflineQuestionRaw(question: string, ctx: StudyContext): string {
 
   if (ctx.section === 'labs') {
     const lab = labById(ctx.labId);
-    if (/交付|证据|记录/.test(q)) return lab.handoff + '\n追加任务 · ' + lab.challenge;
+    if (/交付|证据|记录/.test(q)) return [lab.handoff, ...(lab.designGuide?.acceptance ?? []), '追加任务 · ' + lab.challenge].join('\n');
+    if (lab.designGuide) {
+      const guide = lab.designGuide;
+      const refs = new Set(q.toUpperCase().match(/[A-Z][A-Z0-9_]*/g) ?? []);
+      const focused = guide.parts.filter(part => {
+        const label = part.ref.toUpperCase();
+        return q.toUpperCase().includes(label) ||
+          (label.match(/[A-Z][A-Z0-9_]*/g) ?? []).some(token => token.length > 1 && refs.has(token));
+      });
+      if (focused.length) return [guide.scope, guide.path,
+        ...focused.map(p => ['【' + p.ref + '】', '连接 · ' + p.connection, '机理 · ' + p.role, '选型 · ' + p.selection, '失效 · ' + p.failure].join('\n')),
+        ...guide.states.map(state => state.name + ' · ' + state.expected + ' · ' + state.check),
+      ].join('\n');
+      if (/逐|每|器件|原理|选型|工作|状态|测点|故障/.test(q)) return [lab.title, ...labDesignNotes(guide)].join('\n');
+    }
     if (/漏掉|易错|提示/.test(q)) return lab.checks.map(c => c.hint).join('\n');
     return [lab.title, ...lab.steps, '先写下你的依据，再用“核对答案”检查计算和判断。'].join('\n');
   }
@@ -568,7 +594,7 @@ function answerOfflineQuestionRaw(question: string, ctx: StudyContext): string {
   if (/零基础|怎么学|路线|合格.*硬件工程师|学习顺序/.test(q)) {
     return [
       '📌 一句话路线：夯实底层原理 → 吃透单模块 → 打通联合整图 → 独立画板与实战 Debug。',
-      '🔍 按这 6 步走最不迷路：\n1. 先看「系统课程」阶段 0（6 节）：吃透阻容感、MOSFET、电源树、MCU 最小系统与 5 大接口。\n2. 再看「核心电路」标「基础必备」的 50 套单元电路，开着「电流路径精讲」掌握每个器件的作用与删件后果。\n3. 进入「进阶整图与设计」板块（12 套），按「拆图取舍 → 全工况逐器件 → 从零独立设计 → 交界坑自检」打通多模块联锁。\n4. 去「4 级实战工坊」从 Level 0（热身小板）亲手在 OrCAD/Allegro 画出并打样你的第一块真板。\n5. 同步顺着阶段 1-6 掌握建库、高速布线、DFM 审图（14 规则自动审图器）与上电排障。\n6. 独立画板后攻克「高级专题与整改」（6 篇）：Bode 环路稳定性、超高速 SI、PDN 与热设计、EMC 暗室整改、ESD/EFT/Surge 与 WCCA/8D 量产签字。',
+      '🔍 按这 6 步走最不迷路：\n1. 先看「系统课程」阶段 0（12 节，含 6 节电路分析先导课）：打通节点方程、戴维南、RC/RL 瞬态、MOS 工作区、负反馈与误差预算，再吃透阻容感、电源树、MCU 最小系统与常用接口。\n2. 再看「核心电路」标「基础必备」的 50 套单元电路，开着「电流路径精讲」掌握每个器件的作用与删件后果。\n3. 进入「进阶整图与设计」板块（12 套），按「拆图取舍 → 全工况逐器件 → 从零独立设计 → 交界坑自检」打通多模块联锁。\n4. 去「4 级实战工坊」从 Level 0（热身小板）亲手在 OrCAD/Allegro 画出并打样你的第一块真板。\n5. 同步顺着阶段 1-6 与「独立工程实训」（19 项）掌握建库、高速布线、DFM 审图（14 规则自动审图器）、ATE 专项设计与上电排障。\n6. 独立画板后攻克「高级专题与整改」（6 篇）：Bode 环路稳定性、超高速 SI、PDN 与热设计、EMC 暗室整改、ESD/EFT/Surge 与 WCCA/8D 量产签字。',
       '💡 就记这一句：别等把所有书背完再画板，先照着 Level 0 画出第一块小板，进步最快！',
     ].join('\n\n');
   }
@@ -852,7 +878,7 @@ function answerOfflineQuestionRaw(question: string, ctx: StudyContext): string {
     }
   }
 
-  // 4. Global Knowledge-Base Retrieval across all 50 circuits, 30 lessons, 18 DRC, 50 cheats, 36 quizzes
+  // 4. Global knowledge-base retrieval across circuits, lessons, DRC, cheat sheets and quizzes
   const stopWords = new Set([
     '为什么', '怎么', '什么', '到底', '时候', '哪个', '如何', '可以', '必须', '需要', '请问',
     '一下', '这个', '那个', '是不是', '有没有', '哪些', '哪里', '报错', '怎么修', '作用', '原理',
@@ -961,7 +987,7 @@ function answerOfflineQuestionRaw(question: string, ctx: StudyContext): string {
     }
   }
 
-  // Search 30 Lessons
+  // Search course lessons
   let bestLesson: { score: number; lesson: (typeof LESSONS)[number] } | null = null;
   for (const l of LESSONS) {
     const s = scoreText(`${l.title} ${l.summary} ${l.objectives.join(' ')}`, l.title);

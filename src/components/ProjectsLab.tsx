@@ -21,7 +21,7 @@ import type {
 } from '../types';
 import { PROJECTS } from '../data/projects';
 import { LEVEL_ZERO_BOM, LEVEL_ZERO_STEP_GUIDES } from '../data/levelZeroBom';
-import { PART_SCOPE, PROJECT_PARTS } from '../data/projectParts';
+import { PART_SCOPE, PROJECT_PARTS, PROJECT_PART_SOURCES } from '../data/projectParts';
 import { EngineeringDiagram } from './diagrams/EngineeringDiagrams';
 import {
   LevelZeroLayoutDrawing,
@@ -411,6 +411,17 @@ export const ProjectsLab: React.FC<ProjectsLabProps> = ({
                       </span>
                     ))}
                   </div>
+
+                  {!!PROJECT_PART_SOURCES[blk.id]?.length && (
+                    <div className="stack-sm" style={{ fontSize: '12px' }}>
+                      <strong>原厂资料</strong>
+                      {PROJECT_PART_SOURCES[blk.id].map(source => (
+                        <a key={source.url} href={source.url} target="_blank" rel="noreferrer" style={{ color: 'var(--accent)', overflowWrap: 'anywhere' }}>
+                          {source.title} ↗
+                        </a>
+                      ))}
+                    </div>
+                  )}
 
                   {PROJECT_PARTS[blk.id] && PROJECT_PARTS[blk.id].length > 0 && (
                     <details className="card" style={{ padding: '10px 12px' }}>

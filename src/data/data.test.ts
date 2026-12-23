@@ -10,18 +10,19 @@ import { ORCAD_CHEATS, ALLEGRO_CHEATS, ENV_TEMPLATE, DRC_ERRORS } from './cheats
 import { BRINGUP_GUIDES } from './bringup';
 import { COMPONENT_SELECTION_GUIDES } from './componentSelection';
 import { QUIZ_QUESTIONS } from './quiz';
+import { FOUNDATION_LESSONS } from './foundationLessons';
 
 describe('curriculum data integrity', () => {
-  it('has 7 stages (Stage 0..6) and 30 unique lessons (6 in Stage 0, 4 in Stages 1..6)', () => {
+  it('has 7 stages (Stage 0..6) and 36 unique lessons (12 in Stage 0, 4 in Stages 1..6)', () => {
     expect(STAGES).toHaveLength(7);
-    expect(LESSONS).toHaveLength(30);
+    expect(LESSONS).toHaveLength(36);
 
     const lessonIds = new Set(LESSONS.map((l) => l.id));
-    expect(lessonIds.size).toBe(30);
+    expect(lessonIds.size).toBe(36);
 
     for (const stage of STAGES) {
       const stageLessons = LESSONS.filter((l) => l.stageId === stage.id);
-      expect(stageLessons).toHaveLength(stage.number === 0 ? 6 : 4);
+      expect(stageLessons).toHaveLength(stage.number === 0 ? 12 : 4);
     }
   });
 
@@ -305,11 +306,11 @@ describe('cheatsheet data integrity', () => {
 });
 
 describe('quiz data integrity', () => {
-  it('has 48 balanced questions with project-linked drills and no option-length bias', () => {
-    expect(QUIZ_QUESTIONS).toHaveLength(48);
+  it('has 66 balanced questions with project-linked and foundation drills and no option-length bias', () => {
+    expect(QUIZ_QUESTIONS).toHaveLength(66);
 
     const quizIds = new Set(QUIZ_QUESTIONS.map((q) => q.id));
-    expect(quizIds.size).toBe(48);
+    expect(quizIds.size).toBe(66);
 
     const lessonById = new Map(LESSONS.map((l) => [l.id, l]));
 
@@ -317,6 +318,15 @@ describe('quiz data integrity', () => {
     for (const stage of STAGES) {
       const stageQuestions = QUIZ_QUESTIONS.filter((q) => q.stageId === stage.id);
       expect(stageQuestions.length).toBeGreaterThanOrEqual(stage.number === 0 ? 6 : 5);
+    }
+
+    // The preparatory lessons precede existing Stage 0 lessons and each has
+    // exactly three dedicated practice questions, a deep dive and source links.
+    expect(LESSONS.slice(0, FOUNDATION_LESSONS.length).map(l => l.id))
+      .toEqual(FOUNDATION_LESSONS.map(l => l.id));
+    for (const lesson of FOUNDATION_LESSONS) {
+      expect(QUIZ_QUESTIONS.filter(q => q.lessonId === lesson.id)).toHaveLength(3);
+      expect(lesson.references?.length).toBeGreaterThan(0);
     }
 
     // Every project (Level 0-3) covers all 3 practical drill kinds

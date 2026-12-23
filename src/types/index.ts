@@ -272,6 +272,7 @@ export interface Lesson {
   cadenceSteps: CadenceStep[];
   pitfalls: string[];
   practiceTask: string;
+  references?: { title: string; url: string }[];
   relatedCircuitIds?: CircuitBlockId[];
   relatedCompositeId?: CompositeCircuitId;
 }
