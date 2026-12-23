@@ -18,10 +18,12 @@ import {
   loadLastVisited,
   loadProgress,
   loadRollbackSnapshot,
+  loadSidebarCollapsed,
   parseProgressBackup,
   saveLastVisited,
   saveProgress,
   saveRollbackSnapshot,
+  saveSidebarCollapsed,
   updateProgressInStorage,
   type LastVisitedState,
 } from './utils/storage';
@@ -90,7 +92,16 @@ export const App: React.FC = () => {
   );
   const [searchOpen, setSearchOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => loadSidebarCollapsed());
   const pendingRestoreScrollRef = useRef<number | null>(null);
+
+  const handleToggleSidebarCollapse = useCallback(() => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      saveSidebarCollapsed(next);
+      return next;
+    });
+  }, []);
 
   // Synchronize document theme attribute (persistence happens inside updateProgress/import/reset
   // to avoid overwriting concurrent edits from another tab on mount or focus).
@@ -557,11 +568,13 @@ export const App: React.FC = () => {
   }, []);
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell${sidebarCollapsed ? ' sidebar-collapsed' : ''}`}>
       <Sidebar
         activeSection={activeSection}
         progress={progress}
         mobileOpen={mobileMenuOpen}
+        collapsed={sidebarCollapsed}
+        onToggleCollapse={handleToggleSidebarCollapse}
         onCloseMobile={() => setMobileMenuOpen(false)}
         onNavigate={handleNavigate}
         onOpenSearch={() => setSearchOpen(true)}

@@ -12,6 +12,8 @@ import {
   Layers,
   LayoutDashboard,
   Moon,
+  PanelLeftClose,
+  PanelLeftOpen,
   Search,
   ShieldAlert,
   Sun,
@@ -31,6 +33,8 @@ interface SidebarProps {
   activeSection: NavSection;
   progress: UserProgress;
   mobileOpen: boolean;
+  collapsed?: boolean;
+  onToggleCollapse?: () => void;
   onCloseMobile: () => void;
   onNavigate: (section: NavSection) => void;
   onOpenSearch: () => void;
@@ -41,6 +45,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   activeSection,
   progress,
   mobileOpen,
+  collapsed = false,
+  onToggleCollapse,
   onCloseMobile,
   onNavigate,
   onOpenSearch,
@@ -167,21 +173,33 @@ export const Sidebar: React.FC<SidebarProps> = ({
         onClick={onCloseMobile}
         aria-hidden="true"
       />
-      <aside className={`sidebar ${mobileOpen ? 'open' : ''}`} aria-label="主导航">
-        <div className="flex-between">
+      <aside className={`sidebar ${mobileOpen ? 'open' : ''} ${collapsed ? 'collapsed' : ''}`} aria-label="主导航">
+        <div className="sidebar-header">
           <div className="sidebar-brand">
             <span className="sidebar-brand-icon">
-              <Cpu size={20} />
+              <Cpu size={19} />
             </span>
-            <div>
+            <div className="sidebar-brand-text">
               <div className="sidebar-brand-title">Cadence 硬件学院</div>
               <div className="sidebar-brand-sub">OrCAD · Allegro · SI-V300</div>
             </div>
           </div>
+          {onToggleCollapse && (
+            <button
+              type="button"
+              className="btn btn-sm sidebar-collapse-btn"
+              onClick={onToggleCollapse}
+              aria-label={collapsed ? '展开左侧导航栏' : '收起左侧导航栏'}
+              aria-expanded={!collapsed}
+              title={collapsed ? '展开左侧导航栏' : '收起左侧导航栏，放大右侧原理图'}
+            >
+              {collapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={16} />}
+            </button>
+          )}
           {mobileOpen && (
             <button
               type="button"
-              className="btn btn-ghost btn-sm"
+              className="btn btn-ghost btn-sm sidebar-mobile-close-btn"
               onClick={onCloseMobile}
               aria-label="关闭导航"
             >
@@ -193,6 +211,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
         <button
           type="button"
           className="sidebar-search-btn"
+          title="搜索课程 / 电路 (Ctrl+K)"
+          aria-label="全局搜索"
           onClick={() => {
             onCloseMobile();
             onOpenSearch();
@@ -200,7 +220,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
         >
           <span className="flex-row" style={{ gap: '6px', minWidth: 0 }}>
             <Search size={14} style={{ flexShrink: 0 }} />
-            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>搜索课程 / 电路…</span>
+            <span className="sidebar-search-label" style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              搜索课程 / 电路…
+            </span>
           </span>
           <span className="kbd">Ctrl K</span>
         </button>
@@ -211,6 +233,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
               key={item.id}
               type="button"
               className={`nav-item ${activeSection === item.id ? 'active' : ''}`}
+              title={`${item.label}（${item.badge}）`}
+              aria-label={item.label}
               onClick={() => handleSelect(item.id)}
             >
               {item.icon}
@@ -221,7 +245,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </nav>
 
         <div className="sidebar-footer">
-          <div className="stack-sm" style={{ gap: '6px' }}>
+          <div
+            className="stack-sm sidebar-progress-full"
+            style={{ gap: '6px' }}
+            title={`综合掌握进度 ${overallPercent}%`}
+          >
             <div className="flex-between" style={{ fontSize: '12px' }}>
               <span className="text-muted flex-row" style={{ gap: '5px' }}>
                 <CheckCircle2 size={13} className="text-green" />
@@ -236,26 +264,42 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </div>
           </div>
 
-          <button type="button" className="btn" onClick={onToggleTheme} style={{ width: '100%' }}>
+          <div
+            className="sidebar-collapsed-pct mono"
+            title={`综合掌握进度 ${overallPercent}%`}
+            aria-label={`综合掌握进度 ${overallPercent}%`}
+          >
+            {overallPercent}%
+          </div>
+
+          <button
+            type="button"
+            className="btn sidebar-theme-btn"
+            onClick={onToggleTheme}
+            title={progress.theme === 'dark' ? '切换浅色文档主题' : '切换深色 EDA 主题'}
+            aria-label={progress.theme === 'dark' ? '切换浅色文档主题' : '切换深色 EDA 主题'}
+          >
             {progress.theme === 'dark' ? (
               <>
                 <Sun size={15} />
-                <span>切换浅色文档主题</span>
+                <span className="sidebar-theme-label">切换浅色文档主题</span>
               </>
             ) : (
               <>
                 <Moon size={15} />
-                <span>切换深色 EDA 主题</span>
+                <span className="sidebar-theme-label">切换深色 EDA 主题</span>
               </>
             )}
           </button>
 
           <div
-            className="flex-between text-muted mono"
+            className="flex-between text-muted mono sidebar-version-row"
             style={{ fontSize: '11px', opacity: 0.75, paddingTop: '2px' }}
           >
-            <span>{typeof location !== 'undefined' && location.protocol === 'file:' ? '本地单文件' : '支持离线学习'}</span>
-            <span>v43</span>
+            <span className="sidebar-offline-label">
+              {typeof location !== 'undefined' && location.protocol === 'file:' ? '本地单文件' : '支持离线学习'}
+            </span>
+            <span>v44</span>
           </div>
         </div>
       </aside>

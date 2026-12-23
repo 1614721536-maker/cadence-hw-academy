@@ -411,4 +411,10 @@ describe('UI views and diagrams smoke rendering', () => {
     );
     expect(slHtml).toContain('Stripline');
   });
+
+  it('renders desktop sidebar collapse control and current release version', () => {
+    const html = renderToStaticMarkup(<App />);
+    expect(html).toContain('收起左侧导航栏');
+    expect(html).toContain('v44');
+  });
 });

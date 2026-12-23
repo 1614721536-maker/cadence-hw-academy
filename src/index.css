@@ -184,18 +184,34 @@ textarea {
   gap: 14px;
   z-index: 30;
   overflow-y: auto;
+  transition: width 180ms ease, padding 180ms ease;
+}
+
+.sidebar-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
 }
 
 .sidebar-brand {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 6px 8px;
+  gap: 8px;
+  padding: 4px 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.sidebar-brand-text {
+  min-width: 0;
+  overflow: hidden;
 }
 
 .sidebar-brand-icon {
-  width: 36px;
-  height: 36px;
+  width: 34px;
+  height: 34px;
   border-radius: var(--radius-md);
   background: var(--accent-soft);
   border: 1px solid var(--accent);
@@ -207,16 +223,37 @@ textarea {
 }
 
 .sidebar-brand-title {
-  font-size: 15px;
+  font-size: 14.5px;
   font-weight: 700;
   letter-spacing: 0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .sidebar-brand-sub {
-  font-size: 10.5px;
+  font-size: 10px;
   color: var(--muted);
   font-family: var(--font-mono);
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sidebar-collapse-btn {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  flex-shrink: 0;
+  border-color: var(--border);
+  background: var(--elevated);
+  color: var(--muted);
+}
+
+.sidebar-collapse-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-soft);
 }
 
 .sidebar-search-btn {
@@ -311,10 +348,122 @@ textarea {
   border-top: 1px solid var(--border);
 }
 
+.sidebar-collapsed-pct {
+  display: none;
+}
+
+.sidebar-theme-btn {
+  width: 100%;
+}
+
+@media (min-width: 841px) {
+  .sidebar.collapsed {
+    width: 56px;
+    padding: 12px 8px;
+    align-items: center;
+    gap: 10px;
+    overflow-x: hidden;
+  }
+
+  .sidebar.collapsed .sidebar-header {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .sidebar.collapsed .sidebar-brand {
+    display: none;
+  }
+
+  .sidebar.collapsed .sidebar-collapse-btn {
+    width: 36px;
+    height: 36px;
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+
+  .sidebar.collapsed .sidebar-search-btn {
+    width: 36px;
+    height: 34px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .sidebar.collapsed .sidebar-search-label,
+  .sidebar.collapsed .sidebar-search-btn .kbd {
+    display: none;
+  }
+
+  .sidebar.collapsed .sidebar-nav {
+    width: 100%;
+    align-items: center;
+    gap: 3px;
+  }
+
+  .sidebar.collapsed .nav-item {
+    width: 36px;
+    height: 32px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .sidebar.collapsed .nav-item-label,
+  .sidebar.collapsed .nav-item-badge {
+    display: none;
+  }
+
+  .sidebar.collapsed .sidebar-footer {
+    width: 100%;
+    align-items: center;
+    gap: 8px;
+    padding-top: 8px;
+  }
+
+  .sidebar.collapsed .sidebar-progress-full,
+  .sidebar.collapsed .sidebar-theme-label,
+  .sidebar.collapsed .sidebar-offline-label {
+    display: none;
+  }
+
+  .sidebar.collapsed .sidebar-collapsed-pct {
+    display: block;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--accent);
+    line-height: 1.2;
+  }
+
+  .sidebar.collapsed .sidebar-theme-btn {
+    width: 36px;
+    height: 34px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .sidebar.collapsed .sidebar-version-row {
+    justify-content: center;
+  }
+
+  .app-shell.sidebar-collapsed .main-content {
+    max-width: 1600px;
+    padding-left: 20px;
+    padding-right: 20px;
+  }
+
+  .app-shell.sidebar-collapsed .schematic-sticky-dock .diagram-box svg {
+    max-height: clamp(300px, 46vh, 480px);
+  }
+}
+
 @media (max-height: 760px) and (min-width: 841px) {
   .sidebar {
     padding: 12px 14px;
     gap: 10px;
+  }
+
+  .sidebar.collapsed {
+    padding: 10px 8px;
+    gap: 8px;
   }
 
   .sidebar-nav {
@@ -325,6 +474,11 @@ textarea {
 
   .nav-item {
     padding: 7px 10px;
+  }
+
+  .sidebar.collapsed .nav-item {
+    height: 30px;
+    padding: 0;
   }
 
   .sidebar-footer {
@@ -1090,7 +1244,7 @@ textarea {
 }
 
 .schematic-sticky-dock .diagram-box svg {
-  max-height: 270px;
+  max-height: clamp(260px, 38vh, 380px);
   width: auto;
   max-width: 100%;
 }
@@ -1150,7 +1304,7 @@ textarea {
 
 .schematic-zoom-canvas {
   width: 100%;
-  max-width: 1040px;
+  max-width: 1440px;
   transform-origin: center center;
   will-change: transform;
 }
@@ -1447,6 +1601,10 @@ textarea {
 
   .sidebar.open {
     transform: translateX(0);
+  }
+
+  .sidebar-collapse-btn {
+    display: none;
   }
 
   .mobile-drawer-backdrop.open {

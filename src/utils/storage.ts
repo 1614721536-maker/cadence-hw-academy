@@ -10,6 +10,7 @@ import type {
 export const STORAGE_KEY = 'cadence-hw-academy:progress:v1';
 export const RESUME_STORAGE_KEY = 'cadence-hw-academy:resume:v1';
 export const ROLLBACK_STORAGE_KEY = 'cadence-hw-academy:rollback:v1';
+export const SIDEBAR_COLLAPSED_KEY = 'cadence-hw-academy:sidebar-collapsed:v1';
 
 export type StoredProjectTab = 'arch' | 'schematic' | 'stackup' | 'layout' | 'checklist' | 'practice';
 
@@ -504,5 +505,26 @@ export function clearRollbackSnapshot(storage?: StorageLike | null): void {
     target.removeItem(ROLLBACK_STORAGE_KEY);
   } catch {
     // Ignore storage removal errors
+  }
+}
+
+export function loadSidebarCollapsed(storage?: StorageLike | null): boolean {
+  const target = resolveStorage(storage);
+  if (!target) return false;
+  try {
+    return target.getItem(SIDEBAR_COLLAPSED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function saveSidebarCollapsed(collapsed: boolean, storage?: StorageLike | null): boolean {
+  const target = resolveStorage(storage);
+  if (!target) return false;
+  try {
+    target.setItem(SIDEBAR_COLLAPSED_KEY, collapsed ? '1' : '0');
+    return true;
+  } catch {
+    return false;
   }
 }
