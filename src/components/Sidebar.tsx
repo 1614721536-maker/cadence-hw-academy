@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  Activity,
   Award,
   BookOpen,
   Calculator,
@@ -26,6 +27,7 @@ import { CIRCUIT_BLOCKS } from '../data/circuitBlocks';
 import { COMPOSITE_CIRCUITS } from '../data/compositeCircuits';
 import { SENIOR_TOPICS } from '../data/seniorTopics';
 import { LABS, LAB_GROUP } from '../data/engineeringLabs';
+import { SIMULATIONS } from '../data/simulations';
 import { PROJECTS } from '../data/projects';
 import { QUIZ_QUESTIONS } from '../data/quiz';
 
@@ -107,6 +109,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
       label: '核心电路',
       icon: <CircuitBoard size={17} />,
       badge: `${masteredCircuitsCount}/${CIRCUIT_BLOCKS.length}`,
+    },
+    {
+      id: 'simulations',
+      label: '交互式电路仿真',
+      icon: <Activity size={17} />,
+      badge: SIMULATIONS.length + ' 套',
     },
     {
       id: 'composite',
@@ -299,7 +307,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <span className="sidebar-offline-label">
               {typeof location !== 'undefined' && location.protocol === 'file:' ? '本地单文件' : '支持离线学习'}
             </span>
-            <span>v44</span>
+            <span>v45</span>
           </div>
         </div>
       </aside>

@@ -20,6 +20,7 @@ export interface LastVisitedState {
   projectId?: string;
   projectTab?: StoredProjectTab;
   labId?: string;
+  simulationId?: string;
   circuitBlockId?: CircuitBlockId;
   compositeId?: CompositeCircuitId;
   seniorTopicId?: SeniorTopicId;
@@ -411,6 +412,7 @@ const VALID_SECTIONS = new Set<NavSection>([
   'dashboard',
   'curriculum',
   'circuits',
+  'simulations',
   'composite',
   'senior',
   'projects',
@@ -447,6 +449,7 @@ export function loadLastVisited(storage?: StorageLike | null): LastVisitedState 
     };
     if (typeof parsed.lessonId === 'string') out.lessonId = parsed.lessonId;
     if (typeof parsed.labId === 'string') out.labId = parsed.labId;
+    if (typeof parsed.simulationId === 'string') out.simulationId = parsed.simulationId;
     if (typeof parsed.projectId === 'string') out.projectId = parsed.projectId;
     if (typeof parsed.projectTab === 'string' && VALID_PROJECT_TABS.has(parsed.projectTab as StoredProjectTab)) {
       out.projectTab = parsed.projectTab as StoredProjectTab;

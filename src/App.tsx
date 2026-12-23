@@ -39,6 +39,9 @@ import { LAB_GROUP, labById } from './data/engineeringLabs';
 import { ProjectsLab, type ProjectTab } from './components/ProjectsLab';
 import { PROJECTS } from './data/projects';
 import { LESSONS } from './data/curriculum';
+import { simulationById, normalizeValues } from './data/simulations';
+import type { SimulationValues } from './data/simulationTypes';
+import { SimulationsView } from './components/SimulationsView';
 import { CheatsheetView } from './components/CheatsheetView';
 import { CalculatorsView } from './components/CalculatorsView';
 import {
@@ -69,6 +72,11 @@ export const App: React.FC = () => {
   const [selectedSeniorTopicId, setSelectedSeniorTopicId] =
     useState<SeniorTopicId>('sr-bode-stability');
   const [labId, setLabId] = useState(() => labById(lastVisited?.labId).id);
+  const [simulationId, setSimulationId] = useState(() => simulationById(lastVisited?.simulationId).id);
+  const [simulationSettings, setSimulationSettings] = useState<Record<string, SimulationValues>>({});
+  const activeSimulation = simulationById(simulationId);
+  const simulationValues = normalizeValues(activeSimulation, simulationSettings[simulationId]);
+
   const [selectedProjectId, setSelectedProjectId] = useState<string>('proj-l0');
   const [projectTab, setProjectTab] = useState<ProjectTab>('arch');
   const [projectReturnCtx, setProjectReturnCtx] = useState<{
@@ -129,6 +137,7 @@ export const App: React.FC = () => {
     (scrollOverride?: number): LastVisitedState => ({
       section: activeSection,
       labId,
+      simulationId,
       lessonId: selectedLessonId,
       projectId: selectedProjectId,
       projectTab,
@@ -146,6 +155,7 @@ export const App: React.FC = () => {
     [
       activeSection,
       labId,
+      simulationId,
       selectedLessonId,
       selectedProjectId,
       projectTab,
@@ -456,6 +466,7 @@ export const App: React.FC = () => {
   const handleResumeLastVisited = useCallback(() => {
     if (!lastVisited || lastVisited.section === 'dashboard') return;
     if (lastVisited.labId) setLabId(labById(lastVisited.labId).id);
+    if (lastVisited.simulationId) setSimulationId(simulationById(lastVisited.simulationId).id);
     if (lastVisited.lessonId) setSelectedLessonId(lastVisited.lessonId);
     if (lastVisited.projectId) setSelectedProjectId(lastVisited.projectId);
     if (lastVisited.projectTab) setProjectTab(lastVisited.projectTab);
@@ -530,6 +541,13 @@ export const App: React.FC = () => {
     setActiveCalcTab(tab);
     setActiveSection('calculators');
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
+  const handleOpenSimulation = useCallback((id: string) => {
+    setSimulationId(simulationById(id).id);
+    setActiveSection('simulations');
+    setProjectReturnCtx(null);
+    window.scrollTo({ top: 0, behavior: 'auto' });
   }, []);
 
   const handleOpenLab = useCallback((id: string) => {
@@ -656,6 +674,7 @@ export const App: React.FC = () => {
               onOpenCircuitBlock={handleOpenCircuitBlock}
               onOpenCompositeCircuit={handleOpenCompositeCircuit}
               onOpenSeniorTopic={handleOpenSeniorTopic}
+              onOpenSimulation={handleOpenSimulation}
               onAskTutor={handleAskTutor}
             />
           )}
@@ -668,6 +687,7 @@ export const App: React.FC = () => {
               onToggleMastered={handleToggleCircuitMastered}
               onOpenCalculator={handleOpenCalculator}
               onOpenCompositeSection={() => handleNavigate('composite')}
+              onOpenSimulation={handleOpenSimulation}
               onAskTutor={handleAskTutor}
               returnLabel={
                 projectReturnCtx
@@ -675,6 +695,19 @@ export const App: React.FC = () => {
                   : undefined
               }
               onReturn={projectReturnCtx ? handleReturnToProject : undefined}
+            />
+          )}
+
+          {activeSection === 'simulations' && (
+            <SimulationsView
+              key={simulationId}
+              model={activeSimulation}
+              values={simulationValues}
+              onSelect={handleOpenSimulation}
+              onChange={values => setSimulationSettings(prev => ({ ...prev, [simulationId]: values }))}
+              onOpenCircuit={handleOpenCircuitBlock}
+              onOpenLesson={handleOpenLessonFromDashboard}
+              onAskTutor={handleAskTutor}
             />
           )}
 
@@ -709,6 +742,7 @@ export const App: React.FC = () => {
               progress={progress}
               onSelect={handleOpenLab}
               onOpenLesson={handleOpenLessonFromDashboard}
+              onOpenSimulation={handleOpenSimulation}
               onNote={handleUpdateLessonNote}
               onAnswers={(id, answers) => updateProgress(prev => ({
                 ...prev, labResponses: { ...prev.labResponses, [id]: answers },
@@ -782,6 +816,7 @@ export const App: React.FC = () => {
         onOpenSeniorTopic={handleOpenSeniorTopic}
         onOpenProject={handleOpenProject}
         onOpenLab={handleOpenLab}
+        onOpenSimulation={handleOpenSimulation}
         onOpenCheatsheet={handleOpenCheatsheet}
         onOpenAutomation={handleOpenAutomation}
         onOpenQuizQuestion={handleOpenQuizQuestion}
@@ -791,6 +826,7 @@ export const App: React.FC = () => {
         studyContext={{
           section: activeSection,
           labId,
+          ...(activeSection === 'simulations' ? { simulationId, simulationValues } : {}),
           lessonId: selectedLessonId,
           circuitBlockId: selectedCircuitBlockId,
           compositeCircuitId: selectedCompositeId,

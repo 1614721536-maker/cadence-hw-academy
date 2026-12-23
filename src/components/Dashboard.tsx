@@ -1,5 +1,7 @@
+import { SIMULATIONS, simulationById } from "../data/simulations";
 import React, { useRef, useState } from 'react';
 import {
+  Activity,
   ArrowRight,
   Award,
   BookOpen,
@@ -63,6 +65,10 @@ function describeLastVisited(last: LastVisitedState): { badge: string; title: st
         title: `${proj.title}`,
         detail: `恢复到「${tabLabel}」标签页及上次阅读位置。`,
       };
+    }
+    case 'simulations': {
+      const model = simulationById(last.simulationId);
+      return { badge: '接着上次学 · 交互式电路仿真', title: model.title, detail: '继续调整器件参数，核对电压、电流与波形。' };
     }
     case 'circuits': {
       const blk = CIRCUIT_BLOCKS.find((b) => b.id === last.circuitBlockId) ?? CIRCUIT_BLOCKS[0];
@@ -276,6 +282,10 @@ export const Dashboard: React.FC<DashboardProps> = ({
           <button type="button" className="btn" onClick={() => onNavigate('senior')}>
             <Award size={15} className="text-amber" />
             <span>高级专题与整改 ({SENIOR_TOPICS.length})</span>
+          </button>
+          <button type="button" className="btn" onClick={() => onNavigate('simulations')}>
+            <Activity size={15} className="text-accent" />
+            <span>交互式电路仿真 · {SIMULATIONS.length} 套</span>
           </button>
           <button type="button" className="btn" onClick={() => onNavigate('calculators')}>
             <Calculator size={15} />

@@ -2,6 +2,7 @@ export type NavSection =
   | 'dashboard'
   | 'curriculum'
   | 'circuits'
+  | 'simulations'
   | 'composite'
   | 'senior'
   | 'projects'

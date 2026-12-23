@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowRight, BookOpen, CheckCircle2, Download, FileCheck2, RotateCcw } from 'lucide-react';
+import { Activity, ArrowRight, BookOpen, CheckCircle2, Download, FileCheck2, RotateCcw } from 'lucide-react';
 import type { UserProgress } from '../types';
 import { LABS, LAB_GROUP, correctLabAnswer, ecoSample, isLabNumber, isolationSample, labById, labCsv } from '../data/engineeringLabs';
 import type { LabDesignGuide } from '../data/engineeringLabs';
@@ -12,6 +12,7 @@ interface Props {
   progress: UserProgress;
   onSelect: (id: string) => void;
   onOpenLesson: (id: string) => void;
+  onOpenSimulation?: (id: string) => void;
   onNote: (id: string, value: string) => void;
   onAnswers: (id: string, answers: string[]) => void;
   onPass: (id: string) => void;
@@ -98,8 +99,9 @@ function DesignGuide({ guide }: { guide: LabDesignGuide }) {
   </section>;
 }
 
-export function EngineeringLabs({ labId, progress, onSelect, onOpenLesson, onNote, onAnswers, onPass }: Props) {
+export function EngineeringLabs({ labId, progress, onSelect, onOpenLesson, onOpenSimulation, onNote, onAnswers, onPass }: Props) {
   const lab = labById(labId);
+  const relatedSim = lab.id === 'pmu' || lab.id === 'ate-pmu-design' ? 'pmu' : lab.id === 'ate-acquisition-design' ? 'opamp' : null;
   const index = LABS.indexOf(lab);
   const lesson = LESSONS.find(l => l.id === lab.lesson)!;
   const status = progress.projectStepStatus?.[LAB_GROUP] ?? {};
@@ -161,7 +163,10 @@ export function EngineeringLabs({ labId, progress, onSelect, onOpenLesson, onNot
     <article className="card stack-md">
       <div className="flex-between flex-wrap">
         <span className="badge badge-accent">实训 {index + 1} · {lab.minutes} 分钟</span>
-        <button type="button" className="btn btn-sm" title={lesson.title} onClick={() => onOpenLesson(lab.lesson)}><BookOpen size={14}/>回看课程 {lesson.code}</button>
+        <div className="flex-row flex-wrap">
+          {relatedSim && onOpenSimulation && <button type="button" className="btn btn-primary btn-sm" onClick={() => onOpenSimulation(relatedSim)}><Activity size={14}/>打开交互仿真</button>}
+          <button type="button" className="btn btn-sm" title={lesson.title} onClick={() => onOpenLesson(lab.lesson)}><BookOpen size={14}/>回看课程 {lesson.code}</button>
+        </div>
       </div>
       <div className="lab-case">
         <h2>{lab.title}</h2>

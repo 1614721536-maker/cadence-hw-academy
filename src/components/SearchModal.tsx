@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Activity,
   AlertTriangle,
   Award,
   BookOpen,
@@ -20,6 +21,7 @@ import { COMPOSITE_CIRCUITS } from '../data/compositeCircuits';
 import { COMPOSITE_DESIGN_GUIDES } from '../data/compositeDesignGuides';
 import { SENIOR_TOPICS } from '../data/seniorTopics';
 import { LABS } from '../data/engineeringLabs';
+import { SIMULATIONS } from '../data/simulations';
 import { PROJECTS } from '../data/projects';
 import { ALLEGRO_CHEATS, DRC_ERRORS, ORCAD_CHEATS } from '../data/cheatsheet';
 import { BRINGUP_GUIDES } from '../data/bringup';
@@ -34,6 +36,7 @@ interface SearchResult {
     | 'composite'
     | 'senior'
     | 'lab'
+    | 'simulation'
     | 'project'
     | 'selection'
     | 'orcad'
@@ -57,6 +60,7 @@ interface SearchModalProps {
   onOpenCompositeCircuit?: (compositeId: CompositeCircuitId) => void;
   onOpenSeniorTopic?: (topicId: SeniorTopicId) => void;
   onOpenLab?: (id: string) => void;
+  onOpenSimulation?: (id: string) => void;
   onOpenProject: (projectId: string) => void;
   onOpenCheatsheet: (tab: CheatCategory, query?: string) => void;
   onOpenAutomation?: (tab?: 'auditor' | 'diff' | 'solver' | 'scripts') => void;
@@ -74,6 +78,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
   onOpenSeniorTopic,
   onOpenProject,
   onOpenLab,
+  onOpenSimulation,
   onOpenCheatsheet,
   onOpenAutomation,
   onOpenQuizQuestion,
@@ -222,6 +227,14 @@ export const SearchModal: React.FC<SearchModalProps> = ({
           title: lab.title, subtitle: lab.task, targetId: lab.id,
         },
         haystack: ['独立工程实训', lab.title, lab.phase, lab.task, lab.keywords, ...lab.steps].join(' ').toLowerCase(),
+      });
+    }
+    for (const sim of SIMULATIONS) {
+      items.push({
+        result: { id: 'sim:' + sim.id, kind: 'simulation', badge: '交互仿真 · ' + sim.category,
+          title: sim.title, subtitle: sim.summary, targetId: sim.id },
+        haystack: ['交互仿真 仿真 波形 电路', sim.title, sim.category, sim.summary,
+          ...sim.parameters.map(p => p.label), ...sim.formula].join(' ').toLowerCase(),
       });
     }
     for (const project of PROJECTS) {
@@ -461,6 +474,9 @@ export const SearchModal: React.FC<SearchModalProps> = ({
       case 'lab':
         onOpenLab?.(item.targetId);
         break;
+      case 'simulation':
+        onOpenSimulation?.(item.targetId);
+        break;
       case 'project':
         onOpenProject(item.targetId);
         break;
@@ -510,6 +526,8 @@ export const SearchModal: React.FC<SearchModalProps> = ({
         return <Layers size={15} className="text-amber" />;
       case 'senior':
         return <Award size={15} className="text-amber" />;
+      case 'simulation':
+        return <Activity size={15} className="text-accent" />;
       case 'lab':
       case 'project':
         return <Layers size={15} className="text-green" />;

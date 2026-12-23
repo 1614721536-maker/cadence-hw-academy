@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  Activity,
   AlertTriangle,
   ArrowLeft,
   ArrowRight,
@@ -23,6 +24,7 @@ import { LESSONS, STAGES } from '../data/curriculum';
 import { CIRCUIT_BLOCKS } from '../data/circuitBlocks';
 import { COMPOSITE_CIRCUITS } from '../data/compositeCircuits';
 import { SENIOR_TOPICS } from '../data/seniorTopics';
+import { simulationsForLesson } from '../data/simulations';
 import { LESSON_DEEP_DIVES } from '../data/lessonDeepDives';
 import { EngineeringDiagram } from './diagrams/EngineeringDiagrams';
 import { RichText } from './RichText';
@@ -38,6 +40,7 @@ interface CurriculumViewProps {
   onOpenCompositeCircuit?: (compositeId: CompositeCircuitId) => void;
   onOpenSeniorTopic?: (topicId: SeniorTopicId) => void;
   onAskTutor?: (prompt: string) => void;
+  onOpenSimulation?: (id: string) => void;
   startCollapsed?: boolean;
 }
 
@@ -60,6 +63,7 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
   onOpenCircuitBlock,
   onOpenCompositeCircuit,
   onOpenSeniorTopic,
+  onOpenSimulation,
   onAskTutor,
   startCollapsed = false,
 }) => {
@@ -326,6 +330,11 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
                     <span>问 AI：讲透本节</span>
                   </button>
                 )}
+                {onOpenSimulation && simulationsForLesson(lesson.id).map(model => (
+                  <button className="btn btn-primary btn-sm" type="button" key={model.id} onClick={() => onOpenSimulation(model.id)}>
+                    <Activity size={14}/><span>交互仿真 · {model.title}</span>
+                  </button>
+                ))}
                 {lesson.recommendedCalc && (
                   <button
                     type="button"

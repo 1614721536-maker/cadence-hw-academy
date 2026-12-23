@@ -15,6 +15,8 @@ import { COMPOSITE_CIRCUITS } from '../data/compositeCircuits';
 import { COMPOSITE_DESIGN_GUIDES } from '../data/compositeDesignGuides';
 import { SENIOR_TOPICS } from '../data/seniorTopics';
 import { LABS, labById, type LabDesignGuide } from '../data/engineeringLabs';
+import { normalizeValues, simulationById, simulationText } from '../data/simulations';
+import type { SimulationValues } from '../data/simulationTypes';
 import { PROJECTS } from '../data/projects';
 import { ALLEGRO_CHEATS, DRC_ERRORS, ORCAD_CHEATS } from '../data/cheatsheet';
 import { BRINGUP_GUIDES } from '../data/bringup';
@@ -57,6 +59,8 @@ export interface TutorMessage {
 export interface StudyContext {
   section: NavSection;
   labId?: string;
+  simulationId?: string;
+  simulationValues?: SimulationValues;
   lessonId: string;
   circuitBlockId: CircuitBlockId | null;
   compositeCircuitId?: CompositeCircuitId;
@@ -349,6 +353,15 @@ export function resolveStudyContext(ctx: StudyContext, question = ''): ResolvedS
     };
   }
 
+  if (ctx.section === 'simulations') {
+    const model = simulationById(ctx.simulationId);
+    const values = normalizeValues(model, ctx.simulationValues);
+    return {
+      title: model.title, badge: '交互式电路仿真',
+      summaryText: simulationText(model, values, model.evaluate(values)),
+      quickPrompts: ['按当前参数逐件讲原理和计算过程', '哪个测点能验证当前工作状态？', '改变一个参数后应当怎样预测波形和故障？'],
+    };
+  }
   if (ctx.section === 'labs') {
     const lab = labById(ctx.labId);
     return { title: lab.title, badge: '工程实训 · ' + lab.phase,
@@ -543,6 +556,12 @@ export function answerOfflineQuestion(question: string, ctx: StudyContext): stri
 function answerOfflineQuestionRaw(question: string, ctx: StudyContext): string {
   const q = question.trim();
   const qLower = q.toLowerCase();
+
+  if (ctx.section === 'simulations') {
+    const model = simulationById(ctx.simulationId);
+    const values = normalizeValues(model, ctx.simulationValues);
+    return '以下采用页面当前设置。调节滑块或数值框后，计算结果会随之更新。\n\n' + simulationText(model, values, model.evaluate(values));
+  }
 
   if (ctx.section === 'labs') {
     const lab = labById(ctx.labId);

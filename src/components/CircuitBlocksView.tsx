@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Activity,
   AlertTriangle,
   ArrowLeft,
   ArrowRight,
@@ -29,6 +30,7 @@ import {
 } from 'lucide-react';
 import type { CalcTab, CircuitBlock, CircuitBlockId } from '../types';
 import { CIRCUIT_BLOCKS } from '../data/circuitBlocks';
+import { simulationsForCircuit } from '../data/simulations';
 import { CircuitBlockDiagram } from './diagrams/CircuitBlockDiagrams';
 import { RichText } from './RichText';
 import { extractStepHighlightRef } from '../utils/schematicHighlight';
@@ -40,6 +42,7 @@ interface CircuitBlocksViewProps {
   onToggleMastered: (id: CircuitBlockId) => void;
   onOpenCalculator: (tab: CalcTab) => void;
   onOpenCompositeSection?: () => void;
+  onOpenSimulation?: (id: string) => void;
   onAskTutor?: (prompt: string) => void;
   returnLabel?: string;
   onReturn?: () => void;
@@ -77,6 +80,7 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
   onToggleMastered,
   onOpenCalculator,
   onOpenCompositeSection,
+  onOpenSimulation,
   onAskTutor,
   returnLabel,
   onReturn,
@@ -462,6 +466,11 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
                   <Maximize2 size={14} />
                   <span>全屏放大原理图</span>
                 </button>
+                {onOpenSimulation && simulationsForCircuit(activeBlock.id).map(model => (
+                  <button className="btn btn-primary btn-sm" type="button" key={model.id} onClick={() => onOpenSimulation(model.id)}>
+                    <Activity size={15}/><span>交互仿真 · {model.title}</span>
+                  </button>
+                ))}
                 {activeBlock.recommendedCalc && (
                   <button
                     type="button"
