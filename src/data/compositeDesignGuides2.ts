@@ -14,7 +14,7 @@ export const COMPOSITE_DESIGN_GUIDES_2: Record<
       {
         naiveIdea: '为什么不直接用 MCU 的 GPIO 输出 PWM 去推半桥上下管 MOSFET，非要加一颗专用驱动芯片 U1？',
         whyItFails:
-          '三大死穴：① 高边 NMOS 导通时其源极 SW 会抬升到高压母线 +VBUS，必须给栅极加比 +VBUS 还高的驱动电压才能饱和导通，3.3V GPIO 根本抬不上去；② 功率 MOSFET 栅极电荷 Q_g 很大，弱 GPIO 充放电极慢，管子长时间停留在半导通线性区瞬间过热炸裂；③ GPIO 无法在硬件纳秒级可靠插入互锁死区，软件一旦跑飞同时打开 Q1 和 Q2，母线直接经两管硬短路爆管。',
+          '三大死穴：① 高边 NMOS 导通时其源极 SW 会抬升到高压母线 +VBUS，必须给栅极加比 +VBUS 还高的驱动电压才能充分增强进入低阻欧姆区，3.3V GPIO 根本抬不上去；② 功率 MOSFET 栅极电荷 Q_g 很大，弱 GPIO 充放电极慢，管子长时间停留在高 V_DS、大电流的饱和过渡区瞬间过热炸裂；③ GPIO 无法在硬件纳秒级可靠插入互锁死区，软件一旦跑飞同时打开 Q1 和 Q2，母线直接经两管硬短路爆管。',
         howThisSolvesIt:
           'IR2104 提供半桥推挽驱动（原厂典型拉/灌电流 0.21A/0.36A）、内部死区与低有效 SD#，D_BOOT/C_BOOT 生成相对 SW 的浮地电源 VB。驱动时间仍需按门极电荷和输出电阻计算。手册：https://www.infineon.com/part/IR2104 。',
       },
@@ -38,7 +38,7 @@ export const COMPOSITE_DESIGN_GUIDES_2: Record<
         phase: '阶段 1 · 低边导通与自举电容充电',
         trigger: 'PWM 处于低边导通半周期，SD# 为高电平允许工作。',
         causalChain: [
-          'U1 关断 HO、拉高 LO，经 R_G2 给 Q2 栅极快速充电，Q2 饱和导通把开关节点 SW 牢牢拉近 PGND（电位 ≈ I × R_S）。',
+          'U1 关断 HO、拉高 LO，经 R_G2 给 Q2 栅极快速充电，Q2 充分增强进入低阻欧姆区，把开关节点 SW 牢牢拉近 PGND（电位 ≈ I × R_S）。',
           '此时 C_BOOT 下端（连 SW）接近地电位，低于 +12V_DRV；自举二极管 D_BOOT 正偏导通。',
           '+12V_DRV 经 D_BOOT 给 C_BOOT 充电（经 Q2 与 R_S 回 PGND），C_BOOT 两端电压充至接近 V_DRV − V_F(D_BOOT) − V_SW。',
           '此期间负载续流电流流经 Q2 与 R_S，R_S 产生正比于下管电流的采样压降。',
@@ -632,7 +632,7 @@ export const COMPOSITE_DESIGN_GUIDES_2: Record<
         causalChain: [
           '瞬态高压刚进端子 J1，专用非对称 TVS（SM712）立即雪崩导通，把绝大多数浪涌电流就近泄放至机壳保护地 PE（或隔离参考），将残压钳位在 −7V ~ +12V 共模窗口附近。',
           '若为持续错接过压（如误接 24V 直流），自恢复保险丝 PTC1/PTC2 因持续大电流迅速发热转为高阻态，限流保护 SM712 与 U4 免于烧毁。',
-          '即便极端雷击把整个副边打穿，只要隔离带爬电距离与 U1/U2 安规完好，高压仍被死死挡在隔离缝右侧，保护原边昂贵主控与操作人员安全。',
+          '即使副边前端受损，隔离屏障的防护有效性仍取决于电气间隙/爬电距离及 U1/U2/C_Y 绝缘等级是否符合目标产品标准（如 IEC 62368-1 / IEC 61010-1）并通过实装耐压与单一故障验证，不能仅凭原理图分地作绝对触电免疫保证。',
         ],
         keyNodeState: 'SM712 泄放瞬态能量；PTC 限流防持续错接；原边 GND1 安全隔离。',
       },

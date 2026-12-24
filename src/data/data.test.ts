@@ -13,16 +13,17 @@ import { QUIZ_QUESTIONS } from './quiz';
 import { FOUNDATION_LESSONS } from './foundationLessons';
 
 describe('curriculum data integrity', () => {
-  it('has 7 stages (Stage 0..6) and 36 unique lessons (12 in Stage 0, 4 in Stages 1..6)', () => {
-    expect(STAGES).toHaveLength(7);
-    expect(LESSONS).toHaveLength(36);
+  it('has 8 stages (Stage 0..7) and 42 unique lessons (12 in Stage 0, 4 in Stages 1..6, 6 in Stage 7)', () => {
+    expect(STAGES).toHaveLength(8);
+    expect(LESSONS).toHaveLength(42);
 
     const lessonIds = new Set(LESSONS.map((l) => l.id));
-    expect(lessonIds.size).toBe(36);
+    expect(lessonIds.size).toBe(42);
 
     for (const stage of STAGES) {
       const stageLessons = LESSONS.filter((l) => l.stageId === stage.id);
-      expect(stageLessons).toHaveLength(stage.number === 0 ? 12 : 4);
+      const expectedCount = stage.number === 0 ? 12 : stage.number === 7 ? 6 : 4;
+      expect(stageLessons).toHaveLength(expectedCount);
     }
   });
 
@@ -306,11 +307,11 @@ describe('cheatsheet data integrity', () => {
 });
 
 describe('quiz data integrity', () => {
-  it('has 66 balanced questions with project-linked and foundation drills and no option-length bias', () => {
-    expect(QUIZ_QUESTIONS).toHaveLength(66);
+  it('has 78 balanced questions with project-linked, foundation and ATE digital drills and no option-length bias', () => {
+    expect(QUIZ_QUESTIONS).toHaveLength(78);
 
     const quizIds = new Set(QUIZ_QUESTIONS.map((q) => q.id));
-    expect(quizIds.size).toBe(66);
+    expect(quizIds.size).toBe(78);
 
     const lessonById = new Map(LESSONS.map((l) => [l.id, l]));
 

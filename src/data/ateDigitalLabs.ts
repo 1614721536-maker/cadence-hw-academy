@@ -1,0 +1,392 @@
+import type { Lab } from './engineeringLabs';
+
+// ATE 数字测试与精密通道专题 6 项工程实训（独立教学模型，明确区分题设/模拟/实测）。
+export const ATE_DIGITAL_LABS: Lab[] = [
+  {
+    id: 'ate-pe-dcl',
+    group: 'ate-digital',
+    title: 'Pin Electronics / DCL：50 Ω 驱动、双门限比较与主动负载核算',
+    phase: 'PE / DCL 通道',
+    lesson: 's7-1',
+    minutes: 35,
+    task: '题设：某 ATE 高速数字通道采用 50 Ω 源端匹配驱动器（R_out = 50 Ω），驱动设置 VIH = 3.00 V、VIL = 0.00 V；双门限比较器设 VOH = 2.40 V、VOL = 0.80 V；主动负载设 VCOM = 1.50 V、IOH = 4.0 mA、IOL = 4.0 mA。下表给出三种模拟工况读数（均为离线模拟数据，非实测样机）。请逐路推算节点电压并定界异常原因。',
+    designGuide: {
+      scope: '单通道 DCL（Driver / Window Comparator / Diode-Bridge Active Load）静态直流与等效端接教学模型；高速 1 Gbps 眼图反射与封装寄生须另行建 SI 仿真与针尖实测验证。',
+      path: 'Timing Formatter → 50 Ω Driver (VIH/VIL/Hi-Z) → 通道继电器 K_DCL → 50 Ω 载板走线 → DUT_PIN；同节点并联高阻双比较器 (VOH/VOL) 与二极管桥主动负载 (IOH/IOL/VCOM)。',
+      nodeTable: [
+        { node: 'DRV_INT', signal: '理想驱动内源', nominal: 'VIH=3.00 V / VIL=0.00 V', note: '经片内 50 Ω 输出阻抗接至 DUT_IO' },
+        { node: 'DUT_PIN', signal: '载板针尖测试点', nominal: '依负载分压 / 主动负载定', note: '所有比较与校准以此物理平面为准' },
+        { node: 'ACT_VCOM', signal: '主动负载换向中点', nominal: '1.50 V（落于 VOL~VOH 间）', note: 'V_DUT>VCOM 抽 IOH；Hi-Z 时钳在 VCOM' },
+        { node: 'CMP_H/L', signal: '窗口比较器输出', nominal: 'H(>2.4V) / L(<0.8V) / Z(中带)', note: '同时判定高、低与三态中带' },
+      ],
+      parts: [
+        { ref: 'U_DCL (Driver)', connection: '50 Ω 输出阻抗串接 K_DCL 至 DUT_PIN', role: '按向量格式输出可控 VIH/VIL 或释放为 Hi-Z。', selection: '核对摆幅范围、50 Ω 精度（±2%）、边沿斜率与最小脉宽。', failure: '源阻漂移或未考虑 DUT 端接电阻会导致针尖幅度严重偏离。' },
+        { ref: 'U_DCL (Window CMP)', connection: '高阻输入并接 DUT_PIN，双门限分别接 VOH、VOL', role: '在 Strobe 时刻同时给出 >VOH 与 <VOL 两个逻辑标志。', selection: '核对输入漏电（<100 nA）、输入电容（≤3 pF）、比较器过驱动延时与失调。', failure: 'VOH/VOL 漂移或输入过容会在高速态引发边沿误判。' },
+        { ref: 'U_DCL (Active Load)', connection: '双向二极管桥恒流源并接 DUT_PIN，参考 VCOM', role: '对 DUT 高输出抽 IOH、低输出灌 IOL、Hi-Z 时将节点稳拉在 VCOM。', selection: '核对换向死区、电流精度、VCOM 摆幅及关断态漏电；测 µA 漏电时须彻底关断。', failure: '忘记关闭主动负载会用 mA 级电流淹没微弱漏电测试。' },
+        { ref: 'K_DCL / 50 Ω Trace', connection: '低容高频继电器与受控阻抗传输线连至 Pogo 针', role: '提供 50 Ω 无反射通道并在跑 PMU 高精度直流时物理隔离高速路径。', selection: '核对 50 Ω ±5% 走线阻抗、低结电容（≤1.5 pF）高频继电器及触点导通电阻（<150 mΩ）。', failure: '继电器触点老化增阻会同时劣化驱动幅度、主动负载压降与高速眼图。' },
+      ],
+      states: [
+        { name: '驱动高阻 CMOS 输入', expected: '无直流负载时终端全反射，针尖达到完整 VIH=3.00 V / VIL=0.00 V。', check: '用低容有源探头在针尖确认幅度与过冲 < 5%。' },
+        { name: '比较 DUT 高输出 + 主动负载', expected: 'V_DUT > VCOM，主动负载抽走 IOH=4.0 mA，DUT 电压降为 V_DD − IOH×R_oh。', check: '对比开启与关闭主动负载的 V_DUT 差值反推 DUT 真实输出阻抗 R_oh。' },
+        { name: 'DUT 三态 Hi-Z 检测', expected: 'DUT 输出断开，主动负载把 DUT_PIN 稳拉在 VCOM=1.50 V，双比较器报中带 Z。', check: '若实测偏离 1.50 V 核查 DUT 是否未进入高阻或通道漏电超限。' },
+      ],
+      acceptance: [
+        '输出单通道 DCL 信号路径图及 50 Ω 阻抗约束表，明确标出驱动、比较、主动负载与 PPMU 切换互斥规则。',
+        '列出开路负载、150 Ω 漏电下拉、DUT 125 Ω 驱动带载与 Hi-Z 四种工况的预期节点电压与比较器 2-bit 状态。',
+        '设计两步复验方案：空针床自环验证通道卡 → 金板复测验证负载板与 Pogo 针。',
+      ],
+      sources: [
+        { title: 'ADI ADATE320 Dual 1.25 GHz Integrated DCL & PMU Datasheet', url: 'https://www.analog.com/en/products/adate320.html' },
+        { title: 'NI PXIe-6570 Digital Pattern Instrument Specifications', url: 'https://www.ni.com/docs/en-US/bundle/pxie-6570-specs/page/specs.html' },
+      ],
+    },
+    headers: ['模拟工况', '通道设置', 'DUT 状态假设', '模拟针尖读数 / 判定'],
+    rows: [
+      ['工况 1 · 驱动异常下拉', 'Drive VIH=3.00 V (R_out=50 Ω)', 'DUT 引脚存在 150 Ω 对地漏电', '待计算 / 偏低'],
+      ['工况 2 · 带载高输出', 'Hi-Z 比较 + Active Load (IOH=4 mA, VCOM=1.5 V)', 'DUT 从 3.30 V 输出高，R_oh=125 Ω', '待计算 / 预期 H'],
+      ['工况 3 · 中带报错', 'Compare VOH=2.4 V, VOL=0.8 V, VCOM=1.5 V', '向量期望 H，实测 OS 正常', '1.50 V / 报 Mid-Band Z'],
+    ],
+    steps: [
+      '先区分题设参数与模拟读数：工况 1 中 50 Ω 驱动源与 150 Ω 下拉形成简单分压，不能把 DCL 源阻抗当 0 Ω。',
+      '工况 2 中先判断 V_DUT 是否高于 VCOM(1.50 V) 确定电流方向（抽走 IOH=4.0 mA），再算 V_DD − IOH × R_oh。',
+      '工况 3 读数恰好死钉在 VCOM = 1.50 V 且 OS 接触正常，说明 DUT 引脚处于高阻未输出状态而非对地短路。',
+    ],
+    checks: [
+      { prompt: '工况 1 中，忽略线损时 DUT 焊盘电压是多少？', unit: 'V', expected: 2.25, tolerance: 0.01, hint: '3.00 V 经过 50 Ω 与 150 Ω 分压。', reason: 'V_DUT = 3.00 × 150 / (50 + 150) = 2.25 V。源端 50 Ω 导致带阻性负载时必须核算分压。' },
+      { prompt: '工况 2 中，开启 4.0 mA 主动负载后 DUT 焊盘电压是多少？', unit: 'V', expected: 2.80, tolerance: 0.01, hint: 'V_DUT > VCOM，主动负载抽走 4 mA 经 125 Ω 内阻产生压降。', reason: 'V_DUT = 3.30 − 0.004 × 125 = 2.80 V（仍高于 VOH=2.40 V 判 PASS）。' },
+      { prompt: '工况 3 在期望输出 H 的节拍却稳稳读到 1.50 V（Mid-Band Z），OS 正常，下一步最合理的排查是？', options: ['把 VOH 从 2.4 V 下调到 1.4 V 强行通过', '核对 DUT 输出使能 OE/三态向量与控制脚，确认 DUT 是否未驱动输出', '把主动负载电流加大到 24 mA 冲破阻抗'], expected: 1, hint: '谁把引脚稳拉在了恰好等于 VCOM = 1.50 V？', reason: '针尖精确等于 VCOM=1.50 V 且 OS 完好，说明主动负载正在牵引一个处于 Hi-Z 高阻态的引脚；应检查 DUT 的 OE 使能向量或内部输出级。' },
+    ],
+    investigation: {
+      probes: [
+        { point: '在工况 3 临时将 VCOM 由 1.50 V 改为 1.20 V（离线模拟）', reading: '针尖电压立刻跟随从 1.50 V 变为 1.20 V，证实 DUT 端处于高阻未输出状态（受主动负载主导）。' },
+        { point: '复核该引脚前序配置向量序列', reading: '发现方向控制脚 DIR 向量漏置高电平，DUT 引脚仍停留在输入/三态模式。修正向量后针尖回到 2.80 V 判 H 通过。' },
+      ],
+      record: ['DCL 50 Ω 分压与主动负载压降核算', 'VCOM 扰动定界 Hi-Z 证据', '空针床自环与金板复验清单'],
+    },
+    handoff: '交 DCL 单通道节点表、三种工况定量推导、VCOM 扰动定界记录及空针床自环复验步骤。',
+    challenge: '若工况 2 中 DUT 输出级键合线虚焊导致 R_oh 从 125 Ω 恶化到 250 Ω，重算 V_DUT 并说明能否被 VOH=2.40 V 拦截。',
+    keywords: 'ATE PE DCL Pin Electronics Driver Comparator Active Load VIH VIL VOH VOL VCOM Hi-Z 50Ω 主动负载',
+  },
+  {
+    id: 'ate-dps-sense',
+    group: 'ate-digital',
+    title: 'DPS 远端供电：四线 Sense 压差、断针保护与大容性软启动',
+    phase: 'DPS 远端供电',
+    lesson: 's7-2',
+    minutes: 35,
+    task: '题设：某 ATE DPS 设定 V_SET = 1.800 V 给被测芯片内核供电，满载 I_DUT = 1.50 A，板卡最高线性输出摆幅 3.00 V，限流 I_CLAMP = 2.00 A。通道内部分流器 R_SH = 0.10 Ω，正向 Force 路径（继电器+线缆+针）R_F = 0.18 Ω，返回路径 R_G = 0.12 Ω；DPS 板端 FORCE 与 SENSE 之间装有 100 Ω 保护电阻 R_FS。下表均为模拟工况记录。',
+    designGuide: {
+      scope: '单路四线 Remote Sense 程控电源（DPS）直流压降与断线保护模型；真实大容性（如 470 µF）瞬态相位裕度须以实装负载板做阶跃响应与伯德图复验。',
+      path: 'DAC_V → 误差放大器 U_ERR (补偿档位 C_COMP) → 功放级 → R_SH(0.10 Ω) → K_F → FORCE_H (R_F=0.18 Ω) → DUT_VDD(470 µF) → FORCE_LO (R_G=0.12 Ω) → DPS_GND；独立 SENSE_H/L 返回差分放大，DPS 板端跨接 R_FS(100 Ω)。',
+      nodeTable: [
+        { node: 'V_AMP_OUT', signal: 'DPS 功放输出端', nominal: 'V_SET + I×(R_SH+R_F+R_G)', note: '必须留足低于 3.00 V 轨的动态压差余量' },
+        { node: 'FORCE_H', signal: 'DPS 板端 Force 出口', nominal: 'V_SET + I×(R_F+R_G)', note: '跨接 100 Ω R_FS 至本地 SENSE_H' },
+        { node: 'DUT_VDD', signal: '被测板真实电源焊盘', nominal: '1.800 V ± 10 mV', note: 'SENSE_H/L 必须直接落在此焊盘两端' },
+        { node: 'C_DUT', signal: '载板+DUT 总去耦电容', nominal: '470 µF 低 ESR', note: '决定最大安全上电斜率 dV/dt ≤ I_CLAMP/C' },
+      ],
+      parts: [
+        { ref: 'U_DPS (Power Amp + R_SH)', connection: '功率级经 0.10 Ω 分流电阻输出至 FORCE_H', role: '在满载时主动抬高输出补偿路径压降，并经 R_SH 实现实时限流与电流测量。', selection: '核对最大输出摆幅（>2.40 V + 动态余量）、双向 Source/Sink 能力与封装热阻。', failure: '摆幅余量不足会使 DPS 在未触发限流时提前饱和掉压。' },
+        { ref: 'SENSE_H / SENSE_L', connection: '独立 Kelvin 探针紧贴 DUT 电源/地焊盘回到高阻差分级', role: '零电流采样真实 DUT 端电压，彻底剔除 0.30 Ω 载流路径压降。', selection: '高阻差分输入（≥1 MΩ、偏置电流 <100 nA），独立走线紧贴 DUT 焊盘避免与大电流共路径。', failure: '探针开路在无保护电阻时会令闭环失控过压烧毁 DUT。' },
+        { ref: 'R_FS (100 Ω ×2)', connection: '分别跨接在 DPS 板端 FORCE_H↔SENSE_H 与 FORCE_LO↔SENSE_L', role: '正常时分流仅数毫安不影响精度；Sense 探针断路时平滑接管反馈维持安全本地稳压。', selection: '典型 100 Ω ±1%（0.25 W）；须远大于 R_F+R_G(0.3 Ω) 防精度拉偏且远小于 Sense 输入阻抗。', failure: '漏装 R_FS 失去断线防过压保护；阻值选错过大（如 1 MΩ）易受漏电拉偏。' },
+        { ref: 'C_COMP (多档补偿)', connection: '按 DUT 电容等级程控切换误差放大器补偿极零点', role: '抑制 470 µF 超低 ESR 负载导致的相位裕度崩溃和输出振荡。', selection: '按 C_DUT 范围（如 <1 µF / 10 µF / 100~1000 µF）查 AD5560 补偿表匹配主极点档位。', failure: '选错小电容高速档接大电容载板会引起持续数百 mV 振荡。' },
+      ],
+      states: [
+        { name: '正常满载四线稳压', expected: 'DUT_VDD 锁在 1.800 V，功放自动抬升至 2.400 V（留 0.60 V 压差余量）。', check: '同步读取 DPS 内部 Force 监测电压与 DUT 端校准电压，差值应约 0.45 V。' },
+        { name: 'SENSE_H 探针开路故障', expected: 'R_FS 接管反馈把本地 FORCE_H 锁在 1.800 V，DUT_VDD 跌至 1.350 V（欠压但不炸芯片）。', check: '比较 FORCE_H(1.80 V) 与 DUT 端(1.35 V) 压差，立刻锁定 Sense 断针而非 DUT 短路。' },
+        { name: '470 µF 软启动上电', expected: '设 2.0 ms 斜坡（0.90 V/ms），充电浪涌 I = 470 µF×0.9 V/ms = 0.423 A 远低于 2.0 A 限流。', check: '示波器单次抓上电斜率单调平滑无过冲，关断时先软降至 0 V 再断继电器。' },
+      ],
+      acceptance: [
+        '交 DPS 四线连接图与 R_FS 断线保护原理说明，标注每段阻抗预算与功放摆幅余量。',
+        '核算 470 µF 载板电容在 2.0 A 限流下的最快安全软启时间，并给出补偿档位校验步骤。',
+        '列出区分“Sense 断针欠压”“限流塌陷”与“功放触顶饱和”的三组判据。',
+      ],
+      sources: [
+        { title: 'ADI AD5560 1.2 A Programmable DPS Datasheet (Remote Sense & Compensation)', url: 'https://www.analog.com/en/products/ad5560.html' },
+        { title: 'TI SLVA470 Power Sequencing & Soft-Start Considerations', url: 'https://www.ti.com/lit/an/slva470/slva470.pdf' },
+      ],
+    },
+    headers: ['模拟场景', 'V_SET / V', 'I_DUT / A', 'FORCE_H / V', 'DUT_VDD / V'],
+    rows: [
+      ['场景 A · 正常四线满载', '1.800', '1.50', '2.250', '1.800'],
+      ['场景 B · SENSE_H 断针（有 R_FS）', '1.800', '1.50', '1.800', '待计算'],
+      ['场景 C · C_DUT=470 µF 硬启 0.1 ms', '1.800', '触及 2.00 A 限流', '限流斜坡', '启动超时报警'],
+    ],
+    steps: [
+      '场景 A：全回路串联阻抗 = R_SH(0.10) + R_F(0.18) + R_G(0.12) = 0.40 Ω，核算功放输出需补足全部压降。',
+      '场景 B：SENSE_H 断针后反馈经 100 Ω R_FS 退回本地 FORCE_H，此时 FORCE_H 被稳在 1.800 V，损耗在 R_F + R_G = 0.30 Ω 上。',
+      '场景 C：按 I_inrush = C × dV/dt 估算 0.1 ms 内把 470 µF 充至 1.8 V 需 8.46 A，必然撞死 2.0 A 限流门限。',
+    ],
+    checks: [
+      { prompt: '场景 A 正常满载时，DPS 功放输出端（R_SH 之前）至少需要输出多少电压？', unit: 'V', expected: 2.40, tolerance: 0.01, hint: 'V_SET 加上 1.50 A 流经 0.10+0.18+0.12 Ω 的总压降。', reason: '1.800 + 1.50 × 0.40 = 2.40 V（距 3.00 V 上限留有 0.60 V 压差余量）。' },
+      { prompt: '场景 B 中 SENSE_H 探针开路但 R_FS 完好（假定负载仍吸 1.50 A），DUT_VDD 跌至多少？', unit: 'V', expected: 1.35, tolerance: 0.01, hint: 'FORCE_H 退化为稳在 1.800 V，扣除 R_F + R_G 的压降。', reason: '1.800 − 1.50 × (0.18 + 0.12) = 1.35 V。虽欠压但避免无 R_FS 时的 3.0 V+ 过压烧毁。' },
+      { prompt: '针对场景 C（470 µF 载板电容在 0.1 ms 硬启触发 2.0 A 限流），最规范的工程修改是？', options: ['拆掉 R_FS 保护电阻并把限流直接关闭', '把 DPS 设定电压临时提高到 2.5 V 加速充电', '延长软启动斜坡时间（如 2 ms 使浪涌 < 0.5 A）并匹配大容性补偿档'], expected: 2, hint: '计算 I = C × dV/dt 并核对大电容环路稳定性。', reason: '2 ms 爬坡仅需 470 µF×1.8 V/2 ms = 0.423 A 浪涌，配合高容补偿档可平滑单调启动且不丧失限流保护。' },
+    ],
+    investigation: {
+      probes: [
+        { point: '场景 B 中读取 DPS 板载 Sense 断线比较器标志', reading: 'SENSE_OPEN_FLAG = 1，且实测 FORCE_H=1.800 V、FORCE_H 端与远端 SENSE_H 间开路，确认第 3 根 Sense 针卡滞未触及焊盘。' },
+        { point: '将场景 C 软启设为 2.0 ms 并切至 500 µF 补偿档（模拟）', reading: '上电峰值电流降至 0.45 A，无过冲、无振铃，2.1 ms 内平稳建立 1.800 V。' },
+      ],
+      record: ['四线全回路压降与摆幅余量表', 'R_FS 保护下断针故障签名', '470 µF 软启斜率与补偿验证'],
+    },
+    handoff: '交四线 DPS 阻抗预算表、断针故障鉴别步骤及 470 µF 容性负载上下电时序核对单。',
+    challenge: '若载板老化使 R_F + R_G 从 0.30 Ω 升至 0.85 Ω，重算 1.50 A 满载所需功放输出电压，判断是否触及 3.00 V 摆幅天花板。',
+    keywords: 'ATE DPS 被测件电源 Remote Sense 保护电阻 R_FS 压差 容性补偿 软启动 时序 AD5560',
+  },
+  {
+    id: 'ate-4q-pmu',
+    group: 'ate-digital',
+    title: '四象限 PMU：Source/Sink 功率耗散与 Compliance 钳位判读',
+    phase: '四象限 PMU',
+    lesson: 's7-3',
+    minutes: 35,
+    task: '题设：某 ATE 四象限线性 PMU 采用 ±12.0 V 互补功放级供电，规定电流 +I 为从 PMU 流出进入 DUT（Source），−I 为从 DUT 灌入 PMU（Sink）。下表列出三个模拟测试工步（忽略微小静态电流，数据均为离线模拟）。请核算吸收态热耗、钳位后真实电流并排查测试程序漏洞。',
+    designGuide: {
+      scope: '线性四象限 PMU 静态能量流、输出级晶体管热耗与 FVMI/FIMV Compliance 钳位模型；多量程切换瞬态毛刺与保护环漏电需另行建板级验证。',
+      path: 'DAC (V_SET/I_SET/CLAMP) → 双闭环控制 (FV/FI + Compliance) → ±12 V 互补 Class-AB 输出级 → 多档 R_SH → Force/Sense → DUT。',
+      nodeTable: [
+        { node: 'V_SUP±', signal: '功放正负主电源轨', nominal: '+12.0 V / −12.0 V', note: '直接决定各象限输出管压差与热耗' },
+        { node: 'FORCE', signal: 'PMU 激励端口', nominal: '±10 V, ±200 mA', note: '+I=Source(流出)，−I=Sink(吸收)' },
+        { node: 'COMP_FLAG', signal: '硬件钳位报警标志', nominal: '0=正常 / 1=触发钳位', note: '每次测量必读，1 代表主激励量已失效' },
+        { node: 'ADC_V/I', signal: '双路同步回读', nominal: '实测 V_DUT 与 I_DUT', note: '算阻值必须用实测对而非编程设定值' },
+      ],
+      parts: [
+        { ref: 'Q_TOP / Q_BOT (±12 V 功放)', connection: '互补线性输出级分别接 +12 V 与 −12 V', role: 'Q1/Q2 输出正电流走 Q_TOP，Q3/Q4 吸收负电流走 Q_BOT。', selection: '按最恶劣 Q2/Q4 吸收压差 (|V_OUT| + |V_SUP|) × |I| 核对封装热阻与直流 SOA。', failure: '仅按 Q1 源出功率选散热片会在 Q4 给 5 V LDO 当电子负载时迅速热关断或烧管。' },
+        { ref: 'CLAMP_V / CLAMP_I', connection: '与主控环路并联的独立钳位误差放大器', role: '在 FIMV 限制最高/最低电压、在 FVMI 限制最大正负电流，并实时输出 COMP_FLAG。', selection: '按 DUT 最大安全输入耐压与最大允许短时电流留 ≥20% 保护裕量设定钳位门限。', failure: '钳位门限设错或软件不查 COMP_FLAG 会造成器件过压或严重误判。' },
+        { ref: 'R_SH_RANGE', connection: '串联多档分流电阻网络（如 10 Ω / 1 kΩ / 100 kΩ）', role: '覆盖 nA 到百 mA 宽动态电流测量与反馈控制。', selection: '选用低温漂（≤25 ppm/°C）精密电阻，满量程压降控在 0.2~1.0 V 并按 I²R 降额 50%。', failure: '带载热切小电流大阻值档会瞬间炸毁分流电阻或打穿仪表放大器。' },
+      ],
+      states: [
+        { name: 'Q1 正向 Source (+5 V, +100 mA)', expected: 'P_DUT=+0.50 W，Q_TOP 压差 12−5=7 V，P_PMU=0.70 W。', check: '确认功率流向由 PMU 流向 DUT，温升温和。' },
+        { name: 'Q4 正向 Sink (+5 V, −100 mA)', expected: 'P_DUT=−0.50 W（PMU 吸收），Q_BOT 压差 5−(−12)=17 V，P_PMU=1.70 W！', check: '对比 Q1 与 Q4 壳温，验证散热器按最坏 1.70 W 设计。' },
+        { name: 'FIMV 触发电压 Compliance', expected: '设 +10 mA、限压 +3.30 V 测 10 kΩ 开路脚：电压锁 3.30 V，实测电流 0.33 mA，COMP_FLAG=1。', check: '程序检查 COMP_FLAG 并用 3.30 V / 0.33 mA = 10 kΩ 准确判高阻开路。' },
+      ],
+      acceptance: [
+        '绘制四象限符号与功放压差热耗对照表，明确标注 Q2/Q4 最恶劣耗散点与 SOA 裕量。',
+        '设计防误判测试脚本伪代码：所有 FVMI/FIMV 步必须先查 COMP_FLAG 再计算特征参数。',
+        '列出多量程切换安全序列（归零 → 切档 → 延时建立 → 施加新激励）。',
+      ],
+      sources: [
+        { title: 'ADI AD5522 Quad PPMU Datasheet (4-Quadrant Clamp & Architecture)', url: 'https://www.analog.com/en/products/ad5522.html' },
+        { title: 'Tektronix / Keithley 4-Quadrant SMU Operation & Power Dissipation', url: 'https://www.tek.com/en/documents/application-note/four-quadrant-operation-of-a-source-measure-unit' },
+      ],
+    },
+    headers: ['模拟工步', 'PMU 模式与设定', '象限与负载', '模拟实测 V / I / COMP'],
+    rows: [
+      ['工步 1 · Q4 当电子负载', 'FIMV: I=−100 mA, Clamp ±8 V', 'Q4: DUT 稳定输出 +5.00 V', '+5.00 V / −100 mA / COMP=0'],
+      ['工步 2 · FIMV 测高阻脚', 'FIMV: I=+10 mA, Clamp +3.30 V', 'Q1: DUT 等效 10 kΩ', '+3.30 V / 待计算 / COMP=1'],
+      ['工步 3 · 漏判高阻故障', '软件未读 COMP，按 3.30 V/10 mA 算', '实为 10 kΩ 虚焊脚', '误算出 330 Ω 判 PASS!'],
+    ],
+    steps: [
+      '工步 1：电流 −100 mA 为吸收态（Q4），流经下管从 +5.00 V 下泄到 −12.0 V 负轨，压差 = 5.0 − (−12.0) = 17.0 V。',
+      '工步 2：10 mA × 10 kΩ = 100 V 远超 +3.30 V 钳位，电压环强制稳在 +3.30 V，实测电流 = 3.30 V / 10 kΩ。',
+      '工步 3：定位为什么虚焊高阻芯片被测试程序错放通过，提出不可绕过的代码与硬件双防线。',
+    ],
+    checks: [
+      { prompt: '工步 1（Q4 吸收 −100 mA @ +5.00 V，±12 V 供电）时，PMU 内部下管耗散功率是多少？', unit: 'W', expected: 1.70, tolerance: 0.01, hint: '下管连接 +5.0 V 输出与 −12.0 V 负轨，总压差 17 V。', reason: 'P_PMU = (5.0 − (−12.0)) × 0.10 = 1.70 W（远大于负载功率 0.50 W）。' },
+      { prompt: '工步 2 触发 +3.30 V 电压钳位后，流过 10 kΩ 负载的真实电流是多少？', unit: 'mA', expected: 0.33, tolerance: 0.005, hint: '电压被钳在 3.30 V，按欧姆定律求电流并换算 mA。', reason: 'I_actual = 3.30 V / 10 kΩ = 0.33 mA，远小于设定 10 mA。' },
+      { prompt: '如何从根本上杜绝工步 3 把虚焊高阻脚误判为 330 Ω 合格品？', options: ['强制程序检查 COMP_FLAG 标志，并使用同步实测 V 与实测 I 计算阻抗', '取消电压 Compliance 限值让 PMU 强行推到 100 V', '改用更高功率的散热器降低功放温升'], expected: 0, hint: '错误根源是把已失效的“设定值”当成“真实值”参与运算。', reason: '只要同时校验 COMP_FLAG=0 并用实测 V/实测 I 计算，一旦触发钳位立刻拦截或准确报出 10 kΩ 开路异常。' },
+    ],
+    investigation: {
+      probes: [
+        { point: '在工步 1 改测 Q1 正向 Source（+5.0 V, +100 mA）对比热耗', reading: 'Q1 上管压差仅 12−5 = 7.0 V，热耗 0.70 W；证实同样 5 V/100 mA 在 Q4 吸收态热应力翻倍以上！' },
+        { point: '读取工步 2 硬件状态寄存器与 ADC 电流回读', reading: 'STATUS.VCLAMP = 1，ADC_I = 0.330 mA；据此准确识别高阻异常并触发拦截。' },
+      ],
+      record: ['四象限压差与 SOA 校核表', 'COMP_FLAG 软件防呆检查清单', '多量程无冲击切换步骤'],
+    },
+    handoff: '交四象限功率热耗表（含 Q1/Q4 对比）、Compliance 防呆逻辑以及安全换档时序说明。',
+    challenge: '若功放改用 ±15 V 供电并在 Q2（V_DUT = −6.0 V）以 +150 mA 吸收能量，求内部输出管耗散功率。',
+    keywords: 'ATE 四象限 PMU SMU Source Sink 功率 SOA Compliance 钳位 FVMI FIMV AD5522',
+  },
+  {
+    id: 'ate-digital-vector',
+    group: 'ate-digital',
+    title: '数字测试向量：Setup/Hold 时序预算、Strobe 与 Shmoo 定界',
+    phase: '数字测试向量',
+    lesson: 's7-4',
+    minutes: 30,
+    task: '题设：某 50 MHz 同步数字接口测试周期 T_cyc = 20.0 ns。时钟引脚用 RZ 格式，上升沿设在 t_clk = 10.0 ns（下降 15.0 ns）；输入数据引脚用 NRZ 格式，边沿设在 t_data = 2.0 ns。经载板实测校准前存在残余偏斜：时钟通道偏斜 −0.4 ns（偏早），数据通道偏斜 +0.8 ns（偏晚）。输出脚 DUT 传播延时 t_co(max) = 6.5 ns，路径往返总延时（时钟去程+数据回程）t_rt = 2.2 ns，机台定时精度护带 ±0.5 ns。下表均为模拟向量与 Shmoo 扫描结果。',
+    designGuide: {
+      scope: '单周期同步数字向量时序预算（NRZ/RZ/Edge Strobe）与二维 Shmoo 故障定界模型；源同步 DDR 双沿捕获需另行建动态时钟跟踪模型。',
+      path: 'Pattern Memory → Timing Formatter (NRZ/RZ) → DCL Driver → Loadboard (Skew) → DUT → Loadboard (Return) → DCL Comparator (Strobe @ t_stb) → Fail Catch RAM。',
+      nodeTable: [
+        { node: 'CLK_PIN', signal: 'RZ 时钟激励', nominal: 't_rise=10.0 ns, skew=−0.4 ns', note: '实际 9.6 ns 抵达 DUT 时钟脚' },
+        { node: 'DATA_IN', signal: 'NRZ 数据输入', nominal: 't_edge=2.0 ns, skew=+0.8 ns', note: '实际 2.8 ns 稳定于 DUT 输入脚' },
+        { node: 'DATA_OUT', signal: 'DUT 同步输出', nominal: 't_co≤6.5 ns, t_rt=2.2 ns', note: '经往返延时叠加后送回比较器' },
+        { node: 'CMP_STB', signal: '比较采样沿', nominal: '须落于有效数据眼内且 <20 ns', note: '过早采到旧拍，过晚跨进下周期' },
+      ],
+      parts: [
+        { ref: 'Timing Formatter', connection: '将 0/1/L/H/Z 向量符号与周期边沿集合成物理驱动波形', role: '生成 NRZ 数据与 RZ/RO 时钟脉冲并控制驱动/三态切换时刻。', selection: '核对最小边沿分辨率（典型 10~50 ps）与整体定时精度（EPA）。', failure: '波形格式误选（如把数据错选成 RZ）导致后半拍归零违反 Hold 时间。' },
+        { ref: 'Loadboard Trace', connection: '连接机台 Pogo 与 DUT 插座的 50 Ω 通道组', role: '传递高速脉冲；长度差直接转化为不可忽视的物理 Skew。', selection: '同组按飞行时间等长并在软件加载 TDR Deskew 补偿。', failure: '未补偿往返飞行时间会导致高频 Compare Strobe 误采样旧数据。' },
+        { ref: 'Strobe Comparator', connection: '在 t_stb 瞬间（或窗口）锁存双比较器 H/L/Z 结果', role: '把连续模拟波形判定为 Pass/Fail 写入 Fail RAM 生成 Shmoo 图。', selection: '按目标速率核对比较器定时精度（EPA ≤ ±500 ps）及 Window Strobe 最小窗宽。', failure: 'Strobe 设在数据跳变过渡区会呈现随机偶发 FAIL。' },
+      ],
+      states: [
+        { name: '输入建立/保持验证', expected: '有效 t_su = 9.6 − 2.8 = 6.8 ns，满足 DUT 要求 t_su_min = 3.0 ns（留 3.8 ns 裕量）。', check: '向前移动 t_data 扫出实测失效边缘验证 DUT 真实 t_su。' },
+        { name: '输出安全比较采样', expected: '最早安全 Strobe = 10.0 + 6.5 + 2.2 + 0.5 = 19.2 ns（距周期末 20.0 ns 余量 0.8 ns）。', check: '若实测需 >20 ns 才能稳定，须改用下一周期采样或缩短载板走线。' },
+        { name: 'Shmoo 二维排故', expected: 'X 轴扫 Strobe、Y 轴扫 VOH/VDD，一眼剥离时序边界与电平驱动故障。', check: '分别冻结电压扫时间、冻结时间扫电压交叉印证。' },
+      ],
+      acceptance: [
+        '交 50 MHz 周期波形图，清晰标出 t_data、t_clk、双边 Skew、t_co、t_rt 与安全 Strobe 窗。',
+        '列出三类典型 Shmoo 失败图形（仅时间边界移位 / 仅电压阈值收缩 / 全红死锁）对应的物理根因。',
+        '制定双向 IO 切换防顶牛 Turnaround 保护间隔与回归验证方案。',
+      ],
+      sources: [
+        { title: 'NI Digital Pattern Editor · Timing Sets, Formats & Shmoo Analysis', url: 'https://www.ni.com/docs/en-US/bundle/digital-pattern-editor/page/timing.html' },
+        { title: 'NI PXIe-6570 Digital Pattern Architecture & Timing Accuracy', url: 'https://www.ni.com/docs/en-US/bundle/pxie-6570-specs/page/specs.html' },
+      ],
+    },
+    headers: ['模拟测试项', '条件设定', '原始 Strobe / 阈值', '模拟 Shmoo 现象'],
+    rows: [
+      ['输入 Setup 裕量', 'T=20 ns, CLK=10.0 ns(−0.4), DATA=2.0 ns(+0.8)', 'DUT 要求 t_su ≥ 3.0 ns', '待计算有效 t_su'],
+      ['输出 Compare 定位', 't_co(max)=6.5 ns, t_rt=2.2 ns, EPA=±0.5 ns', '原设 t_stb=17.5 ns 报 FAIL', '待计算最早安全 t_stb'],
+      ['异常 Shmoo 样本', '固定 VOH=2.4 V 扫 t_stb 17→19.5 ns', '17.5 ns FAIL → 19.3 ns PASS', '降 VOH 至 1.8 V 在 17.5 ns 仍 FAIL'],
+    ],
+    steps: [
+      '计算有效 Setup：用时钟实际到达时刻（10.0 − 0.4）减去数据实际到达时刻（2.0 + 0.8）。',
+      '计算最早安全比较 Strobe：把时钟起点、DUT 最坏输出延时、往返路径延时与机台正向定时误差护带依次累加。',
+      '结合模拟 Shmoo 现象（降 VOH 无效、延后 Strobe 立刻转 PASS）定界故障机制。',
+    ],
+    checks: [
+      { prompt: '计入两条通道的残余偏斜后，DUT 端实际有效建立时间 t_su 是多少？', unit: 'ns', expected: 6.8, tolerance: 0.05, hint: '(10.0 − 0.4) − (2.0 + 0.8)。', reason: '时钟 9.6 ns 到达、数据 2.8 ns 到达，实际 t_su = 6.8 ns，远高于 3.0 ns 要求。' },
+      { prompt: '计入 t_co(max)、往返延时与 0.5 ns 护带后，最早安全 Compare Strobe 时刻是多少？', unit: 'ns', expected: 19.2, tolerance: 0.05, hint: '10.0 + 6.5 + 2.2 + 0.5。', reason: '10.0 + 6.5 + 2.2 + 0.5 = 19.2 ns。原程序把 Strobe 设在 17.5 ns，提前采在了数据尚未稳定的区间！' },
+      { prompt: '对照第三行模拟 Shmoo 现象，原测试在 17.5 ns 报错的根本原因是？', options: ['针床接触电阻过高引起输出电压幅值衰减', 'Compare Strobe 设定过早未计入往返延时与 t_co，属时序设置错误', 'DUT 输出引脚存在硬对地短路或开路'], expected: 1, hint: '降 VOH 毫无改善，仅把 Strobe 推迟到 19.3 ns 就完全 PASS。', reason: '电平幅值与逻辑本身无故障，纯粹是 17.5 ns 早于 19.2 ns 最早稳定时刻，修正 Timing Set 并做 Deskew 即可恢复全 PASS。' },
+    ],
+    investigation: {
+      probes: [
+        { point: '用 1 GHz 有源探头在比较器输入端抓输出眼图（模拟记录）', reading: '数据在 18.7 ns 才稳定跨过 VOH=2.40 V；17.5 ns 正落在上一拍尾沿与上升斜坡交界。' },
+        { point: '执行载板 TDR Deskew 后重跑 50 MHz 向量', reading: '将 Strobe 调至 19.3 ns 后全批次 50 颗良片 100% PASS，无偶发失败。' },
+      ],
+      record: ['含偏斜的 Setup/Hold 与 Compare 预算表', 'Shmoo 二维定界截图/记录', '修正前后 50 MHz 良片复测记录'],
+    },
+    handoff: '交完整 20 ns 周期时序预算、Shmoo 定界结论与修正后的 Timing Set 参数表。',
+    challenge: '若将测试频率提到 62.5 MHz（T_cyc = 16.0 ns）而 t_co 与 t_rt 不变，19.2 ns 已超出本周期，如何在 ATE 测试程序中安全完成 Compare？',
+    keywords: 'ATE 数字测试向量 Vector NRZ RZ Strobe Setup Hold Skew Shmoo 时序 眼图',
+  },
+  {
+    id: 'ate-channel-cal',
+    group: 'ate-digital',
+    title: 'ATE 通道校准：DC 两点校正、TDR Deskew 与重复性护带',
+    phase: '通道校准与偏斜',
+    lesson: 's7-5',
+    minutes: 30,
+    task: '题设：对某新建 ATE 载板在 Pogo 针尖校准面执行端到端校准（均为模拟数据）。① DC 通道用溯源标准源输入 0.000 V 原始读数 +0.008 V，输入 4.000 V 原始读数 +4.028 V；② 空插座开路 TDR 测得通道 A 往返反射 3.20 ns、通道 B 往返反射 3.84 ns；③ 校准后对稳定金板重复采样 30 次测得 2.000 V 通道标准差 σ = 0.40 mV（规格窗 2.000 V ± 20 mV）。',
+    designGuide: {
+      scope: '线性两点直流校准、开路 TDR 单程偏斜提取与基于 6σ 重复性的简单护带评估；不包含多温区多项式拟合与双侧完整 GUM 合成不确定度展开。',
+      path: '溯源校准标准件 / 开路校准面 (Socket 针尖) → Loadboard → Pogo → ATE 通道板 → 校准系数表 (Gain/Offset/Deskew) → 独立校验点验证。',
+      nodeTable: [
+        { node: 'CAL_PLANE', signal: '针尖校准参考面', nominal: '紧贴 DUT 接触面', note: '包含载板走线、继电器与针座误差' },
+        { node: 'DC_COEFF', signal: '两点直流校正参数', nominal: 'b=+8 mV, m=1.0050', note: 'V_cal = (V_raw − b) / m' },
+        { node: 'TDR_SKEW', signal: '开路往返反射差', nominal: 'Δt_RT = 640 ps', note: '单程 Deskew = Δt_RT / 2 = 320 ps' },
+        { node: 'REPEAT_6S', signal: '30 次重复性 6σ', nominal: '2.40 mV (占公差 6%)', note: '<10% 判定测试系统重复性合格' },
+      ],
+      parts: [
+        { ref: 'CAL_STD (DC 标准源)', connection: '在载板校准插座接入已知 0 V 短路与 4.000 V 基准', role: '提供远高于通道精度的溯源标尺（通常 ≥4:1 精度比 TAR）。', selection: '选用有效计量周期内、精度优于被校通道 ≥4 倍（TAR ≥ 4:1）的标准源与低热电动势短接件。', failure: '基准源自身超期漂移会把整块通道板集体拉偏。' },
+        { ref: 'TDR_OPEN (空插座开路)', connection: '拆下 DUT 使针尖呈 Γ=+1 开路全反射', role: '精确量取每条通道的真实物理往返传播时间，自动消除板长差。', selection: '确保插座彻底清空、Pogo 针完全弹起，阶跃边沿上升时间小于目标分辨力（典型 ≤500 ps）。', failure: '误插着 DUT 跑开路 TDR 会因芯片电容改变反射波形算错偏斜。' },
+        { ref: 'GOLDEN_UNIT (复验金板)', connection: '校准完成后独立放上金板做中间点与 30 次重复性抽检', role: '独立验证校准残差与统计稳定性，避免“用校准点自证合格”的假象。', selection: '挑选温漂低、经计量室标定的稳定金板，覆盖 25%/50%/75% 中间校验点。', failure: '不做独立中间点与重复性核查，无法发现接触松动或非线性故障。' },
+      ],
+      states: [
+        { name: '直流两点线性校准', expected: 'b=+0.008 V，m=1.0050；2.018 V 原始读数校正回 2.0000 V。', check: '在独立校验点 1.000 V / 2.500 V 复测残差应 < ±1 mV。' },
+        { name: '开路 TDR Deskew 对齐', expected: '通道 B 比 A 单程慢 320 ps，写回 Deskew 后两通道针尖边沿对齐至 ±20 ps。', check: '切忌把 640 ps 往返差直接当单程值写入！' },
+        { name: '重复性与护带评审', expected: '6σ = 2.40 mV 占 ±20 mV（总宽 40 mV）的 6.0%，结合系统残差收紧产线护带。', check: '若热机前后 σ 暴增或均值漂移，查温漂预热时间与插座弹力。' },
+      ],
+      acceptance: [
+        '交 DC 两点校准系数表、独立中间点校验残差记录及校准失效周期建议。',
+        '交 TDR 往返与单程偏斜换算表，明确标注驱动提前与比较延后的符号方向。',
+        '交 30 次金板重复性均值、标准差 σ、%GR&R 占比及护带收紧建议。',
+      ],
+      sources: [
+        { title: 'JCGM 100:2008 (GUM) Uncertainty & Guardbanding Guide', url: 'https://www.bipm.org/en/publications/guides' },
+        { title: 'NI PXIe-6570 TDR Deskew & Timing Calibration', url: 'https://www.ni.com/docs/en-US/bundle/pxie-6570-specs/page/specs.html' },
+      ],
+    },
+    headers: ['校准项目', '标准输入 / 通道', '原始模拟读数', '目标 / 说明'],
+    rows: [
+      ['DC 零点校准', '0.000 V 短路', '+0.008 V', '偏置 b = +0.008 V'],
+      ['DC 满度校准', '4.000 V 基准', '+4.028 V', '斜率 m = 1.0050'],
+      ['DC 中间点校验', '未知 DUT 读数', '+2.018 V', '求校正后真值'],
+      ['TDR 偏斜测量', '通道 A / 通道 B (开路)', '3.20 ns / 3.84 ns', '求单程 Deskew (ps)'],
+    ],
+    steps: [
+      'DC 校正：先算斜率 m = (4.028 − 0.008) / 4.000 = 1.0050，再对原始读数 2.018 V 代入 (V_raw − b) / m。',
+      'TDR 偏斜：开路反射经历去程与回程两倍路径，单程延时差 Δt = (3.84 − 3.20) / 2 ns，再换算为 ps。',
+      '重复性判读：对比冷机校准后升温漂移或把往返 TDR 误当单程的异常征兆，选出正确复验动作。',
+    ],
+    checks: [
+      { prompt: '按上述两点校准系数，原始读数 2.018 V 校正后的电压是多少？', unit: 'V', expected: 2.000, tolerance: 0.002, hint: '(2.018 − 0.008) / 1.0050。', reason: '(2.018 − 0.008) / 1.0050 = 2.0000 V。系统性零点与比例误差被线性扣除。' },
+      { prompt: '通道 B 相对通道 A 的单程时间偏斜 Deskew 应补偿多少 ps？', unit: 'ps', expected: 320, tolerance: 1, hint: '往返时间差除以 2，1 ns = 1000 ps。', reason: '(3.84 − 3.20) / 2 = 0.32 ns = 320 ps。直接填 640 ps 会造成 2 倍反向过补！' },
+      { prompt: '某工程师刚开机 1 分钟就完成校准，半小时后金板读数整体漂移 +4 mV 且单次抖动正常，应优先采取哪项？', options: ['把产品规格上下限各放宽 10 mV', '放弃 DC 校准改用软件取平均值', '规定机台充分预热至热稳态后重新校准，并在护带中计入残余温漂'], expected: 2, hint: '整体单向偏移（非随机抖动增大）指向机箱热平衡漂移。', reason: '冷机校准未等基准与功放热稳定必然引起系统零点/增益温漂；规范预热后重校并用金板复验趋势才是正道。' },
+    ],
+    investigation: {
+      probes: [
+        { point: '对预热 30 分钟后的金板连续采样 30 次（模拟统计）', reading: '均值 2.0002 V，σ = 0.40 mV，6σ = 2.40 mV（仅占 ±20 mV 规格窗 6.0%），重复性与残差均达标。' },
+        { point: '用外部高速示波器直接探针比对 A/B 针尖边沿', reading: '写入 320 ps Deskew 后两针尖 50% 跳变沿对齐误差收敛至 18 ps。' },
+      ],
+      record: ['DC 两点系数与独立校验残差', 'TDR 往返/单程 Deskew 换算表', '30 次重复性 σ 与护带报告'],
+    },
+    handoff: '交校准面说明、DC/TDR 计算表、热平衡预热规程及 30 次金板重复性护带结论。',
+    challenge: '若随机噪声恶化使 σ 从 0.40 mV 升至 1.50 mV，重算 6σ 占 40 mV 规格总宽的比例，评估是否还满足 <10% 的优秀测量系统能力要求。',
+    keywords: 'ATE 校准 Calibration 零点 增益 TDR Deskew 偏斜 重复性 GRR 护带 Guardband',
+  },
+  {
+    id: 'ate-os-contact',
+    group: 'ate-digital',
+    title: '开短路与接触检测（OS Continuity）：激励、限值与三步定界',
+    phase: '开短路与接触检测',
+    lesson: 's7-6',
+    minutes: 30,
+    task: '题设：对一颗 3.3 V CMOS 被测芯片跑标准对地 Open/Short 接触检测。所有 VDD 电源轨预先置 0.00 V 接地；PPMU 对待测引脚强制负向电流 I_FORCE = −200 µA，电压钳位 V_CLAMP = −2.00 V。健康下 ESD 二极管正向压降 −0.62 V，判定合格窗 [−0.90 V, −0.30 V]。下表列出四类模拟异常读数（均为教学模拟，请结合空插座与金片复测完成定界）。',
+    designGuide: {
+      scope: '基于 CMOS 引脚下 ESD 保护二极管的负向小电流 Continuity 检测与故障定界模型；无上 ESD 二极管的 5V-Tolerant / 开漏脚与模拟高压脚须按器件手册单独配置模板。',
+      path: 'DUT_VDD(=0 V) → GND → DUT 下 ESD 二极管(正偏 −0.62 V) → DUT 引脚 → Socket/Pogo(R_contact) → Loadboard → PPMU (I=−200 µA, Clamp −2.00 V)。',
+      nodeTable: [
+        { node: 'DUT_VDD', signal: '芯片供电轨', nominal: '强制 0.00 V 接地', note: 'OS 测试前必须断电泄放归零' },
+        { node: 'PIN_OK', signal: '正常接触引脚', nominal: '−0.62 V ∈ [−0.90, −0.30]', note: '下 ESD 保护管正偏导通' },
+        { node: 'PIN_DIRTY', signal: '脏针高阻接触', nominal: '−0.62 − I×R_contact', note: '−0.90 ~ −1.50 V 提示氧化/虚接' },
+        { node: 'PIN_OPEN/SH', signal: '开路 / 短路', nominal: '−2.00 V(钳位) / ≈0 V(短路)', note: '须结合空插座+金片定界夹具/载板/DUT' },
+      ],
+      parts: [
+        { ref: 'DUT 下 ESD 二极管', connection: '片内阳极接 VSS/GND、阴极接信号引脚', role: '提供稳定可重复的 −0.55~−0.70 V 导通特征，充当免供电物理接触凭证。', selection: '核对芯片手册 ESD 结构，区分普通 CMOS 脚与特殊高压/5V 容忍脚。', failure: '芯片封装虚焊或内部金线断裂会使引脚读数直接撞至 −2.00 V 钳位。' },
+        { ref: 'PPMU (FIMV 负流源)', connection: '强制 −200 µA 且钳压 −2.00 V 接向待测引脚', role: '既提供足够稳定偏置又严防大电流触发寄生闩锁或高压击穿开路引脚。', selection: '典型 −100~−500 µA，钳位 ±1.5~±2.0 V，绝不盲目用 10 mA+ 冲针！', failure: '激励极性错设正流会在无上二极管脚上全报假开路。' },
+        { ref: 'Socket / Pogo 针', connection: '载板焊盘与芯片引脚间的机械弹性接触点', role: '正常接触电阻 < 100 mΩ（200 µA 下压降仅 20 µV 可忽略）。', selection: '按引脚节距与插拔寿命选镀金低阻 Pogo（<100 mΩ），建立每 5~10 万次清洁/更换周期。', failure: '助焊剂/锡渣氧化使 R_contact 飙至 kΩ 级，把读数拉偏出 −0.90 V 下限。' },
+      ],
+      states: [
+        { name: '健康接触与无桥连', expected: '读数集中于 −0.62 V ± 0.05 V，空插座全部顶在 −2.00 V。', check: '每次换批先跑空插座 + 金片确认夹具本底健康。' },
+        { name: '脏针高阻接触', expected: 'R_contact = 1.5 kΩ 时叠加 −0.30 V 附加压降，读数偏至 −0.92 V 超限报警。', check: '清洗/更换 Pogo 后金片读数立即回弹至 −0.62 V。' },
+        { name: '载板/插座硬短路定界', expected: '取下 DUT 跑空插座，短路脚依然读出 −4 mV（未回弹至 −2.00 V），100% 锁定夹具/载板故障。', check: '离线查继电器粘连、插座底部锡渣与载板桥连。' },
+      ],
+      acceptance: [
+        '交 OS Continuity 连接路径表与四类典型读数判定区间（短路 / 正常 / 高阻脏针 / 开路钳位）。',
+        '列出激励电流与钳位电压选择理由（防闩锁、防高压损坏、兼容 5V-Tolerant 引脚说明）。',
+        '画出“空插座 → 金片 → 换工位复测”三步故障定界决策树。',
+      ],
+      sources: [
+        { title: 'Keithley / Tektronix Contact Check & Continuity Testing Application Note', url: 'https://www.tek.com/en/documents/application-note/contact-check-and-continuity-testing' },
+        { title: 'ADI AD5522 Continuity Testing with PPMU', url: 'https://www.analog.com/en/products/ad5522.html' },
+      ],
+    },
+    headers: ['模拟异常引脚', '插 DUT 读数', '空插座读数', '换金片读数'],
+    rows: [
+      ['Pin 3 (脏针模拟)', '待计算 (R_c=1.5 kΩ)', '−2.000 V (钳位)', '−0.920 V (仍偏负)'],
+      ['Pin 7 (20 Ω 桥连)', '待计算 (mV)', '−0.004 V (仍短路!)', '−0.004 V'],
+      ['Pin 12 (芯片断线)', '−2.000 V (钳位)', '−2.000 V (钳位)', '−0.620 V (正常)'],
+    ],
+    steps: [
+      'Pin 3：−200 µA 流过 1.5 kΩ 接触电阻产生 −0.30 V 压降，叠加下 ESD 二极管 −0.62 V 得出总读数。',
+      'Pin 7：−200 µA 流过 20 Ω 短路桥连产生 V = −0.0002 × 20 = −0.004 V（即 −4 mV），且空插座读数丝毫未变！',
+      '横向对比空插座与金片读数，把 Pin 3、Pin 7、Pin 12 分别精准归属到 Pogo 针、载板/插座与 DUT 本体。',
+    ],
+    checks: [
+      { prompt: 'Pin 3 存在 1.5 kΩ 脏针接触电阻（健康二极管 −0.62 V），−200 µA 下读数是多少？', unit: 'V', expected: -0.92, tolerance: 0.01, hint: '−0.62 V 再减去 0.0002 A × 1500 Ω。', reason: '−0.62 − 0.2 mA × 1.5 kΩ = −0.92 V，越过 −0.90 V 门限，精准暴露接触污染。' },
+      { prompt: 'Pin 7 对地存在 20 Ω 硬桥连时，−200 µA 下读数为多少 mV？（带负号）', unit: 'mV', expected: -4, tolerance: 0.2, hint: '−0.2 mA × 20 Ω，单位 mV。', reason: '−0.0002 A × 20 Ω = −0.004 V = −4 mV，远小于 −300 mV 短路判据。' },
+      { prompt: '综合三列模拟读数，对 Pin 7 与 Pin 12 的准确故障定界是？', options: ['Pin 7 属载板/插座/继电器短路故障；Pin 12 属被测 DUT 本体开路故障', 'Pin 7 与 Pin 12 均属于待测批次芯片不良', 'Pin 7 只需把电流增大到 −5 mA 即可修复；Pin 12 属插座坏'], expected: 0, hint: '看空插座状态下 Pin 7 是否仍然短路，看放金片后 Pin 12 是否立刻恢复正常。', reason: '空插座无芯片时 Pin 7 仍读 −4 mV 证明短路在载板/插座/继电器；Pin 12 换金片即恢复 −0.62 V 证明故障随原 DUT 芯片走。' },
+    ],
+    investigation: {
+      probes: [
+        { point: '清洗并更换 Pin 3 Pogo 针后复测金片', reading: 'Pin 3 由 −0.920 V 恢复至 −0.622 V，证实脏针污染已彻底清除。' },
+        { point: '断开 Pin 7 载板通道继电器查两端阻值（离线）', reading: '插座侧第 7 脚焊盘与邻近 GND 过孔间发现微小焊锡桥（约 20 Ω），清理后空插座恢复 −2.000 V 开路钳位。' },
+      ],
+      record: ['四类 OS 读数区间与激励限值表', '空插座 + 金片三步定界矩阵', '清洁/返修后全引脚复验记录'],
+    },
+    handoff: '交 OS 激励与保护规范表、脏针与短路定量算例、三步定界记录单及复验通过证据。',
+    challenge: '如果某引脚是无上 ESD 二极管的 5 V 容忍开漏脚，说明跑 −200 µA 对地 OS 与跑 +200 µA 对 VDD OS 分别会出现什么读数。',
+    keywords: 'ATE OS Open Short Continuity 开短路 接触检测 ESD 二极管 限压 夹具 载板 DUT 定界',
+  },
+];

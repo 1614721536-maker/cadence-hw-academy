@@ -43,6 +43,8 @@ import {
   splitCompositeRefDes,
 } from '../data/compositePartValues';
 import { buildCompositeQueryTokens, type SvgPartBounds } from '../utils/compositeHighlight';
+import { getCompositePartDeepInfo } from '../utils/compositeTutor';
+import { COMPOSITE_SOURCES } from '../data/compositeTutorNotes';
 import { CompositeSchematic } from './diagrams/CompositeSchematics';
 import { RichText } from './RichText';
 
@@ -657,6 +659,83 @@ export const CompositeCircuitsView: React.FC<CompositeCircuitsViewProps> = ({
             onHighlightBounds={setPartBounds}
           />
         </div>
+
+        {/* Single-Source Interactive Per-Footprint Deep Inspector (synced with SVG & AI tutor) */}
+        {focusedPartRef && (() => {
+          const deepInfos = getCompositePartDeepInfo(active, focusedPartRef);
+          if (!deepInfos.length) return null;
+          return (
+            <div
+              className="card-elevated stack-sm"
+              data-testid="composite-single-part-deep-dive"
+              style={{ padding: '12px 14px', borderColor: 'var(--accent)' }}
+            >
+              <div className="flex-between flex-wrap" style={{ gap: '8px' }}>
+                <div style={{ fontWeight: 700, fontSize: '13px', color: 'var(--accent)' }}>
+                  单颗位号深度剖析（与离线/在线 AI 同源）
+                </div>
+                {onAskTutor && (
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() =>
+                      onAskTutor(
+                        '请讲清 ' + focusedPartRef + ' 的作用、取值、删掉的后果和测法。'
+                      )
+                    }
+                  >
+                    <MessageCircleQuestion size={13} />
+                    <span>向 AI 深挖 {focusedPartRef}</span>
+                  </button>
+                )}
+              </div>
+              <div className="stack-sm">
+                {deepInfos.map((info) => (
+                  <div
+                    key={`${active.id}-deep-${info.ref}`}
+                    className="stack-sm"
+                    style={{
+                      gap: '6px',
+                      paddingTop: deepInfos.length > 1 ? '6px' : 0,
+                      borderTop: deepInfos.length > 1 ? '1px solid var(--border)' : 'none',
+                    }}
+                  >
+                    <div className="flex-row flex-wrap" style={{ gap: '6px', alignItems: 'center' }}>
+                      <span className="badge badge-accent mono" style={{ fontWeight: 700 }}>
+                        {info.ref}
+                      </span>
+                      <strong style={{ fontSize: '13px' }}>{info.name}</strong>
+                      <span className="badge badge-green mono">{info.value}</span>
+                      {info.blockTag && (
+                        <span className="badge mono">
+                          {info.blockTag} · {info.blockTitle}
+                        </span>
+                      )}
+                    </div>
+                    <div className="grid-2" style={{ gap: '6px', fontSize: '12.5px', lineHeight: 1.6 }}>
+                      <div>
+                        <strong className="text-green">连接与工况：</strong>
+                        <span>{info.role}</span>
+                      </div>
+                      <div>
+                        <strong className="text-red">漏装 / 开路与故障后果：</strong>
+                        <span>{info.open}</span>
+                      </div>
+                      <div>
+                        <strong className="text-amber">选型计算与错值后果：</strong>
+                        <span>{info.change}</span>
+                      </div>
+                      <div>
+                        <strong className="text-accent">测点与预期值：</strong>
+                        <span>{info.observe}</span>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          );
+        })()}
       </div>
 
       {/* Active Trace Breakdown (visible across all tabs when a trace is selected) */}
@@ -1102,6 +1181,20 @@ export const CompositeCircuitsView: React.FC<CompositeCircuitsViewProps> = ({
                 );
               })}
             </div>
+            {COMPOSITE_SOURCES[active.id]?.length > 0 && (
+              <div
+                style={{
+                  fontSize: '12px',
+                  color: 'var(--muted)',
+                  paddingTop: '10px',
+                  borderTop: '1px solid var(--border)',
+                  lineHeight: 1.65,
+                }}
+              >
+                <strong style={{ color: 'var(--text)' }}>原厂参考资料与型号边界：</strong>
+                {COMPOSITE_SOURCES[active.id].join(' ｜ ')}
+              </div>
+            )}
           </div>
 
           <div style={{ display: 'flex', justifyContent: 'flex-end' }}>

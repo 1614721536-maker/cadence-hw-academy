@@ -15,9 +15,10 @@ import { COMPOSITE_CIRCUITS } from '../data/compositeCircuits';
 import { COMPOSITE_DESIGN_GUIDES } from '../data/compositeDesignGuides';
 import { SENIOR_TOPICS } from '../data/seniorTopics';
 import { LABS, labById, type LabDesignGuide } from '../data/engineeringLabs';
-import { normalizeValues, simulationById, simulationText } from '../data/simulations';
+import { normalizeValues, SIMULATIONS, simulationById, simulationText } from '../data/simulations';
 import type { SimulationValues } from '../data/simulationTypes';
 import { PROJECTS } from '../data/projects';
+import { PROJECT_FAULT_CASES } from '../data/projectFaultCases';
 import { ALLEGRO_CHEATS, DRC_ERRORS, ORCAD_CHEATS } from '../data/cheatsheet';
 import { BRINGUP_GUIDES } from '../data/bringup';
 import { COMPONENT_SELECTION_GUIDES } from '../data/componentSelection';
@@ -66,6 +67,9 @@ export interface StudyContext {
   compositeCircuitId?: CompositeCircuitId;
   seniorTopicId?: SeniorTopicId;
   projectId: string;
+  projectTab?: string;
+  faultCaseId?: string;
+  revealedFaultProbes?: string[];
   quizQuestionId?: string | null;
   cheatsheetTab?: CheatCategory;
 }
@@ -255,6 +259,7 @@ function labDesignNotes(guide: LabDesignGuide): string[] {
   return [
     guide.scope,
     guide.path,
+    ...(guide.nodeTable?.map(n => [n.node, n.signal, n.nominal, n.note].join(' · ')) ?? []),
     ...guide.parts.map(p => [p.ref, p.connection, p.role, p.selection, p.failure].join(' · ')),
     ...guide.states.map(state => [state.name, state.expected, state.check].join(' · ')),
     ...guide.acceptance,
@@ -372,6 +377,40 @@ export function resolveStudyContext(ctx: StudyContext, question = ''): ResolvedS
   }
   if (ctx.section === 'projects') {
     const project = PROJECTS.find((p) => p.id === ctx.projectId) ?? PROJECTS[0];
+    if (ctx.projectTab === 'practice' && ctx.faultCaseId) {
+      const fc = PROJECT_FAULT_CASES.find((c) => c.id === ctx.faultCaseId);
+      if (fc) {
+        const revealedSet = new Set(ctx.revealedFaultProbes ?? []);
+        const revealedLines = fc.probes
+          .filter((p) => revealedSet.has(p.id))
+          .map((p) => `- ${p.label}（${p.mode}，参考地 ${p.refGround}）：基线「${p.normalBaseline}」，模拟读数「${p.simulatedReading}」`);
+        const unrevealedNames = fc.probes
+          .filter((p) => !revealedSet.has(p.id))
+          .map((p) => `${p.label}（${p.mode}）`);
+        return {
+          title: `未知故障排故 · ${fc.code}`,
+          badge: `Level ${project.level} · 排故训练`,
+          summaryText: [
+            `【当前模式】Level ${project.level} 未知故障排故训练（${fc.code}：${fc.title}）`,
+            `【保密约束】严禁直接说出或泄露尚未被用户推导出的最终根因、标准答案或未测测点的模拟读数；仅基于已揭示测点按 ATE 排故思维引导下一步测量与排除逻辑！`,
+            `【故障现象】${fc.symptom}`,
+            `【测试条件】${fc.testCondition}`,
+            `【安全红线】${fc.safetyWarning}`,
+            revealedLines.length > 0
+              ? `【用户已读取的模拟测点】\n${revealedLines.join('\n')}`
+              : '【用户已读取的模拟测点】尚未测点，请先引导其从上游供电/关键分界点选择首批测点并预测正常基线。',
+            unrevealedNames.length > 0
+              ? `【尚未测量的候选测点名称（严禁剧透其读数）】${unrevealedNames.join('；')}`
+              : '【候选测点状态】全部候选测点均已读取，可引导用户梳理证据链与合规修复复验方案。',
+          ].join('\n'),
+          quickPrompts: [
+            '根据当前已测读数，哪些上游或下游假设已经被排除了？',
+            '下一步最值得测哪一个候选点？测之前应该预测什么健康基线？',
+            '本案例有哪些绝对不能踩的台架/联锁安全红线？',
+          ],
+        };
+      }
+    }
     const debugChecks = project.checklist.filter((c) => c.phase === '上电Debug').map((c) => c.text);
     const summaryLines = [
       `【当前实战项目】Level ${project.level}：${project.title}`,
@@ -488,7 +527,7 @@ export function resolveStudyContext(ctx: StudyContext, question = ''): ResolvedS
     title: 'Cadence 硬件学习平台全站知识',
     badge: '全局问答',
     summaryText:
-      '用户正在浏览 Cadence 硬件工程师学习平台（包含阶段 0-6 共 ' + LESSONS.length + ' 节课程、' + LABS.length + ' 项工程实训、50 套核心电路、12 套进阶整图与设计、6 篇高级专题与整改、10 大品类器件选型、4 级实战项目、68 条速查/DRC 与 6 合 1 计算器）。',
+      '用户正在浏览 Cadence 硬件工程师学习平台（包含阶段 0-7 共 ' + LESSONS.length + ' 节课程、' + SIMULATIONS.length + ' 套交互式电路仿真、' + LABS.length + ' 项工程实训（含 6 项 ATE 数字测试专题）、50 套核心电路、12 套进阶整图与设计、6 篇高级专题与整改、10 大品类器件选型、4 级实战项目与 ' + PROJECT_FAULT_CASES.length + ' 例 Level 1–3 未知故障排故训练、68 条速查/DRC 与 6 合 1 计算器）。',
     quickPrompts: [
       '从原理透彻对比 LDO 和 Buck 降压的选型边界',
       '为什么 I2C 必须接上拉电阻？阻值过大/过小会怎样？',
@@ -592,6 +631,29 @@ function answerOfflineQuestionRaw(question: string, ctx: StudyContext): string {
   }
   if (ctx.section === 'projects') {
     const project = PROJECTS.find(p => p.id === ctx.projectId) ?? PROJECTS[0];
+    if (ctx.projectTab === 'practice' && ctx.faultCaseId) {
+      const fc = PROJECT_FAULT_CASES.find(c => c.id === ctx.faultCaseId);
+      if (fc) {
+        const revealedSet = new Set(ctx.revealedFaultProbes ?? []);
+        const revealed = fc.probes.filter(p => revealedSet.has(p.id));
+        const unrevealed = fc.probes.filter(p => !revealedSet.has(p.id));
+        const lines: string[] = [
+          `【不剧透排故引导 · ${fc.code}】`,
+          `安全红线：${fc.safetyWarning}`,
+        ];
+        if (revealed.length === 0) {
+          lines.push('你尚未获取任何测点读数。建议先按“先上游供电/参考基线 → 再关键分界节点 → 必要时断电无源复核”的顺序，从候选测点里先挑 1~2 个做预测测量。');
+        } else {
+          lines.push('当前已测证据回顾：\n' + revealed.map(p => `• ${p.label}（参考地 ${p.refGround}）：模拟读数「${p.simulatedReading}」→ ${p.readingInterpretation}`).join('\n'));
+        }
+        if (unrevealed.length > 0) {
+          lines.push(`尚未查看的候选测点：${unrevealed.map(p => `${p.label}（${p.mode}）`).join('；')}。请先在页面思考正常板基线并点击预测后再读数，切勿靠猜测直接下结论。`);
+        } else {
+          lines.push('你已看完全部候选测点：请对照各测点的“区分价值”和异常读数，在页面完成根因、关键证据与合规修复复验三步提交。');
+        }
+        return lines.join('\n\n');
+      }
+    }
     const reply = projectTutorReply(q, project);
     if (reply) return reply;
   }
@@ -613,7 +675,7 @@ function answerOfflineQuestionRaw(question: string, ctx: StudyContext): string {
   if (/零基础|怎么学|路线|合格.*硬件工程师|学习顺序/.test(q)) {
     return [
       '📌 一句话路线：夯实底层原理 → 吃透单模块 → 打通联合整图 → 独立画板与实战 Debug。',
-      '🔍 按这 6 步走最不迷路：\n1. 先看「系统课程」阶段 0（12 节，含 6 节电路分析先导课）：打通节点方程、戴维南、RC/RL 瞬态、MOS 工作区、负反馈与误差预算，再吃透阻容感、电源树、MCU 最小系统与常用接口。\n2. 再看「核心电路」标「基础必备」的 50 套单元电路，开着「电流路径精讲」掌握每个器件的作用与删件后果。\n3. 进入「进阶整图与设计」板块（12 套），按「拆图取舍 → 全工况逐器件 → 从零独立设计 → 交界坑自检」打通多模块联锁。\n4. 去「4 级实战工坊」从 Level 0（热身小板）亲手在 OrCAD/Allegro 画出并打样你的第一块真板。\n5. 同步顺着阶段 1-6 与「独立工程实训」（19 项）掌握建库、高速布线、DFM 审图（14 规则自动审图器）、ATE 专项设计与上电排障。\n6. 独立画板后攻克「高级专题与整改」（6 篇）：Bode 环路稳定性、超高速 SI、PDN 与热设计、EMC 暗室整改、ESD/EFT/Surge 与 WCCA/8D 量产签字。',
+      '🔍 按这 6 步走最不迷路：\n1. 先看「系统课程」阶段 0（12 节，含 6 节电路分析先导课）：打通节点方程、戴维南、RC/RL 瞬态、MOS 工作区、负反馈与误差预算，再吃透阻容感、电源树、MCU 最小系统与常用接口。\n2. 再看「核心电路」50 套单元电路 + 「交互式电路仿真」' + SIMULATIONS.length + ' 套实时模型，吃透逐件作用、计算与删件后果。\n3. 进入「进阶整图与设计」板块（12 套），按「拆图取舍 → 全工况逐器件 → 从零独立设计 → 交界坑自检」打通多模块联锁。\n4. 去「4 级实战工坊」从 Level 0 起步并完成 Level 1–3 共 ' + PROJECT_FAULT_CASES.length + ' 例未知故障模拟排故训练。\n5. 同步顺着阶段 1-7 与「独立工程实训」（' + LABS.length + ' 项，含 6 项 ATE 数字测试专题）掌握建库、高速布线、DFM 审图、PE/DPS/四象限 PMU/向量/校准/OS 与上电排障。\n6. 独立画板后攻克「高级专题与整改」（6 篇）：Bode 环路稳定性、超高速 SI、PDN 与热设计、EMC 暗室整改、ESD/EFT/Surge 与 WCCA/8D 量产签字。',
       '💡 就记这一句：别等把所有书背完再画板，先照着 Level 0 画出第一块小板，进步最快！',
     ].join('\n\n');
   }
@@ -641,6 +703,10 @@ function answerOfflineQuestionRaw(question: string, ctx: StudyContext): string {
     's21', 's11', 'tdr', 'esl', 'esr', 'srf', 'eva', 'rss', 'ψ_jt', 'θ_ja', 'θ_jc',
     'mov', 'snubber', 'hi-pot', 'clearance', 'creepage', '电气间隙', '爬电距离', '次谐波', '结温',
     '抗扰度', '退耦', '安规绝缘', 'gdt续流',
+    'dcl', 'pin electronics', 'dps', 'remote sense', '四象限', 'pmu', 'smu', 'compliance',
+    '钳位', 'vih', 'vil', 'voh', 'vol', 'vcom', '主动负载', 'active load', 'strobe', 'shmoo',
+    'deskew', 'continuity', '开短路', '采样保持', '建立时间', 'guardband', '护带', 'pgood',
+    'adate320', 'ad5560', 'ad5522', 'r_fs',
   ];
   const matchedTerms = knownTerms.filter((t) => {
     if (/^[a-z0-9_+-]+$/.test(t)) {
@@ -1006,12 +1072,25 @@ function answerOfflineQuestionRaw(question: string, ctx: StudyContext): string {
     }
   }
 
-  // Search course lessons
+  // Search course lessons (including Stage 7 ATE Digital Test topics)
   let bestLesson: { score: number; lesson: (typeof LESSONS)[number] } | null = null;
   for (const l of LESSONS) {
-    const s = scoreText(`${l.title} ${l.summary} ${l.objectives.join(' ')}`, l.title);
+    const s = scoreText(
+      `${l.code} ${l.title} ${l.summary} ${l.objectives.join(' ')} ${l.concepts.map(c => c.title).join(' ')}`,
+      l.title
+    );
     if (s > (bestLesson?.score ?? 0)) {
       bestLesson = { score: s, lesson: l };
+    }
+  }
+
+  // Search engineering labs (including 6 new ATE Digital labs)
+  let bestLab: { score: number; lab: (typeof LABS)[number] } | null = null;
+  for (const lb of LABS) {
+    const guideText = lb.designGuide ? labDesignNotes(lb.designGuide).join(' ') : '';
+    const s = scoreText(`${lb.title} ${lb.phase} ${lb.task} ${lb.keywords} ${guideText}`, `${lb.title} ${lb.phase}`);
+    if (s > (bestLab?.score ?? 0)) {
+      bestLab = { score: s, lab: lb };
     }
   }
 
@@ -1156,6 +1235,16 @@ function answerOfflineQuestionRaw(question: string, ctx: StudyContext): string {
   if (bestCircuit && bestCircuit.score >= 3 && bestCircuit.score >= (bestLesson?.score ?? 0)) {
     const b = bestCircuit.block;
     return coreTutorReply(q, b) ?? coreTutorReply('讲清工作原理和每个器件的作用', b) ?? b.summary;
+  }
+
+  if (bestLab && bestLab.score >= 5 && bestLab.score > (bestCircuit?.score ?? 0) && bestLab.score > (bestLesson?.score ?? 0)) {
+    const lb = bestLab.lab;
+    return [
+      `📌 【独立工程实训 · ${lb.phase}】${lb.title}`,
+      lb.designGuide ? `🔍 信号路径与边界：\n${lb.designGuide.scope}\n路径：${lb.designGuide.path}` : lb.task,
+      lb.designGuide ? `🔧 关键器件要点：\n${lb.designGuide.parts.map(p => `• ${p.ref}：${p.role}（选型：${p.selection}）`).join('\n')}` : `• 操作步骤：${lb.steps.join('；')}`,
+      `💡 可在左侧「独立工程实训」打开「${lb.phase}」完成定量推导与自测。`,
+    ].join('\n\n');
   }
 
   if (bestLesson && bestLesson.score >= 3) {

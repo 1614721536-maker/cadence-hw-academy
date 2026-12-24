@@ -5,6 +5,7 @@ import type {
   CheatCategory,
   CircuitBlockId,
   CompositeCircuitId,
+  FaultCaseProgress,
   NavSection,
   SeniorTopicId,
   StepProgressStatus,
@@ -79,6 +80,27 @@ export const App: React.FC = () => {
 
   const [selectedProjectId, setSelectedProjectId] = useState<string>('proj-l0');
   const [projectTab, setProjectTab] = useState<ProjectTab>('arch');
+  const [activeFaultInfo, setActiveFaultInfo] = useState<{
+    caseId: string;
+    revealedProbes: string[];
+  } | null>(null);
+  const handleActiveFaultChange = useCallback(
+    (next: { caseId: string; revealedProbes: string[] } | null) => {
+      setActiveFaultInfo((prev) => {
+        if (prev === next) return prev;
+        if (!prev || !next) return next;
+        if (
+          prev.caseId === next.caseId &&
+          prev.revealedProbes.length === next.revealedProbes.length &&
+          prev.revealedProbes.every((p, idx) => p === next.revealedProbes[idx])
+        ) {
+          return prev;
+        }
+        return next;
+      });
+    },
+    []
+  );
   const [projectReturnCtx, setProjectReturnCtx] = useState<{
     projectId: string;
     tab: ProjectTab;
@@ -365,6 +387,24 @@ export const App: React.FC = () => {
     [updateProgress]
   );
 
+  const handleUpdateFaultCase = useCallback(
+    (caseId: string, next: FaultCaseProgress | null) => {
+      updateProgress((prev) => {
+        const all = { ...(prev.faultTraining ?? {}) };
+        if (next === null) {
+          delete all[caseId];
+        } else {
+          all[caseId] = next;
+        }
+        return {
+          ...prev,
+          faultTraining: Object.keys(all).length > 0 ? all : undefined,
+        };
+      });
+    },
+    [updateProgress]
+  );
+
   const handleRecordQuizAnswer = useCallback(
     (questionId: string, isCorrect: boolean) => {
       updateProgress((prev) => {
@@ -556,8 +596,9 @@ export const App: React.FC = () => {
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, []);
 
-  const handleOpenProject = useCallback((projectId: string) => {
+  const handleOpenProject = useCallback((projectId: string, tab?: ProjectTab) => {
     setSelectedProjectId(projectId);
+    if (tab) setProjectTab(tab);
     setActiveSection('projects');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
@@ -760,6 +801,8 @@ export const App: React.FC = () => {
               onSelectProject={setSelectedProjectId}
               onToggleCheck={handleToggleProjectCheck}
               onUpdateStepStatus={handleUpdateProjectStepStatus}
+              onUpdateFaultCase={handleUpdateFaultCase}
+              onActiveFaultChange={handleActiveFaultChange}
               onOpenCircuitBlock={handleOpenCircuitBlockFromProject}
               onOpenCalculator={handleOpenCalculator}
               onOpenNetlistInAuditor={handleOpenNetlistInAuditor}
@@ -832,6 +875,10 @@ export const App: React.FC = () => {
           compositeCircuitId: selectedCompositeId,
           seniorTopicId: selectedSeniorTopicId,
           projectId: selectedProjectId,
+          projectTab,
+          ...(activeSection === 'projects' && projectTab === 'practice' && activeFaultInfo
+            ? { faultCaseId: activeFaultInfo.caseId, revealedFaultProbes: activeFaultInfo.revealedProbes }
+            : {}),
           quizQuestionId: activeQuizQuestionId,
           cheatsheetTab,
         }}

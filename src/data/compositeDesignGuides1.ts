@@ -102,7 +102,7 @@ export const COMPOSITE_DESIGN_GUIDES_1: Record<
         specToConfirm: '持续工作电流、允许的浪涌能量等级、防反接允许的最大导通压降与温升。',
         principleAndRule:
           '耐压必须满足一条严苛的递进链：输入最大稳态电压 < TVS 截止电压 V_RWM < TVS 击穿电压 V_BR < TVS 最大钳位电压 V_C < 后级 Q1 与 U1 的极限耐压。PMOS 必须 D 进 S 出，且因为 24V 往往超过 PMOS 最大 |V_GS|，必须用 D2 把 V_GS 钳在安全区间。',
-        keyConstraint: 'V_IN(max) < V_RWM；V_C(max) < V_IN_abs_max(U1)；|V_Zener| < |V_GS(max)| 且 |V_Zener| 足以让 Q1 深度饱和。',
+        keyConstraint: 'V_IN(max) < V_RWM；V_C(max) < V_IN_abs_max(U1)；|V_Zener| < |V_GS(max)| 且 |V_Zener| 足以让 Q1 充分增强进入低阻欧姆区。',
         datasheetFocus: 'TVS 看 V_RWM、V_C@I_PP 与单向/双向（有防反接且防负向浪涌常选双向或按极性配合）；PMOS 看 V_DSS、V_GS(max)、R_DS(on)@|V_Zener| 与 SOA 曲线。',
         commonMistake: '把 F1 画在 D1 后面（TVS 导通时保险丝根本不断，直接烧焦）；或者漏掉 D2 导致 24V 直接击穿 PMOS 栅极氧化层。',
       },
@@ -172,9 +172,9 @@ export const COMPOSITE_DESIGN_GUIDES_1: Record<
         refDes: 'D2 / R1',
         name: 'PMOS 栅极保护稳压管与下拉电阻',
         whyHere: 'R1 为 G 极提供泄放与偏置下拉使 Q1 正接导通，D2 把 |V_GS| 钳死在氧化层耐压内。',
-        keySpec: 'D2 稳压值 V_Z（小于 |V_GS(max)| 且足以饱和驱动 Q1）、R1 阻值与耐压功率。',
+        keySpec: 'D2 稳压值 V_Z（小于 |V_GS(max)| 且足以将 Q1 充分增强至低阻欧姆区）、R1 阻值与耐压功率。',
         ifRemoved: '删 R1 后 G 极悬空 Q1 无法可靠导通；删 D2 后 24V 直接灌在 G-S 间瞬间击穿栅极。',
-        ifWrongPart: 'V_Z 选太高仍会击穿栅极；V_Z 选太低则 Q1 处于半导通线性区，温升急剧升高。',
+        ifWrongPart: 'V_Z 选太高仍会击穿栅极；V_Z 选太低则 Q1 停留在沟道未充分增强的高阻过渡区（饱和区/高阻欧姆区），温升急剧升高。',
       },
       {
         refDes: 'C1 / C2',
@@ -365,7 +365,7 @@ export const COMPOSITE_DESIGN_GUIDES_1: Record<
         stepTitle: '第 1 步：核对 24Pin 全功能 USB-C 母座脚位、受电握手与接口防护',
         specToConfirm: '全功能 24Pin 封装焊盘（贴片双排 SMD 或前贴后插）、5V/PD 取电方案、仅用 USB 2.0 还是需要 USB 3.x / Alt-Mode。',
         principleAndRule:
-          '24Pin 全功能座必须将 4 颗 VBUS（A4/A9/B4/B9）与 4 颗 GND（A1/A12/B1/B12）及外壳固定脚分别可靠连接；CC1（A5）与 CC2（B5）各自独立接 5.1kΩ 1% 下拉到地；D+（A6=B6）、D-（A7=B7）紧贴焊盘短接并直通低容 ESD 进 MCU。本板 STM32 无 USB 3.x PHY，8 根高速脚（TX1± A2/A3、RX1± B11/B10、TX2± B2/B3、RX2± A11/A10）和 SBU1/2（A8/B8）必须放置 No-Connect（X），严禁短接或接地；若项目用 USB 3.x 主控，则必须通过高速 MUX 按 CC 翻转通道，且 TX1±/TX2± 每根串 100nF 隔直电容。',
+          '24Pin 全功能座必须将 4 颗 VBUS（A4/A9/B4/B9）与 4 颗 GND（A1/A12/B1/B12）及外壳固定脚分别可靠连接；CC1（A5）与 CC2（B5）各自独立接 5.1kΩ 1% 下拉到地；D+（A6=B6）、D-（A7=B7）紧贴焊盘短接并直通低容 ESD 进 MCU。本板 STM32 无 USB 3.x PHY，8 根高速脚（TX1± A2/A3、RX1± B11/B10、TX2± B2/B3、RX2± A11/A10）和 SBU1/2（A8/B8）必须放置 No-Connect（X），严禁短接或接地；若项目用 USB 3.x 主控，则必须通过高速 MUX/Redriver 按 CC 翻转通道，并严格依据具体 PHY/MUX/Redriver 数据手册确定 TX/RX 隔直电容的颗数、容值、放置位置与共模端接，不得固定套用四颗 100nF。',
         keyConstraint: 'CC1(A5)/CC2(B5) 独立 5.1kΩ；4×VBUS 与 4×GND 全连；高速 TX/RX 严禁像 D± 直接短接！',
         datasheetFocus: '24Pin 全功能 USB-C 座子的双排焊盘（A1~A12 / B1~B12）间距与禁布区、定位柱孔径、以及 ESD 结电容 C_j（USB 2.0 ≤3pF，USB 3.x 须 ≤0.3pF）。',
         commonMistake: '① 漏接对角 VBUS/GND 导致正插有电反插掉压；② 把 CC1/CC2 短接共用一颗电阻导致 C-to-C 线无电；③ 仿照 D+/D- 把 TX1 与 TX2 直接短接造成 5Gbps 残桩彻底失效，或误把未用 SS/SBU 脚短接到 GND。',
@@ -376,7 +376,7 @@ export const COMPOSITE_DESIGN_GUIDES_1: Record<
         principleAndRule:
           'Q1 必须满足“D 接电池 VBAT、S 接系统 VSYS”，保证体二极管方向只允许电池流向系统、绝不允许 USB 倒灌电池。D1 选低正向压降肖特基以减少发热与压降；R3 需确保拔掉 USB 后能迅速拉低栅极，同时兼顾插 USB 时的静态泄放电流。',
         keyConstraint: 'V_BUS − V_F(D1) > V_BAT(max)；|V_GS(th)| 与 R_DS(on) 必须按电池最低放电电压校核（而非标称电压）！',
-        datasheetFocus: 'PMOS 看低 V_GS 下的 R_DS(on)（如逻辑电平 MOS，确认在 −2.5V 或 −3.0V 仍能充分饱和）；肖特基看高温下的反向漏电流 I_R（漏电过大会把电池倒灌进 VBUS 抬高 Q1.G！）。',
+        datasheetFocus: 'PMOS 看低 V_GS 下的 R_DS(on)（如逻辑电平 MOS，确认在 −2.5V 或 −3.0V 仍能充分增强进入低阻欧姆区）；肖特基看高温下的反向漏电流 I_R（漏电过大会把电池倒灌进 VBUS 抬高 Q1.G！）。',
         commonMistake: 'Q1 画反导致插 USB 时 5V 经体二极管直灌锂电池引发安全事故；或者肖特基高温漏电太大，把 VBUS 微微顶起导致 R3 拉不动 Q1.G、电池无法导通。',
       },
       {

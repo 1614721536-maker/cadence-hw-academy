@@ -118,12 +118,15 @@ const debug = [
 
 function describe(part: Part) {
   const note = notes[part.ref];
+  const study = (PROJECT_PARTS['l0-b' + part.block] ?? []).find(p => p.ref === part.ref);
   return [
     `【${part.ref} · ${part.value} · ${part.pkg}】${part.wiring}。`,
     note.role,
+    study ? '取值与选型：' + study.choice : '',
     '删掉或改错会怎样？' + note.failure,
     '如何验证？' + note.check,
-  ].join('\n');
+    study ? '改型与重设计：' + study.redesign : '',
+  ].filter(Boolean).join('\n');
 }
 
 // Recalculate only a single explicit change with units. Do not guess what a
@@ -345,7 +348,17 @@ function explainBlocks(project: Project, blocks = project.schematicBlocks) {
 
 export function projectTutorContext(project: Project): string {
   if (project.level !== 0) return explainBlocks(project);
-  return [flow, bench, `【Level 0 参考 BOM · ${LEVEL_ZERO_BOM.length} 个位号】`, ...LEVEL_ZERO_BOM.map(describe), debug].join('\n');
+  const l0Sources = ['l0-b1', 'l0-b2', 'l0-b3', 'l0-b4']
+    .flatMap(id => PROJECT_PART_SOURCES[id] ?? [])
+    .map(s => s.title + ' ' + s.url);
+  return [
+    flow,
+    bench,
+    `【Level 0 参考 BOM · ${LEVEL_ZERO_BOM.length} 个位号】`,
+    ...LEVEL_ZERO_BOM.map(describe),
+    debug,
+    l0Sources.length ? '【原厂资料】\n' + l0Sources.join('\n') : '',
+  ].filter(Boolean).join('\n');
 }
 
 export function projectTutorReply(question: string, project: Project): string | null {

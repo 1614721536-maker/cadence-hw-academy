@@ -14,13 +14,15 @@ describe('engineering lab links and grading', () => {
   it('resolves each lab to a real course and preserves the fallback for missing links', () => {
     const lessons = new Set(LESSONS.map(lesson => lesson.id));
     expect(new Set(LABS.map(lab => lab.id)).size).toBe(LABS.length);
-    expect(LABS).toHaveLength(19);
+    expect(LABS).toHaveLength(25);
     expect(Object.fromEntries(LABS.map(lab => [lab.id, lab.lesson]))).toMatchObject({
       budget: 's0-3', isolation: 's1-3', footprint: 's2-2', eco: 's1-4',
       fixture: 's6-2', limits: 's6-1', yield: 's6-4',
       pmu: 's6-2', kelvin: 's4-3', relay: 's6-3', fpga: 's6-4', 'fault-eco': 's1-4', design: 's5-2',
       'ate-pmu-design': 's5-1', 'ate-acquisition-design': 's5-1', 'ate-matrix-design': 's6-3',
       'ate-fpga-design': 's6-4', 'ate-calibration-design': 's6-2', 'ate-sipi-design': 's3-3',
+      'ate-pe-dcl': 's7-1', 'ate-dps-sense': 's7-2', 'ate-4q-pmu': 's7-3',
+      'ate-digital-vector': 's7-4', 'ate-channel-cal': 's7-5', 'ate-os-contact': 's7-6',
     });
     expect(labById()).toBe(LABS[0]);
     expect(labById('unknown-lab')).toBe(LABS[0]);
@@ -230,7 +232,7 @@ describe('engineering lab calculations', () => {
     expect(sipi.checks[2].options?.[sipi.checks[2].expected]).toContain('B 满足');
 
     const designLabs = LABS.filter(l => l.designGuide);
-    expect(designLabs).toHaveLength(6);
+    expect(designLabs).toHaveLength(12);
     for (const lab of designLabs) {
       const g = lab.designGuide!;
       expect(g.parts.length, lab.id).toBeGreaterThanOrEqual(3);
@@ -238,6 +240,46 @@ describe('engineering lab calculations', () => {
       expect(g.acceptance.length, lab.id).toBeGreaterThanOrEqual(3);
       expect(g.sources.length, lab.id).toBeGreaterThanOrEqual(2);
       expect(lab.investigation?.probes.length, lab.id).toBeGreaterThanOrEqual(2);
+    }
+  });
+
+  it('verifies calculations, nodeTables and safety boundaries for the 6 ATE digital test labs', () => {
+    const pe = labById('ate-pe-dcl');
+    expect(pe.checks[0].expected).toBeCloseTo(3.0 * 150 / (50 + 150), 2);
+    expect(pe.checks[1].expected).toBeCloseTo(3.30 - 0.004 * 125, 2);
+    expect(pe.checks[2].options?.[pe.checks[2].expected]).toContain('OE/三态向量');
+
+    const dps = labById('ate-dps-sense');
+    expect(dps.checks[0].expected).toBeCloseTo(1.80 + 1.50 * (0.10 + 0.18 + 0.12), 2);
+    expect(dps.checks[1].expected).toBeCloseTo(1.80 - 1.50 * (0.18 + 0.12), 2);
+    expect(dps.checks[2].options?.[dps.checks[2].expected]).toContain('软启动斜坡');
+
+    const q4 = labById('ate-4q-pmu');
+    expect(q4.checks[0].expected).toBeCloseTo((5.0 - (-12.0)) * 0.10, 2);
+    expect(q4.checks[1].expected).toBeCloseTo((3.30 / 10000) * 1000, 2);
+    expect(q4.checks[2].options?.[q4.checks[2].expected]).toContain('COMP_FLAG');
+
+    const vec = labById('ate-digital-vector');
+    expect(vec.checks[0].expected).toBeCloseTo((10.0 - 0.4) - (2.0 + 0.8), 2);
+    expect(vec.checks[1].expected).toBeCloseTo(10.0 + 6.5 + 2.2 + 0.5, 2);
+    expect(vec.checks[2].options?.[vec.checks[2].expected]).toContain('Strobe 设定过早');
+
+    const cal = labById('ate-channel-cal');
+    const slope = (4.028 - 0.008) / 4.000;
+    expect(cal.checks[0].expected).toBeCloseTo((2.018 - 0.008) / slope, 3);
+    expect(cal.checks[1].expected).toBeCloseTo(((3.84 - 3.20) / 2) * 1000, 0);
+    expect(cal.checks[2].options?.[cal.checks[2].expected]).toContain('充分预热');
+
+    const os = labById('ate-os-contact');
+    expect(os.checks[0].expected).toBeCloseTo(-0.62 - 0.0002 * 1500, 2);
+    expect(os.checks[1].expected).toBeCloseTo(-0.0002 * 20 * 1000, 1);
+    expect(os.checks[2].options?.[os.checks[2].expected]).toContain('Pin 7 属载板/插座/继电器短路');
+
+    const digitalLabs = LABS.filter(l => l.group === 'ate-digital');
+    expect(digitalLabs).toHaveLength(6);
+    for (const lab of digitalLabs) {
+      expect(lab.designGuide?.nodeTable?.length, lab.id).toBeGreaterThanOrEqual(4);
+      expect(lab.task, lab.id).toContain('模拟');
     }
   });
 });

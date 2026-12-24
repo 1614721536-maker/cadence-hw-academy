@@ -65,6 +65,30 @@ function DesignGuide({ guide }: { guide: LabDesignGuide }) {
       <h3>设计边界与连接路径</h3>
       <p>{guide.scope}</p>
       <p className="lab-signal-path">{guide.path}</p>
+      {guide.nodeTable && guide.nodeTable.length > 0 && (
+        <div className="table-wrap">
+          <table className="data-table" aria-label="关键节点与信号定义表">
+            <thead>
+              <tr>
+                <th>节点</th>
+                <th>信号定义</th>
+                <th>标称/约束</th>
+                <th>工程要点</th>
+              </tr>
+            </thead>
+            <tbody>
+              {guide.nodeTable.map(row => (
+                <tr key={row.node}>
+                  <td><code>{row.node}</code></td>
+                  <td>{row.signal}</td>
+                  <td>{row.nominal}</td>
+                  <td>{row.note}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
     <div className="stack-sm">
       <h3>逐器件设计与故障分析</h3>
@@ -101,7 +125,12 @@ function DesignGuide({ guide }: { guide: LabDesignGuide }) {
 
 export function EngineeringLabs({ labId, progress, onSelect, onOpenLesson, onOpenSimulation, onNote, onAnswers, onPass }: Props) {
   const lab = labById(labId);
-  const relatedSim = lab.id === 'pmu' || lab.id === 'ate-pmu-design' ? 'pmu' : lab.id === 'ate-acquisition-design' ? 'opamp' : null;
+  const relatedSim =
+    lab.id === 'pmu' || lab.id === 'ate-pmu-design' || lab.id === 'ate-4q-pmu' ? 'pmu'
+    : lab.id === 'ate-acquisition-design' ? 'adc-sh'
+    : lab.id === 'ate-pe-dcl' ? 'comparator'
+    : lab.id === 'ate-dps-sense' ? 'power-seq'
+    : null;
   const index = LABS.indexOf(lab);
   const lesson = LESSONS.find(l => l.id === lab.lesson)!;
   const status = progress.projectStepStatus?.[LAB_GROUP] ?? {};
@@ -128,6 +157,7 @@ export function EngineeringLabs({ labId, progress, onSelect, onOpenLesson, onOpe
   const report = () => {
     const guide = lab.designGuide;
     const designRecord = guide ? ['专项设计指导', guide.scope, guide.path, '',
+      ...(guide.nodeTable ? ['关键节点表', ...guide.nodeTable.map(n => [n.node, n.signal, n.nominal, n.note].join(' | ')), ''] : []),
       ...guide.parts.flatMap(part => [part.ref, '连接　' + part.connection, '作用　' + part.role, '选型　' + part.selection, '故障　' + part.failure]),
       '', ...guide.states.flatMap(state => [state.name, state.expected, state.check]), '',
       '设计验收要求', ...guide.acceptance, '', '原厂资料',
@@ -150,7 +180,8 @@ export function EngineeringLabs({ labId, progress, onSelect, onOpenLesson, onOpe
       <span className="badge badge-green">已通过 {completed} / {LABS.length} 组自测</span>
     </div>
     {[{ title: '基础工程与排故实训', labs: LABS.filter(l => !l.designGuide) },
-      { title: 'ATE 专项设计', labs: LABS.filter(l => l.designGuide) }].map(group =>
+      { title: 'ATE 模拟与系统专项设计', labs: LABS.filter(l => l.designGuide && l.group !== 'ate-digital') },
+      { title: 'ATE 数字测试专题（PE/DPS/PMU/向量/校准/OS）', labs: LABS.filter(l => l.group === 'ate-digital') }].map(group =>
       <section className="stack-sm" key={group.title}>
         <h3>{group.title}</h3>
         <nav className="lab-index" aria-label={group.title}>

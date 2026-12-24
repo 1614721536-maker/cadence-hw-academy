@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import {
   Activity,
   AlertTriangle,
@@ -15,6 +15,7 @@ import {
 import type {
   CalcTab,
   CircuitBlockId,
+  FaultCaseProgress,
   ProjectCheckItem,
   StepProgressStatus,
   UserProgress,
@@ -22,6 +23,7 @@ import type {
 import { PROJECTS } from '../data/projects';
 import { LEVEL_ZERO_BOM, LEVEL_ZERO_STEP_GUIDES } from '../data/levelZeroBom';
 import { PART_SCOPE, PROJECT_PARTS, PROJECT_PART_SOURCES } from '../data/projectParts';
+import { faultCasesForProject } from '../data/projectFaultCases';
 import { EngineeringDiagram } from './diagrams/EngineeringDiagrams';
 import {
   LevelZeroLayoutDrawing,
@@ -29,6 +31,7 @@ import {
   PowerEntryDrawing,
   ProbePractice,
 } from './LevelZeroLab';
+import { ProjectFaultTrainer } from './ProjectFaultTrainer';
 import type { ExternalNetlistPayload } from './AutomationView';
 
 export type ProjectTab = 'arch' | 'schematic' | 'stackup' | 'layout' | 'checklist' | 'practice';
@@ -41,6 +44,8 @@ interface ProjectsLabProps {
   onSelectProject: (projectId: string) => void;
   onToggleCheck: (projectId: string, checkId: string) => void;
   onUpdateStepStatus?: (projectId: string, stepId: string, status: StepProgressStatus | null) => void;
+  onUpdateFaultCase?: (caseId: string, next: FaultCaseProgress | null) => void;
+  onActiveFaultChange?: (info: { caseId: string; revealedProbes: string[] } | null) => void;
   onOpenCircuitBlock: (blockId: CircuitBlockId) => void;
   onOpenCalculator: (tab: CalcTab) => void;
   onOpenNetlistInAuditor?: (payload: ExternalNetlistPayload) => void;
@@ -64,6 +69,8 @@ export const ProjectsLab: React.FC<ProjectsLabProps> = ({
   onSelectProject,
   onToggleCheck,
   onUpdateStepStatus,
+  onUpdateFaultCase,
+  onActiveFaultChange,
   onOpenCircuitBlock,
   onOpenCalculator,
   onOpenNetlistInAuditor,
@@ -71,9 +78,7 @@ export const ProjectsLab: React.FC<ProjectsLabProps> = ({
   onAskTutor,
 }) => {
   const [internalTab, setInternalTab] = useState<ProjectTab>('arch');
-  const rawTab = controlledTab ?? internalTab;
-  const activeTab: ProjectTab =
-    rawTab === 'practice' && selectedProjectId !== 'proj-l0' ? 'arch' : rawTab;
+  const activeTab: ProjectTab = controlledTab ?? internalTab;
   const setActiveTab = (next: ProjectTab) => {
     setInternalTab(next);
     onTabChange?.(next);
@@ -82,13 +87,10 @@ export const ProjectsLab: React.FC<ProjectsLabProps> = ({
 
   const project = PROJECTS.find((p) => p.id === selectedProjectId) ?? PROJECTS[0];
   const isLevelZero = project.id === 'proj-l0';
-
-  useEffect(() => {
-    if (!isLevelZero && rawTab === 'practice') {
-      setInternalTab('arch');
-      onTabChange?.('arch');
-    }
-  }, [isLevelZero, rawTab, onTabChange]);
+  const projectFaultCases = faultCasesForProject(project.id);
+  const faultPassedCount = projectFaultCases.filter(
+    (c) => progress.faultTraining?.[c.id]?.passed
+  ).length;
   const checkedSet = new Set(progress.projectChecks[project.id] ?? []);
   const checkedCount = project.checklist.filter((item) => checkedSet.has(item.id)).length;
   const completionPct = Math.round((checkedCount / project.checklist.length) * 100);
@@ -263,18 +265,20 @@ export const ProjectsLab: React.FC<ProjectsLabProps> = ({
             <ListChecks size={15} />
             <span>实战验收打卡清单 ({checkedCount}/{project.checklist.length})</span>
           </button>
-          {isLevelZero && (
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'practice'}
-              className={`tab-btn ${activeTab === 'practice' ? 'active' : ''}`}
-              onClick={() => setActiveTab('practice')}
-            >
-              <Activity size={15} />
-              <span>模拟排故练习</span>
-            </button>
-          )}
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'practice'}
+            className={`tab-btn ${activeTab === 'practice' ? 'active' : ''}`}
+            onClick={() => setActiveTab('practice')}
+          >
+            <Activity size={15} />
+            <span>
+              {isLevelZero
+                ? '模拟排故练习'
+                : `未知故障排故 (${faultPassedCount}/${projectFaultCases.length})`}
+            </span>
+          </button>
         </div>
 
         {/* Tab 1: Architecture & Key ICs */}
@@ -614,10 +618,21 @@ export const ProjectsLab: React.FC<ProjectsLabProps> = ({
           </div>
         )}
 
-        {/* Tab 6 (Level 0): Interactive Probe Troubleshooting */}
-        {activeTab === 'practice' && isLevelZero && (
+        {/* Tab 6: Interactive Probe / Unknown Fault Troubleshooting (Level 0 keeps ProbePractice; Levels 1-3 use ProjectFaultTrainer) */}
+        {activeTab === 'practice' && (
           <div className="stack-md">
-            <ProbePractice />
+            {isLevelZero ? (
+              <ProbePractice />
+            ) : (
+              <ProjectFaultTrainer
+                projectId={project.id}
+                projectTitle={`Level ${project.level} · ${project.title}`}
+                progress={progress}
+                onUpdateFaultCase={onUpdateFaultCase ?? (() => {})}
+                onActiveFaultChange={onActiveFaultChange}
+                onAskTutor={onAskTutor}
+              />
+            )}
           </div>
         )}
 

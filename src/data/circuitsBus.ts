@@ -48,19 +48,19 @@ export const BUS_AND_INTERFACE_CIRCUITS: CircuitBlock[] = [
     title: 'USB-C 24Pin 全功能母座完整电路（独立双 5.1kΩ CC + D± 直通 ESD + 高速 SS / SBU）',
     subtitle: '吃透完整 24 脚 180° 镜像脚位：双面盲插取电 5V、USB 2.0 直通防护与 USB 3.x 高速/SBU 规范处理',
     summary:
-      '24Pin 全功能 USB-C 母座完整引出 A1~A12 与 B1~B12 全部 24 脚（呈 180° 中心旋转对称），同时支持供电、USB 2.0、USB 3.x 5~10Gbps 高速差分与 SBU 辅助通道。设计必须严守四条铁律：① 4×VBUS（A4/A9/B4/B9）与 4×GND（A1/A12/B1/B12+壳）全部并联；② CC1（A5）/CC2（B5）各自独立 5.1kΩ 下拉；③ D+（A6=B6）/D-（A7=B7）就近短接走 90Ω 直通 ESD；④ 高速 TX1/2（A2/3、B2/3）与 RX1/2（B11/10、A11/10）严禁像 D± 直接短接——仅用 USB 2.0 时全部置 NC（X），用 USB 3.x 时必须配高速 MUX 且 TX 串 100nF 隔直电容。',
+      '24Pin 全功能 USB-C 母座完整引出 A1~A12 与 B1~B12 全部 24 脚（呈 180° 中心旋转对称），同时支持供电、USB 2.0、USB 3.x 5~10Gbps 高速差分与 SBU 辅助通道。设计必须严守四条铁律：① 4×VBUS（A4/A9/B4/B9）与 4×GND（A1/A12/B1/B12+壳）全部并联；② CC1（A5）/CC2（B5）各自独立 5.1kΩ 下拉；③ D+（A6=B6）/D-（A7=B7）就近短接走 90Ω 直通 ESD；④ 高速 TX1/2（A2/3、B2/3）与 RX1/2（B11/10、A11/10）严禁像 D± 直接短接——仅用 USB 2.0 时全部置 NC（X），用 USB 3.x 时须按具体 PHY / MUX / Redriver 数据手册确定 AC 耦合电容位置、数量、容值与端接，切勿固定套用四颗 100nF。',
     whenToUse: '全功能主控板、嵌入式核心板、便携仪器、工业测试治具与需兼顾 USB 2.0/3.x 或统一 BOM 料号的 Type-C 接口。',
     howItWorks: [
       '① 供电与回流（4×VBUS + 4×GND + 外壳）：A4/A9/B4/B9 全部并入 VBUS，A1/A12/B1/B12 与 4 个金属固定槽孔接 GND，分担大电流并保证正反插回路对称低阻。',
       '② 独立双 5.1kΩ CC 握手（A5 / B5）：双头 C-to-C 线默认冷插 VBUS=0V，源端在 CC1/CC2 检测到独立 5.1kΩ 下拉 Rd 后才合闸输出 5V；另一根未用 CC 脚用于给 5A e-Marker 线缆供 VCONN，若将 A5/B5 短接共用一颗电阻会导致握手失败无电！',
-      '③ USB 2.0 盲插（A6=B6、A7=B7）与高速 SS（A2/A3、B11/B10、B2/B3、A11/A10）：USB 2.0 速率低，可在焊盘就近把 A6-B6、A7-B7 短接经低容直通 ESD（USBLC6-2SC6）进 PHY；但 USB 3.x 高速差分对绝不能直接短接（残桩会在 5Gbps 下彻底毁掉眼图），必须经 USB-C MUX（如 HD3SS3220 / TUSB542）按 CC 方向切换，并在 TX 侧每根串联 100nF 隔直电容。',
+      '③ USB 2.0 盲插（A6=B6、A7=B7）与高速 SS（A2/A3、B11/B10、B2/B3、A11/A10）：USB 2.0 速率低，可在焊盘就近把 A6-B6、A7-B7 短接经低容直通 ESD（USBLC6-2SC6）进 PHY；但 USB 3.x 高速差分对绝不能直接短接（残桩会在 5Gbps 下彻底毁掉眼图），必须经具体 USB 3.x MUX / Redriver（如 TI HD3SS3220 无源切换或 TUSB542/TUSB1046 有源复用重驱动）按 CC 方向切换。AC 耦合电容的颗数（2 颗或 4 颗）、位置（位于无源 MUX 之后还是有源 Redriver 两侧）、TX/RX 容值（USB 3.2 规范 TX 允许 75nF~265nF，有源 Redriver/Alt-Mode 场景 RX 常需 330nF 或特定偏置）及端接必须严格对照所选 PHY/MUX/Redriver 手册确定，不能一律固定套四颗 100nF。',
       '④ SBU1（A8）/ SBU2（B8）辅助通道：用于 DisplayPort Alt-Mode 边带、音频或调试复用；普通仅取电/USB 2.0 板卡应直接放 No-Connect（X）悬空，切勿短接到地。',
     ],
     formulas: [
       {
-        name: 'USB 2.0 / USB 3.x 差分阻抗与 TX 隔直电容规范',
-        expr: 'Z_diff = 90Ω ± 10%；USB 2.0 组内 ΔL ≤ ±10mil；USB 3.x 组内 ΔL ≤ ±5mil，TX 隔直 C_TX = 100nF（75nF~265nF）',
-        example: '在 4 层板（L1 到 L2 GND 介质 H=4.5mil、Er=4.3）上，用本平台阻抗计算器可得约 5.5~6mil 线宽、5~6mil 间距逼近 90Ω；USB 3.x 的 TX1±/TX2± 每根线串 1 颗 0201/0402 100nF X5R/X7R（共 4 颗），且下方参考层挖空消除焊盘电容突变。',
+        name: 'USB 2.0 / USB 3.x 差分阻抗与按手册核定 AC 耦合规范',
+        expr: 'Z_diff = 90Ω ± 10%；USB 2.0 组内 ΔL ≤ ±10mil；USB 3.x 组内 ΔL ≤ ±5mil；AC 耦合容值与颗数按 USB 3.2 规范及具体 PHY/MUX/Redriver 手册确定',
+        example: '在 4 层板（L1 到 L2 GND 介质 H=4.5mil、Er=4.3）上，用本平台阻抗计算器可得约 5.5~6mil 线宽、5~6mil 间距逼近 90Ω；若采用无源 MUX（如 HD3SS3220），常仅在 PHY 侧公共 TX 对放 2 颗电容即可兼顾正反插；若采用有源 Redriver（如 TUSB542/TUSB1046）或支持 DP Alt-Mode，则需按手册在 TX 与 RX 对应侧配置 100nF/220nF/330nF 0201/0402 电容并核对焊盘参考层挖空与端接。',
       },
     ],
     designSpecs: [
@@ -74,7 +74,7 @@ export const BUS_AND_INTERFACE_CIRCUITS: CircuitBlock[] = [
       { part: 'R_CC1 / R_CC2', value: '两颗独立的 5.1kΩ 1% (0603/0402)', role: '分别下拉 A5(CC1) 和 B5(CC2) 到 GND 请求 5V 并兼容 e-Marker 线缆' },
       { part: 'U_ESD', value: 'USBLC6-2SC6 (SOT-23-6 直通，USB3 另配 ≤0.3pF 阵列)', role: '保护 D+/D- 与 VBUS 免受 ±8kV 插拔静电击穿' },
       { part: 'F1 (自恢复保险)', value: '1.5A PPTC (1206/0805)', role: '防止板内短路烧毁电脑主板 USB 口' },
-      { part: 'C_TX (USB 3.x TX 隔直电容)', value: '100nF 0201/0402 ×4（仅 USB 3.x 启用，USB 2.0 不贴）', role: '串在 TX1±/TX2± 实现 AC 耦合，隔离收发两端直流共模偏置' },
+      { part: 'C_TX (USB 3.x 高速 AC 耦合电容)', value: '按具体 PHY/MUX/Redriver 手册确定容值、位置与颗数（仅 USB 2.0 不贴）', role: '隔离高速通道直流共模偏置并匹配具体开关/重驱动拓扑要求，不固定套用四颗 100nF' },
     ],
     ifWrong: [
       '把 CC1（A5）和 CC2（B5）短接共用一颗 5.1kΩ：插老式 A-to-C 线能亮，换双头 C-to-C 线直接没电！',

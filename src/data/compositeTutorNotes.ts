@@ -1,4 +1,7 @@
 import type { CompositeCircuitId } from '../types';
+import { COMPOSITE_EXTRA_PART_NOTES, COMPOSITE_SOURCES } from './compositeDeepSpecs';
+
+export { COMPOSITE_SOURCES };
 
 // Each entry describes one footprint, even when the design guide groups the network.
 // The second field assumes an open footprint. A solder bridge is a separate failure.
@@ -12,7 +15,7 @@ const parallelOutput: PartNote = ['并在 L1 后，分担电感纹波电流', '�
 const crystalLoad: PartNote = ['从晶振一端接地，与另一端形成串联等效负载', '负载失衡，频偏或起振异常', '两端各 18pF 时等效 9pF，加 3pF 杂散约 12pF。增大负载通常拉低频率，优先测时钟输出'];
 const pairBias: PartNote = ['给本线建立直流偏置，与同对另一支约合 100Ω 差分负载', '一线失配，差分波形不对称', '偏差过大会改变幅度和共模，断电比对四路阻值，再查对应 PHY 引脚'];
 
-export const COMPOSITE_TUTOR_NOTES: Record<CompositeCircuitId, SheetNotes> = {
+const RAW_COMPOSITE_TUTOR_NOTES: Record<CompositeCircuitId, SheetNotes> = {
   'comp-power-tree-24v': {
     check: '限流低压台架，以本域地为参考。万用表沿 J1、F1、Q1 源极查 24V。R2/R3 使 EN 在输入约 1.23×(1+130/10)=17.22V 时跨门槛。稳态 FB≈1V，+5V_MAIN≈1×(1+40.2/10)=5.02V。示波器对照 PG 和 U2.EN，前者释放后后者才爬升。5V 已稳而 3.3V 缺失时，先分清 EN 未到门槛还是 LDO 输出被拉低。',
     parts: {
@@ -225,6 +228,19 @@ export const COMPOSITE_TUTOR_NOTES: Record<CompositeCircuitId, SheetNotes> = {
     },
   },
 };
+
+export const COMPOSITE_TUTOR_NOTES: Record<CompositeCircuitId, SheetNotes> = Object.fromEntries(
+  (Object.keys(RAW_COMPOSITE_TUTOR_NOTES) as CompositeCircuitId[]).map((id) => [
+    id,
+    {
+      check: RAW_COMPOSITE_TUTOR_NOTES[id].check,
+      parts: {
+        ...COMPOSITE_EXTRA_PART_NOTES[id],
+        ...RAW_COMPOSITE_TUTOR_NOTES[id].parts,
+      },
+    },
+  ])
+) as Record<CompositeCircuitId, SheetNotes>;
 
 // Shared observations are keyed by the actual network, not just by the prefix of a refdes.
 // These describe the reference case or recorded waveforms, not instructions to induce faults.

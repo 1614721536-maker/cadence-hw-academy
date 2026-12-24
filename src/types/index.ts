@@ -292,6 +292,23 @@ export interface CircuitFormula {
   example: string;
 }
 
+export interface PartDeepDive {
+  /** Exact net/pin connections or explicit model assumptions */
+  nodes: string;
+  /** Power-up / steady-state / switching states & current loop */
+  states: string;
+  /** Selection calculation: formula, substitution, units, boundary */
+  calc: string;
+  /** Distinguishable consequences of omitted/open vs short vs wrong value vs reversed */
+  faults: string;
+  /** Probe point / reference ground / expected value / next verification step */
+  verify: string;
+  /** Redesign trade-offs & part-number confirmation boundary */
+  redesign: string;
+  /** Optional manufacturer reference doc / datasheet citation */
+  source?: string;
+}
+
 export interface CircuitBeginnerGuide {
   plainRole: string;
   analogy: string;
@@ -426,6 +443,18 @@ export interface QuizQuestion {
 
 export type StepProgressStatus = 'read' | 'guided' | 'solo';
 
+export interface FaultCaseProgress {
+  revealedProbes: string[];
+  predictions: Record<string, string>;
+  selectedRootCause?: number;
+  selectedEvidence?: string[];
+  selectedRepair?: number;
+  passed: boolean;
+  attempts: number;
+  note?: string;
+  updatedAt?: string;
+}
+
 export interface UserProgress {
   version: 1;
   theme: 'dark' | 'light';
@@ -437,6 +466,7 @@ export interface UserProgress {
   labResponses?: Record<string, string[]>;
   projectChecks: Record<string, string[]>;
   projectStepStatus?: Record<string, Record<string, StepProgressStatus>>;
+  faultTraining?: Record<string, FaultCaseProgress>;
   quizHistory: {
     totalAnswered: number;
     totalCorrect: number;

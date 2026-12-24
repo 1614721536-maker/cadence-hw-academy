@@ -1,5 +1,6 @@
 import type { CircuitBlock } from '../types';
 import { CORE_TUTOR_NOTES } from '../data/coreTutorNotes';
+import { CORE_PART_DEEP_DIVES } from '../data/corePartDeepDive';
 import { extractPartMatchTokens } from './schematicHighlight';
 
 const clean = (s: string) => s.replace(/\*\*|`/g, '').trim();
@@ -44,14 +45,16 @@ const formulas = (block: CircuitBlock) => block.formulas.map(f =>
 
 export function coreTutorContext(block: CircuitBlock): string {
   const notes = CORE_TUTOR_NOTES[block.id];
+  const sources = CORE_PART_DEEP_DIVES[block.id].sources;
   return clean([
     '【当前核心电路】' + block.title + '（' + block.category + ' / ' + block.difficulty + '）',
     '【使用场合】' + block.whenToUse,
     '【工程工作原理】\n' + stepsFor(block),
     '【核心器件清单】课件示例值与备选型号，实际限值按型号手册核对\n' + block.keyParts.map(cardText).join('\n'),
-    '【逐件作用、改值与删件后果】\n' + Object.entries(notes.parts).map(([n,s]) => n + '　' + s).join('\n'),
+    '【逐件深度拆解（连接/工况/计算/故障/测点/改版，与界面单源一致）】\n' + Object.entries(notes.parts).map(([n,s]) => n + '　' + s).join('\n'),
     '【实板验证】' + checkFor(block),
     '【关键计算公式与算例】\n' + formulas(block),
+    '【原厂参考资料与型号边界】\n' + sources.join('\n'),
     '【OrCAD / PCB 提示】' + block.orcadTip,
   ].join('\n'));
 }
@@ -107,6 +110,8 @@ export function coreTutorReply(question: string, block: CircuitBlock): string | 
     if (values.length) sections.push('课件取值（组合项按位号顺序或方案区分）\n' + values.map(cardText).join('\n'));
   }
   if (calculation || all) sections.push('计算依据\n' + formulas(block));
+  const sources = CORE_PART_DEEP_DIVES[block.id].sources;
+  if (sources.length) sections.push('原厂资料与型号边界\n' + sources.join('\n'));
   sections.push(check);
   return clean(sections.join('\n\n'));
 }

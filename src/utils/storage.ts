@@ -1,6 +1,7 @@
 import type {
   CircuitBlockId,
   CompositeCircuitId,
+  FaultCaseProgress,
   NavSection,
   SeniorTopicId,
   StepProgressStatus,
@@ -248,6 +249,88 @@ export function parseProgressBackup(rawText: string): BackupParseResult {
     }
   }
 
+  let faultTraining: Record<string, FaultCaseProgress> | undefined;
+  if (parsed.faultTraining !== undefined) {
+    if (!isPlainObject(parsed.faultTraining)) {
+      return { ok: false, error: '备份数据无效：faultTraining（排故训练进度）必须为键值对象' };
+    }
+    faultTraining = {};
+    for (const [caseId, entry] of Object.entries(parsed.faultTraining)) {
+      if (!isSafeRecordKey(caseId)) continue;
+      if (!isPlainObject(entry)) {
+        return { ok: false, error: `备份数据无效：faultTraining["${caseId}"] 必须为对象` };
+      }
+      const revealedProbes = parseUniqueStringArray(entry.revealedProbes);
+      if (revealedProbes === null) {
+        return { ok: false, error: `备份数据无效：faultTraining["${caseId}"].revealedProbes 必须为字符串数组` };
+      }
+      if (!isPlainObject(entry.predictions)) {
+        return { ok: false, error: `备份数据无效：faultTraining["${caseId}"].predictions 必须为对象` };
+      }
+      const predictions: Record<string, string> = {};
+      for (const [probeId, predVal] of Object.entries(entry.predictions)) {
+        if (!isSafeRecordKey(probeId)) continue;
+        if (typeof predVal !== 'string' || predVal.length > 160) {
+          return { ok: false, error: `备份数据无效：faultTraining["${caseId}"].predictions["${probeId}"] 格式错误` };
+        }
+        predictions[probeId] = predVal;
+      }
+      if (typeof entry.passed !== 'boolean') {
+        return { ok: false, error: `备份数据无效：faultTraining["${caseId}"].passed 必须为布尔值` };
+      }
+      if (!isNonNegativeInteger(entry.attempts)) {
+        return { ok: false, error: `备份数据无效：faultTraining["${caseId}"].attempts 必须为非负整数` };
+      }
+      let selectedRootCause: number | undefined;
+      if (entry.selectedRootCause !== undefined) {
+        if (!isNonNegativeInteger(entry.selectedRootCause)) {
+          return { ok: false, error: `备份数据无效：faultTraining["${caseId}"].selectedRootCause 必须为非负整数` };
+        }
+        selectedRootCause = entry.selectedRootCause;
+      }
+      let selectedEvidence: string[] | undefined;
+      if (entry.selectedEvidence !== undefined) {
+        const parsedEv = parseUniqueStringArray(entry.selectedEvidence);
+        if (parsedEv === null) {
+          return { ok: false, error: `备份数据无效：faultTraining["${caseId}"].selectedEvidence 必须为字符串数组` };
+        }
+        selectedEvidence = parsedEv;
+      }
+      let selectedRepair: number | undefined;
+      if (entry.selectedRepair !== undefined) {
+        if (!isNonNegativeInteger(entry.selectedRepair)) {
+          return { ok: false, error: `备份数据无效：faultTraining["${caseId}"].selectedRepair 必须为非负整数` };
+        }
+        selectedRepair = entry.selectedRepair;
+      }
+      let note: string | undefined;
+      if (entry.note !== undefined) {
+        if (typeof entry.note !== 'string') {
+          return { ok: false, error: `备份数据无效：faultTraining["${caseId}"].note 必须为字符串` };
+        }
+        note = entry.note;
+      }
+      let entryUpdatedAt: string | undefined;
+      if (entry.updatedAt !== undefined) {
+        if (typeof entry.updatedAt !== 'string' || Number.isNaN(Date.parse(entry.updatedAt))) {
+          return { ok: false, error: `备份数据无效：faultTraining["${caseId}"].updatedAt 时间格式无效` };
+        }
+        entryUpdatedAt = entry.updatedAt;
+      }
+      faultTraining[caseId] = {
+        revealedProbes,
+        predictions,
+        ...(selectedRootCause !== undefined ? { selectedRootCause } : {}),
+        ...(selectedEvidence !== undefined ? { selectedEvidence } : {}),
+        ...(selectedRepair !== undefined ? { selectedRepair } : {}),
+        passed: entry.passed,
+        attempts: entry.attempts,
+        ...(note !== undefined ? { note } : {}),
+        ...(entryUpdatedAt !== undefined ? { updatedAt: entryUpdatedAt } : {}),
+      };
+    }
+  }
+
   if (!isPlainObject(parsed.quizHistory)) {
     return { ok: false, error: '备份数据无效：quizHistory（测验记录）必须为对象' };
   }
@@ -295,6 +378,7 @@ export function parseProgressBackup(rawText: string): BackupParseResult {
       ...(labResponses ? { labResponses } : {}),
       projectChecks,
       ...(projectStepStatus !== undefined ? { projectStepStatus } : {}),
+      ...(faultTraining !== undefined && Object.keys(faultTraining).length > 0 ? { faultTraining } : {}),
       quizHistory: {
         totalAnswered,
         totalCorrect,

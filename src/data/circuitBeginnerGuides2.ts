@@ -253,13 +253,13 @@ export const BEGINNER_GUIDES_PART2: Record<string, CircuitBeginnerGuide> = {
     stepByStep: [
       '独立双 5.1kΩ 下拉铁律（R_CC1 与 R_CC2 绝对不能共用一颗！）：在 A5(CC1) 和 B5(CC2) **各自独立**接一颗 5.1kΩ（1%）电阻到 GND！若把 CC1 和 CC2 短接共用一颗，插带 e-Marker 芯片的 C-to-C 线会把未用那根 CC 脚上的 VCONN 供电拉偏，导致供电端拒绝合闸输出 5V。',
       '供电与 USB 2.0 正反盲插（4×VBUS + 4×GND + A6=B6/A7=B7）：4 个 VBUS（A4/A9/B4/B9）和 4 个 GND（A1/A12/B1/B12+金属壳）全部并联；D+（A6 与 B6）、D-（A7 与 B7）紧贴焊盘短接后走 90Ω 差分经直通式低容 ESD（USBLC6-2SC6）进 PHY。',
-      '高速差分（TX1/2、RX1/2）与 SBU1/2 的正确处理（和 D± 完全不同！）：若板子只用 USB 2.0（如 STM32），这 10 根脚（A2/3、B2/3、A10/11、B10/11、A8/B8）全部放 No-Connect（X）悬空，绝不能接地也不要短接；若做 USB 3.x，因 5Gbps 信号容不下残桩，**严禁把 TX1/TX2 直接短接**，必须经过高速 MUX 芯片按 CC 方向切换，且 TX 端每根串 100nF 隔直电容 C_TX。',
+      '高速差分（TX1/2、RX1/2）与 SBU1/2 的正确处理（和 D± 完全不同！）：若板子只用 USB 2.0（如 STM32），这 10 根脚（A2/3、B2/3、A10/11、B10/11、A8/B8）全部放 No-Connect（X）悬空，绝不能接地也不要短接；若做 USB 3.x，因 5Gbps+ 信号容不下残桩，**严禁把 TX1/TX2 直接短接**，必须按所选 USB 3.x PHY / MUX / Redriver 数据手册确定切换拓扑、AC 耦合电容位置/颗数/容值（例如无源 MUX 后 2 颗 vs 有源 Redriver TX/RX 双侧配置及 100nF~330nF 要求）与端接，切勿固定照搬四颗 100nF。',
       '实板排障验证：断电先测 A5(CC1) 与 B5(CC2) 对地是否各为独立 5.1kΩ，再重点用放大镜/蜂鸣档排查 24Pin 双排密脚（尤其 VBUS A4/B4 与相邻 CC/SBU/TX 之间）有无连锡桥接；插 C-to-C 线后实测有效 CC 脚电压（约 0.41V→默认、0.92V→1.5A、1.68V→3A）。',
     ],
     glossary: [
       { term: '24Pin 全功能母座（A1~12 / B1~12）', plain: '引出全部 24 脚的标准 Type-C 母座，相比 16Pin 简化座多出 4 对高速差分（TX1/2、RX1/2）与双 SBU 通道，支持 USB 3.x 与 Alt-Mode。' },
       { term: 'Rd（5.1kΩ 独立下拉电阻）', plain: '受电端在 A5(CC1) 与 B5(CC2) 各自独立接地的识别电阻；未检测到合法 Rd 时源端强制保持 VBUS = 0V（冷插保护）。' },
-      { term: 'SuperSpeed MUX 与 TX 隔直电容', plain: 'USB 3.x 正反插需要高速多路开关（MUX）切换 Lane1/Lane2 而不能硬短接，且 TX 线必须串联 100nF 电容隔离直流偏置。' },
+      { term: 'SuperSpeed MUX 与 AC 耦合电容', plain: 'USB 3.x 正反插须由高速 MUX/Redriver 切换通道而不能硬短接；AC 耦合电容的颗数、位置（TX/RX 与 MUX 哪一侧）、容值及端接须按具体 PHY/MUX/Redriver 手册核定。' },
     ],
   },
   'rs485-isolated': {

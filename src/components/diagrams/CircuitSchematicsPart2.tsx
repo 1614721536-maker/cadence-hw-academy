@@ -482,14 +482,14 @@ export function renderCircuitSchematicPart2(blockId: string): React.ReactNode | 
           <line x1={326} y1={154} x2={326} y2={200} stroke={GND_COL} strokeWidth={1.8} />
           <Gnd x={326} y={200} />
 
-          {/* SuperSpeed TX1/2 (AC-coupled) & RX1/2 -> USB 3.x MUX / PHY */}
+          {/* SuperSpeed TX1/2 & RX1/2 -> USB 3.x MUX / PHY / Redriver */}
           <line x1={184} y1={224} x2={404} y2={224} stroke={WARN} strokeWidth={1.8} strokeDasharray="4 2" />
-          <CapH cx={420} cy={224} refDes="C_TX" val="100nF×4" color={WARN} />
+          <CapH cx={420} cy={224} refDes="C_TX" val="按手册" color={WARN} />
           <line x1={436} y1={224} x2={514} y2={224} stroke={WARN} strokeWidth={1.8} strokeDasharray="4 2" />
           <line x1={184} y1={260} x2={514} y2={260} stroke={SIG} strokeWidth={1.8} strokeDasharray="4 2" />
           <rect x={514} y={214} width={206} height={60} rx={7} fill={PANEL} stroke={SIG} strokeWidth={1.5} strokeDasharray="4 2" />
-          <text x={617} y={233} textAnchor="middle" fill={SIG} fontSize={10} fontWeight={700}>USB 3.x MUX / PHY（高速可选）</text>
-          <text x={617} y={249} textAnchor="middle" fill={WARN} fontSize={8.4}>TX 必串 100nF · 严禁像 D± 直接短接</text>
+          <text x={617} y={233} textAnchor="middle" fill={SIG} fontSize={10} fontWeight={700}>USB 3.x PHY / MUX / Redriver</text>
+          <text x={617} y={249} textAnchor="middle" fill={WARN} fontSize={8.2}>AC 耦合与端接按具体芯片手册定</text>
           <text x={617} y={264} textAnchor="middle" fill={MUTED} fontSize={8.2}>仅用 USB 2.0 时 SS 脚全部置 NC (X)</text>
 
           {/* SBU1 / SBU2 */}

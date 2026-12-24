@@ -23,6 +23,7 @@ import { SENIOR_TOPICS } from '../data/seniorTopics';
 import { LABS } from '../data/engineeringLabs';
 import { SIMULATIONS } from '../data/simulations';
 import { PROJECTS } from '../data/projects';
+import { PROJECT_FAULT_CASES } from '../data/projectFaultCases';
 import { ALLEGRO_CHEATS, DRC_ERRORS, ORCAD_CHEATS } from '../data/cheatsheet';
 import { BRINGUP_GUIDES } from '../data/bringup';
 import { COMPONENT_SELECTION_GUIDES } from '../data/componentSelection';
@@ -38,6 +39,7 @@ interface SearchResult {
     | 'lab'
     | 'simulation'
     | 'project'
+    | 'fault-case'
     | 'selection'
     | 'orcad'
     | 'allegro'
@@ -61,7 +63,7 @@ interface SearchModalProps {
   onOpenSeniorTopic?: (topicId: SeniorTopicId) => void;
   onOpenLab?: (id: string) => void;
   onOpenSimulation?: (id: string) => void;
-  onOpenProject: (projectId: string) => void;
+  onOpenProject: (projectId: string, tab?: 'arch' | 'schematic' | 'stackup' | 'layout' | 'checklist' | 'practice') => void;
   onOpenCheatsheet: (tab: CheatCategory, query?: string) => void;
   onOpenAutomation?: (tab?: 'auditor' | 'diff' | 'solver' | 'scripts') => void;
   onOpenQuizQuestion: (questionId: string) => void;
@@ -221,12 +223,20 @@ export const SearchModal: React.FC<SearchModalProps> = ({
     }
 
     for (const lab of LABS) {
+      const guideText = lab.designGuide
+        ? [
+            lab.designGuide.scope,
+            lab.designGuide.path,
+            ...(lab.designGuide.nodeTable?.map((n) => `${n.node} ${n.signal}`) ?? []),
+            ...lab.designGuide.parts.map((p) => `${p.ref} ${p.role}`),
+          ].join(' ')
+        : '';
       items.push({
         result: {
           id: 'lab:' + lab.id, kind: 'lab', badge: '实训 · ' + lab.phase,
           title: lab.title, subtitle: lab.task, targetId: lab.id,
         },
-        haystack: ['独立工程实训', lab.title, lab.phase, lab.task, lab.keywords, ...lab.steps].join(' ').toLowerCase(),
+        haystack: ['独立工程实训', lab.title, lab.phase, lab.task, lab.keywords, guideText, ...lab.steps].join(' ').toLowerCase(),
       });
     }
     for (const sim of SIMULATIONS) {
@@ -254,6 +264,31 @@ export const SearchModal: React.FC<SearchModalProps> = ({
           project.layers,
           ...project.keyChips.map((c) => `${c.part} ${c.role}`),
           ...project.cmRules.map((r) => `${r.rule} ${r.value}`),
+        ]
+          .join(' ')
+          .toLowerCase(),
+      });
+    }
+
+    for (const fc of PROJECT_FAULT_CASES) {
+      const proj = PROJECTS.find((p) => p.id === fc.projectId);
+      // Intentionally index ONLY symptom/title/level (never hidden root cause) to avoid answer leak in search!
+      items.push({
+        result: {
+          id: `fault:${fc.id}`,
+          kind: 'fault-case',
+          badge: `未知故障 · ${fc.code}`,
+          title: fc.title,
+          subtitle: `Level ${proj?.level ?? ''} 模拟排故 — ${fc.symptom}`,
+          targetId: fc.projectId,
+        },
+        haystack: [
+          '未知故障 排故 模拟 故障训练',
+          fc.code,
+          fc.title,
+          fc.symptom,
+          fc.testCondition,
+          proj ? `level ${proj.level} ${proj.title}` : '',
         ]
           .join(' ')
           .toLowerCase(),
@@ -480,6 +515,9 @@ export const SearchModal: React.FC<SearchModalProps> = ({
       case 'project':
         onOpenProject(item.targetId);
         break;
+      case 'fault-case':
+        onOpenProject(item.targetId, 'practice');
+        break;
       case 'selection':
         onOpenCheatsheet('selection', item.searchHint ?? query);
         break;
@@ -527,6 +565,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
       case 'senior':
         return <Award size={15} className="text-amber" />;
       case 'simulation':
+      case 'fault-case':
         return <Activity size={15} className="text-accent" />;
       case 'lab':
       case 'project':
@@ -565,7 +604,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
             className="modal-search-input"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="搜索课程、Bode、EMC、WCCA、SI-V300、ALG0036、BGA、LTM4657…"
+            placeholder="搜索课程、PE/DCL、DPS、PMU、Buck仿真、未知故障、ALG0036、LTM4657…"
             onKeyDown={(e) => {
               if (e.key === 'ArrowDown') {
                 e.preventDefault();
@@ -647,7 +686,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
           }}
         >
           <span>
-            共检索 {LESSONS.length} 节课程 · {CIRCUIT_BLOCKS.length} 套核心电路 · {COMPOSITE_CIRCUITS.length} 套进阶整图 · {SENIOR_TOPICS.length} 篇高级专题 · {PROJECTS.length} 个实战项目 · {QUIZ_QUESTIONS.length} 道工程题
+            共检索 {LESSONS.length} 节课程 · {CIRCUIT_BLOCKS.length} 套核心电路 · {SIMULATIONS.length} 套仿真 · {LABS.length} 项实训 · {PROJECT_FAULT_CASES.length} 例排故 · {QUIZ_QUESTIONS.length} 道工程题
           </span>
           <span className="flex-row" style={{ gap: '6px' }}>
             <span className="kbd">↑↓</span>

@@ -51,7 +51,7 @@ describe('desktop collapsible sidebar rail', () => {
     expect(collapseBtn!.getAttribute('aria-expanded')).toBe('true');
     expect(shell.classList.contains('sidebar-collapsed')).toBe(false);
     expect(sidebar.classList.contains('collapsed')).toBe(false);
-    expect(sidebar.textContent).toContain('v45');
+    expect(sidebar.textContent).toContain('v46');
 
     // Collapse sidebar
     act(() => collapseBtn!.click());

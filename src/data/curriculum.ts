@@ -1,5 +1,6 @@
 import type { Stage, Lesson } from '../types';
 import { FOUNDATION_LESSONS } from './foundationLessons';
+import { ATE_DIGITAL_LESSONS, STAGE_7 } from './ateDigitalTopics';
 
 export const STAGES: Stage[] = [
   {
@@ -51,6 +52,7 @@ export const STAGES: Stage[] = [
     subtitle: '从首板上电铁律、示波器波形定位到 SI-V300 工业板卡真机排障复盘',
     badge: '阶段 06 · 调试与排障',
   },
+  STAGE_7,
 ];
 
 export const LESSONS: Lesson[] = [
@@ -178,14 +180,14 @@ export const LESSONS: Lesson[] = [
           'NMOS 低边开关（最常用）：源极 S 固定接地，负载串在正电源与漏极 D 之间。因为 S 电位恒为零，控制电压 Vgs 直接等于栅极对地电压，低压 MCU 轻松控制高压负载的接地回路。代价是关断时负载本身依然挂在正电源高压端。',
           'PMOS 高边开关（需彻底切断正电源时）：源极 S 接输入正电、漏极 D 接负载。PMOS 要求栅极电位显著低于源极（Vgs 为负）才导通；当栅极与源极等电位（Vgs = 0）时彻底关断，让下游负载与高压源完全脱开。',
           '体二极管的方向规律与妙用：所有分立 MOSFET 工艺上都自带一颗寄生体二极管（NMOS 指向 S→D，PMOS 指向 D→S）。正常做开关时必须让体二极管处于反向截止态（靠沟道受控通断）；唯独做 PMOS 防反接时，刻意倒置为 D 进 S 出，利用正接时体二极管先导通建立参考电位、反接时体二极管反偏阻断的特性！',
-          'Vgs(th) 头号选型陷阱：手册里的 Vgs(th) 只是漏极刚渗出微弱电流时的“微开启门槛”，绝不是满载饱和电压！若栅压只卡在 Vgs(th) 附近，MOSFET 会停留在高阻线性区，同时承受高 Vds 和大电流瞬间烧毁。选管必须查手册明确标出的“对应驱动电压下的 Rds(on)”。',
+          'Vgs(th) 头号选型陷阱：手册里的 Vgs(th) 只是漏极刚渗出微弱电流时的“微开启门槛”，绝不是满载低阻开关电压！若栅压只卡在 Vgs(th) 附近，MOSFET 会停留在高 Vds 恒流饱和区或高阻过渡区，同时承受高 Vds 和大电流瞬间烧毁；做开关必须给足 Vgs 让 MOSFET 充分增强进入低阻欧姆区（可变电阻区），选管必查手册明确标出的“对应驱动电压下的 Rds(on)”。',
         ],
         whyNotSimple:
           '用三极管驱动大电流时需消耗不小的基极过驱动电流（必须给足临界值的数倍强制深度饱和，否则停在放大区发热），而用普通高压 MOSFET 接低压 MCU 又会打不开沟道；认清驱动电压与体二极管方向是避免炸管的第一步。',
         inRealSchematic:
           '在复杂图里看到 PMOS 接在电源正轨且 G-S 间跨着稳压管、D 朝向输入 → 防反接；看到 S 朝向输入、G 向下连着一颗小 NMOS/NPN → 受控高边开关；看到两颗 MOS 背靠背串联 → 双向防倒灌开关。',
         benchCheck:
-          '导通态测开关管两端的 Vds（或 Vce）是最快好坏判据：真正饱和的 MOSFET 压降极低；若带载时两端压降明显偏大且发烫，说明驱动不足、误选非逻辑电平管或三极管基极电阻过大未深度饱和。',
+          '导通态测开关管两端的 Vds（或 Vce）是最快好坏判据：充分增强进入欧姆区的 MOSFET 压降极低（I_D×Rds(on)），深饱和三极管 Vce 亦低；若带载时两端压降明显偏大且发烫，说明驱动不足、误选非逻辑电平管或三极管基极电阻过大未深饱和。',
       },
       {
         title: 'MOSFET 开关电路的“三保险”与高频米勒平台',
@@ -209,7 +211,7 @@ export const LESSONS: Lesson[] = [
         mechanism: [
           '引入低边小信号管（NMOS 或 NPN）做隔离与反相：主控先控制接地的小管，由小管的漏极/集电极经分压电阻或稳压管去拉低高压 PMOS 的栅极。',
           '关断态：主控输出低 → 小管截止 → 上拉电阻把 PMOS 栅极拉至与高压源极等电位（Vgs = 0）→ PMOS 彻底关断。',
-          '导通态：主控输出高 → 小管导通接地 → 把 PMOS 栅极向下拉低；同时利用电阻分压或 G-S 间稳压管把栅源压差钳位在氧化层安全极限以内，PMOS 饱和导通。',
+          '导通态：主控输出高 → 小管导通接地 → 把 PMOS 栅极向下拉低；同时利用电阻分压或 G-S 间稳压管把栅源压差钳位在氧化层安全极限以内，PMOS 充分增强进入低阻欧姆区。',
           '扩展为缓启动：在 PMOS 的 G-S（或 G-D）间并入一颗小电容，利用电容电压不能突变与限流电阻配合，让栅压在毫秒级平缓下降，即可将普通高边开关升级为抑制开机浪涌的软启动电路。',
         ],
         whyNotSimple:
@@ -286,12 +288,12 @@ export const LESSONS: Lesson[] = [
         mechanism: [
           '输入电容 CIN（高频脉冲源头）：上管导通时骤然吸取电流、关断时骤然归零，CIN 与内部上下管、PGND 构成变化最剧烈的“热环路”。CIN 必须死死紧贴 VIN 与 PGND 引脚，把高频脉冲关在芯片脚边，不让它窜回上游母线。',
           '电感 L 与输出电容 COUT（能量平滑与平均值提取）：上管导通时电感承受正向压差储能、电流线性上升；上管关断后电感电流不可突变迫使 SW 翻负，下管（或肖特基管）接替续流释放磁能、电流线性下降；COUT 吸收交流三角纹波电流，把平稳直流交给负载。',
-          '自举电容 C_BST（跨接 BST 与 SW）：内部高边采用导通内阻更低的 NMOS，导通后源极 SW 被抬升到输入高压。下管导通把 SW 拉低时给 C_BST 充电；上管导通 SW 抬高时，C_BST 两端压差不变顺势把驱动电压浮升到高于输入母线，确保上管深度饱和。严禁误接到 GND！',
+          '自举电容 C_BST（跨接 BST 与 SW）：内部高边采用导通内阻更低的 NMOS，导通后源极 SW 被抬升到输入高压。下管导通把 SW 拉低时给 C_BST 充电；上管导通 SW 抬高时，C_BST 两端压差不变顺势把驱动电压浮升到高于输入母线，确保上管充分增强进入低阻欧姆区。严禁误接到 GND！',
           '反馈分压 Rtop/Rbot（与可选前馈电容 Cff）：把输出端电容后的真实电压按比例送回 FB 脚与内部固定基准对比，动态微调占空比形成负反馈闭环。Cff 并联在 Rtop 上为高频瞬态变化提供超前相位，改善负载突变响应（需严格按手册推荐，不可乱加）。',
           '使能与欠压锁定（EN / UVLO）及 PG：用两颗分压电阻把 EN 接到输入母线，确保输入电源彻底站稳后才开启芯片；PG（Power Good）开漏引脚在输出达标后释放，用于联动唤醒下一级电源实现有序上电。',
         ],
         whyNotSimple:
-          '这 7 组元件环环相扣：删掉 C_BST 上管无法饱和；FB 采样点错接在电感焊盘而非输出电容后端会把高频噪声引入闭环引发抖动；EN 悬空可能永远不开机。',
+          '这 7 组元件环环相扣：删掉 C_BST 上管无法充分增强进入欧姆区；FB 采样点错接在电感焊盘而非输出电容后端会把高频噪声引入闭环引发抖动；EN 悬空可能永远不开机。',
         inRealSchematic:
           '去「核心电路大全 → 联合子系统整图拆解 → SYS-01」可以直接看到这 7 组元件是如何与防反接、PG→EN 延时联锁和后级 LDO 串成一张真实 01_POWER 原理图的。',
         benchCheck:
@@ -1950,7 +1952,7 @@ OUTLINE.art    | Board Geometry/Design_Outline + Board Geometry/Cutout (外形�
       },
       {
         title: '光绘与钻孔精度铁律：严防错位与缩水',
-        body: '发给板厂后最可怕的故障之一，就是“钻孔和焊盘对不齐，整张钻孔图放大了 10 倍或者偏到十万八千里外”！根源在于 Artwork 光绘单位/精度 与 NC Drill 钻孔单位/精度 不一致，或者忘了关掉零抑制混乱配置。\n绝对安全黄金配置：\n- 如果你的 .brd 是 Millimeter（毫米）单位：Artwork 格式选 Gerber RS274X，Integer places = 3，Decimal places = 4（或 3:5），Suppress 勾选 Leading zeroes，Coordinates 选 Absolute；NC Parameters 同样选 Metric，Integer = 3，Decimal = 4（3:4），勾选 Enhanced Excellon format！\n- 如果 .brd 是 Mils（英制）单位：Artwork 与 NC Drill 统一选 2:5（2 位整数 5 位小数）。\n同时在每一张 Film 的参数里，必须把 Undefined line width 设为 0.15 mm（或 6 mil）——防止你画的 0 线宽板框或丝印在出图时隐身消失！',
+        body: '发给板厂后最可怕的故障之一，就是“钻孔和焊盘对不齐，整张钻孔图放大了 10 倍或者偏到十万八千里外”！根源在于 Artwork 光绘单位/精度 与 NC Drill 钻孔单位/精度 不一致，或者忘了关掉零抑制混乱配置。\n防错位基准配置：\n- 如果你的 .brd 是 Millimeter（毫米）单位：Artwork 格式选 Gerber RS274X，Integer places = 3，Decimal places = 4（或 3:5），Suppress 勾选 Leading zeroes，Coordinates 选 Absolute；NC Parameters 同样选 Metric，Integer = 3，Decimal = 4（3:4），勾选 Enhanced Excellon format！\n- 如果 .brd 是 Mils（英制）单位：Artwork 与 NC Drill 统一选 2:5（2 位整数 5 位小数）。\n同时在每一张 Film 的参数里，必须把 Undefined line width 设为 0.15 mm（或 6 mil）——防止你画的 0 线宽板框或丝印在出图时隐身消失！',
       },
       {
         title: '除了 Gerber，专业交付包还必须含哪 4 样文件？',
@@ -2361,4 +2363,5 @@ OL (超量程)     | 表的测试电压不足、反偏、无下钳位或断路�
     practiceTask:
       '在上述 330 Ω 串联支路里，令电阻上端为 3.30 V。分别对 (VA,VK) = (3.30,0)、(3.30,3.30)、(0,0)、(2.10,0.05) V 计算电阻压降、电流和 LED 两端电压。每组写明一项确定事实、两种可能解释和一项能区分它们的检查。最后列出确认 FPGA 配置状态还需要的独立证据。',
   },
+  ...ATE_DIGITAL_LESSONS,
 ];

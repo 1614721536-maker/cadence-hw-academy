@@ -3,11 +3,13 @@ import { startingValues } from './simulationTypes';
 import { PASSIVE_SIMULATIONS } from './simPassive';
 import { ACTIVE_SIMULATIONS } from './simActive';
 import { ATE_SIMULATIONS } from './simAte';
+import { POWER_CONTROL_SIMULATIONS } from './simPowerControl';
 
 export const SIMULATIONS: SimulationModel[] = [
   ...PASSIVE_SIMULATIONS,
   ...ACTIVE_SIMULATIONS,
   ...ATE_SIMULATIONS,
+  ...POWER_CONTROL_SIMULATIONS,
 ];
 
 export const simulationById = (id?: string) => SIMULATIONS.find(model => model.id === id) ?? SIMULATIONS[0];

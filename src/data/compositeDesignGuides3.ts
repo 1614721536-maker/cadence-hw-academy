@@ -63,7 +63,7 @@ export const COMPOSITE_DESIGN_GUIDES_3: Record<
           'Q1 进入低阻导通状态，电流由 +24V_FLD 经 K1 线圈、Q1 流回 FLD_GND。',
           '此时线圈旁的 D3 处于反偏截止态（上阴下阳），不影响正常吸合电流。线圈磁场建立后吸合机械触点接通外部 J2 负载。',
         ],
-        keyNodeState: 'Q1 饱和导通；V_D(Q1) ≈ 0V；D3 截止；K1 吸合；LED1 亮。',
+        keyNodeState: 'Q1 充分增强进入低阻欧姆区；V_D(Q1) ≈ 0V；D3 截止；K1 吸合；LED1 亮。',
       },
       {
         phase: '阶段 4 · DO 关断瞬间（快断续流 + 触点灭弧）',
@@ -189,13 +189,13 @@ export const COMPOSITE_DESIGN_GUIDES_3: Record<
         whyHere: '在 MCU 复位、程序跑飞或驱动前级断电时把 Q1 栅极牢牢拉地，杜绝继电器误吸合。',
         keySpec: '阻值须可靠泄放漏电流（典型几十 kΩ 级），且不明显分流正常驱动电压。',
         ifRemoved: 'MCU 复位期间 Q1 栅极浮空，继电器可能“啪嗒”误吸合造成现场安全事故。',
-        ifWrongPart: '阻值过小会与 R3/前级形成过大压降，导致 Q1 无法完全饱和导通而发热。',
+        ifWrongPart: '阻值过小会与 R3/前级形成过大压降，导致 Q1 无法充分增强进入低阻欧姆区而发热。',
       },
       {
         refDes: 'Q1',
         name: '继电器线圈低边驱动 NMOS',
         whyHere: '以极低导通阻抗接通线圈电流，并在关断时扛住被 D3/D4 钳位后的反电动势峰值。',
-        keySpec: 'V_DSS ≥ 1.3 × (V_FLD_max + V_Z + V_F)、逻辑电平饱和 R_DS(on)、I_D。',
+        keySpec: 'V_DSS ≥ 1.3 × (V_FLD_max + V_Z + V_F)、实际 V_GS 下低阻欧姆区 R_DS(on)、I_D。',
         ifRemoved: '弱光耦或 MCU 无法直接驱动大电流机械继电器线圈。',
         ifWrongPart: 'V_DSS 选太低（如仅 30V 配 24V 稳压管）每次关断雪崩最终击穿成短路，继电器永远吸死。',
       },
@@ -579,7 +579,7 @@ export const COMPOSITE_DESIGN_GUIDES_3: Record<
           'R_SENSE 产生压降 V_sense = I_OUT × R_SENSE，经独立四线 Kelvin 走线与 R_FB 送回 U3(−)。',
           '当 V_sense 精确等于 V_SET 时，闭环达到平衡：I_OUT = V_SET / R_SENSE。此时 Q1 精确扮演一个自动调节阻值的功耗管，把剩余压差 V_DUT − V_sense 全部转化为热量散给散热器。',
         ],
-        keyNodeState: 'V_node(U3−) ≡ V_SET；I_OUT = V_SET / R_SENSE；Q1 工作在线性饱和区（非全开开关区）。',
+        keyNodeState: 'V_node(U3−) ≡ V_SET；I_OUT = V_SET / R_SENSE；Q1 工作在 MOSFET 饱和（恒流）区（区别于全开低阻开关的欧姆区）。',
       },
       {
         phase: '阶段 3 · 被测电源电压剧烈波动（直流抗扰）',
@@ -606,7 +606,7 @@ export const COMPOSITE_DESIGN_GUIDES_3: Record<
         trigger: '风扇停转或长时间高功耗运行，Q1 散热片温度越过安全上限。',
         causalChain: [
           '紧贴散热片的负温度系数热敏电阻 RT1 阻值骤降，分压跨越滞回比较器 U5 阈值。',
-          'U5 输出翻转驱动 Q2 饱和导通，把 Q1 栅极直接拉地，I_OUT 瞬间归零终止发热。',
+          'U5 输出翻转驱动 Q2 充分增强进入低阻欧姆区，把 Q1 栅极直接拉地，I_OUT 瞬间归零终止发热。',
           '此时 U3 虽发现电流掉零并企图把输出推向正轨，但受 R_ISO 串联限流保护，U3 输出级毫发无损；直到散热器冷却回 U5 下滞回门槛后才解除封锁。',
         ],
         keyNodeState: 'Q2 导通拉死 Q1.G；R_ISO 护住 U3；待散热器显著降温后才允许恢复。',

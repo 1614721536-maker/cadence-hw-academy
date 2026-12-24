@@ -12,8 +12,11 @@ import { loadLastVisited } from '../utils/storage';
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 describe('simulation models and teaching integration', () => {
-  it('provides eight valid models with real course paths, finite series and downloadable data', () => {
-    expect(SIMULATIONS.map(model => model.id)).toEqual(['divider','rc','rl','mosfet','opamp','buck','pmu','comparator']);
+  it('provides thirteen valid models with real course paths, finite series and downloadable data', () => {
+    expect(SIMULATIONS.map(model => model.id)).toEqual([
+      'divider','rc','rl','mosfet','opamp','buck','pmu','comparator',
+      'buck-loop','ldo','adc-sh','pmos-highside','power-seq',
+    ]);
     const circuitIds = new Set<string>(CIRCUIT_BLOCKS.map(block => block.id));
     const lessonIds = new Set(LESSONS.map(lesson => lesson.id));
     for (const model of SIMULATIONS) {
@@ -41,6 +44,13 @@ describe('simulation models and teaching integration', () => {
     expect(resolveStudyContext(ctx).summaryText).toContain('2.791 V');
     expect(answerOfflineQuestion('解释当前数值', ctx)).toContain('2.791 V');
     expect(resolveStudyContext(ctx).summaryText).toContain('R_TOP');
+
+    const adcVals = normalizeValues(simulationById('adc-sh'), { rSrc: 25, cFilt: 0, tAcq: 0.5, bits: 12 });
+    const adcCtx: StudyContext = {
+      section: 'simulations', simulationId: 'adc-sh', simulationValues: adcVals, lessonId: 's0-4', projectId: 'proj-l0', circuitBlockId: null,
+    };
+    expect(resolveStudyContext(adcCtx).summaryText).toContain('LSB');
+    expect(answerOfflineQuestion('解释当前建立误差', adcCtx)).toContain('建立不足');
   });
 });
 
@@ -85,6 +95,6 @@ describe('simulation user interface', () => {
       expect(el.querySelector('.sim-metrics')?.textContent).not.toMatch(/NaN|undefined/);
     }
     expect(loadLastVisited()?.section).toBe('simulations');
-    expect(loadLastVisited()?.simulationId).toBe('comparator');
+    expect(loadLastVisited()?.simulationId).toBe('power-seq');
   });
 });

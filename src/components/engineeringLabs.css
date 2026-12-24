@@ -19,9 +19,9 @@
 .lab-case h2 { margin-bottom: 7px; font-size: clamp(19px, 2vw, 23px); }
 .lab-data { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 24px; align-items: start; }
 .lab-data > div, .engineering-labs fieldset, .engineering-labs .card { min-width: 0; }
-.lab-data .table-wrap { overflow-x: auto; }
-.lab-data .data-table { min-width: 0; }
-.lab-data .data-table :is(td,th) { font-size: 13px; white-space: normal; padding: 9px; }
+.lab-data .table-wrap, .lab-design .table-wrap { overflow-x: auto; }
+.lab-data .data-table, .lab-design .data-table { min-width: 0; }
+.lab-data .data-table :is(td,th), .lab-design .data-table :is(td,th) { font-size: 13px; white-space: normal; padding: 9px; }
 .lab-data ol { padding-left: 22px; }
 .lab-data li { margin-bottom: 8px; }
 .lab-data li::marker { color: var(--accent); font-weight: 700; }
@@ -62,6 +62,6 @@
   .lab-experiment .lab-input { width: 100%; }
   .lab-experiment .lab-input input { min-width: 0; flex: 1; }
   .lab-experiment .btn { width: 100%; }
-  .lab-data .data-table :is(td,th) { padding: 7px 5px; font-size: 12px; }
+  .lab-data .data-table :is(td,th), .lab-design .data-table :is(td,th) { padding: 7px 5px; font-size: 12px; }
   .lab-input input, .engineering-labs textarea { font-size: 16px; }
 }

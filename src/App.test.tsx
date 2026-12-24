@@ -57,7 +57,7 @@ describe('UI views and diagrams smoke rendering', () => {
     );
     expect(html).toContain('导出进度 JSON');
     expect(html).toContain('导入进度 JSON');
-    expect(html).toContain('7 阶段 Cadence 硬件成长路线图');
+    expect(html).toContain('8 阶段 Cadence 硬件成长路线图');
   });
 
   it('renders CurriculumView for Stage 0 lesson with calculator link and TOC toggle', () => {
@@ -213,7 +213,7 @@ describe('UI views and diagrams smoke rendering', () => {
     }
 
     // Verify all enriched lessons render cleanly without raw ** or ` markdown leaks
-    expect(LESSONS).toHaveLength(36);
+    expect(LESSONS).toHaveLength(42);
     for (const lesson of LESSONS) {
       const lessonHtml = renderToStaticMarkup(
         <CurriculumView
@@ -415,6 +415,6 @@ describe('UI views and diagrams smoke rendering', () => {
   it('renders desktop sidebar collapse control and current release version', () => {
     const html = renderToStaticMarkup(<App />);
     expect(html).toContain('收起左侧导航栏');
-    expect(html).toContain('v45');
+    expect(html).toContain('v46');
   });
 });

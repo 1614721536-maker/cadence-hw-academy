@@ -109,6 +109,96 @@ export function SimulationDiagram({ id, result, values }: Props) {
       <Wire d="M155 169 H83 V126" dashed/>
       <Label x={414} y={82} accent>{label('v_dut','VDUT')}</Label>
     </>;
+  } else if (id === 'buck-loop') {
+    const fbOpen = Math.round(values.fault ?? 0) === 1;
+    drawing = <>
+      <Vcc x={56} y={62} label={label('vin', 'VIN')} /><Wire d="M56 62 V84 H84" />
+      <Block x={84} y={60} width={104} height={48} name="同步 Buck 功率级" label="闭环 PWM / 限流" />
+      <Wire d="M188 84 H228" /><InductorH cx={254} cy={84} refDes="L" val={label('l')} core={false} />
+      <Wire d="M280 84 H488 V126" /><Dot x={338} y={84} /><Dot x={416} y={84} />
+      <Label x={456} y={68} accent>{label('vout', 'VOUT')}</Label>
+      <Wire d="M338 84 V144" /><CapV cx={338} cy={160} refDes="C_OUT" val={label('c')} />
+      <Wire d="M338 176 V220 H488" /><Gnd x={338} y={220} />
+      <Block x={446} y={126} width={84} height={46} name="阶跃负载" label={label('iload', 'I_LOAD')} />
+      <Wire d="M488 172 V220" />
+      <Wire d="M416 84 V104" />
+      {fbOpen
+        ? <><Wire d="M416 104 V112 M416 132 V142" /><path d="M416 112 L430 128" stroke="var(--red)" strokeWidth={2} /><Label x={452} y={122}>R_TOP 开路</Label></>
+        : <ResV cx={416} cy={126} refDes="R_TOP" val={label('rTop')} />}
+      <Wire d="M416 148 V162" /><Dot x={416} y={158} />
+      <ResV cx={416} cy={184} refDes="R_BOT" val={label('rBot')} />
+      <Wire d="M416 206 V220" />
+      <Wire d="M416 158 H136 V108" dashed />
+      <Label x={256} y={150} accent>FB = {label('vfb', 'VREF')}（闭环误差与 COMP）</Label>
+    </>;
+  } else if (id === 'ldo') {
+    drawing = <>
+      <Vcc x={68} y={76} label={label('vin', 'VIN')} /><Wire d="M68 76 V104 H140" />
+      <Dot x={110} y={104} /><Wire d="M110 104 V146" /><CapV cx={110} cy={162} refDes="C_IN" val="10 µF" />
+      <Wire d="M110 178 V216 H472" /><Gnd x={232} y={216} />
+      <Block x={140} y={74} width={154} height={60} name="LDO 线性调整管" label={'P_D=' + label('pd') + ' · T_J=' + label('tj')} />
+      <Wire d="M217 134 V216" />
+      <Wire d="M294 104 H472 V136" /><Dot x={368} y={104} />
+      <Label x={420} y={84} accent>{label('vout', 'VOUT')}</Label>
+      <Wire d="M368 104 V130" /><ResV cx={368} cy={150} refDes="ESR" val={label('esr')} />
+      <Wire d="M368 172 V176" /><CapV cx={368} cy={190} refDes="C_OUT" val={label('cout')} />
+      <Wire d="M368 206 V216" />
+      <Block x={426} y={136} width={92} height={46} name="阶跃负载" label={label('iload', 'I_LOAD')} />
+      <Wire d="M472 182 V216" />
+      <Label x={286} y={42}>压差、限流、结温热耗与输出电容 ESR 稳定窗</Label>
+    </>;
+  } else if (id === 'adc-sh') {
+    const hasCfilt = (values.cFilt ?? 10) > 0;
+    drawing = <>
+      <Block x={24} y={84} width={92} height={48} name="信号源" label={label('vsrc', 'V_SRC')} />
+      <Wire d="M116 108 H144" /><ResH cx={166} cy={108} refDes="R_SRC" val={label('rsrc')} />
+      <Wire d="M188 108 H222" /><ResH cx={244} cy={108} refDes="R_F" val={label('rfilt')} />
+      <Wire d="M266 108 H332" /><Dot x={302} y={108} />
+      <Label x={302} y={82} accent>V_PIN {label('vpin')}</Label>
+      {hasCfilt
+        ? <><Wire d="M302 108 V152" /><CapV cx={302} cy={168} refDes="C_F" val={label('cfilt')} /><Wire d="M302 184 V220" /></>
+        : <Label x={302} y={168}>无外置 C_F</Label>}
+      <rect x={332} y={56} width={212} height={154} rx={8} fill="none" stroke="var(--accent)" strokeDasharray="5 4" strokeWidth={1.3} />
+      <Label x={438} y={72} accent>SAR ADC 片内采样保持</Label>
+      <Wire d="M332 108 H356" /><ResH cx={378} cy={108} refDes="R_SW" val={label('rsw')} />
+      <Wire d="M400 108 H472 V152" /><Dot x={472} y={108} />
+      <Label x={472} y={96} accent>V_SH {label('vsh')}</Label>
+      <CapV cx={472} cy={168} refDes="C_SH" val={label('csh')} />
+      <Wire d="M472 184 V220 H70 V132" /><Gnd x={302} y={220} />
+      <Label x={438} y={248} accent>窗口末误差：{label('err', 'LSB')}</Label>
+    </>;
+  } else if (id === 'pmos-highside') {
+    const orientRev = Math.round(values.orientation ?? 0) === 1;
+    const directTrap = Math.round(values.driveMode ?? 0) === 1;
+    drawing = <>
+      <Vcc x={74} y={60} label={label('vin', 'VIN')} /><Wire d="M74 60 V86 H188" />
+      <Block x={188} y={56} width={156} height={62} name={'PMOS · ' + label('orient')} label={orientRev ? 'D(左) ←体管→ S(右)' : 'S(左) ←体管→ D(右)'} />
+      <Wire d="M344 86 H472 V134" /><Dot x={410} y={86} />
+      <Label x={442} y={70} accent>{label('vout', 'VOUT')}</Label>
+      <ResV cx={472} cy={156} refDes="R_LOAD" val="负载" /><Wire d="M472 178 V224 H266" /><Gnd x={472} y={224} />
+      <Wire d="M266 118 V146" /><Dot x={266} y={146} />
+      <Label x={346} y={142} accent>V_GS = {label('vgs')}</Label>
+      <Wire d="M266 146 H134 V86" dashed />
+      <Label x={146} y={136}>{label('rpu')} / {label('vz')}</Label>
+      {directTrap
+        ? <><Wire d="M266 146 V174" /><Block x={198} y={174} width={136} height={42} name="3.3V GPIO 直连!" label="高压关不断且倒灌" /></>
+        : <><Wire d="M266 146 V154" /><ResV cx={266} cy={176} refDes="R_G" val={label('rg')} /><Wire d="M266 198 V224" /><Block x={134} y={182} width={104} height={42} name="低边 NMOS" label="EN 隔离控制" /><Wire d="M238 203 H266" /></>}
+    </>;
+  } else if (id === 'power-seq') {
+    drawing = <>
+      <Vcc x={48} y={78} label={label('vin', 'VIN')} /><Wire d="M48 78 V98 H78" />
+      <Block x={78} y={66} width={114} height={64} name="Rail 1 (Core)" label={label('v1', '1.0 V')} />
+      <Wire d="M192 98 H228" /><Label x={210} y={84} accent>PG1</Label>
+      <Label x={210} y={118}>{label('rc1')}</Label>
+      <Block x={228} y={66} width={114} height={64} name="Rail 2 (AUX)" label={label('v2', '1.8 V')} />
+      <Wire d="M342 98 H378" /><Label x={360} y={84} accent>PG2</Label>
+      <Label x={360} y={118}>{label('rc2')}</Label>
+      <Block x={378} y={66} width={114} height={64} name="Rail 3 (I/O)" label={label('v3', '3.3 V')} />
+      <Wire d="M492 98 H544" /><Label x={520} y={84} accent>{label('pg')}</Label>
+      <Wire d="M135 130 V178 H435 V130" dashed />
+      <Block x={196} y={162} width={178} height={46} name="时序监控与主动泄放" label="顺上逆下 · 防倒灌残压" />
+      <Wire d="M285 208 V232" /><Gnd x={285} y={232} />
+    </>;
   } else {
     drawing = <>
       <Block x={33} y={111} width={110} height={48} name="扫描输入" label={label('vin','VIN')}/>

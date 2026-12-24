@@ -30,10 +30,11 @@ import {
 } from 'lucide-react';
 import type { CalcTab, CircuitBlock, CircuitBlockId } from '../types';
 import { CIRCUIT_BLOCKS } from '../data/circuitBlocks';
+import { CORE_PART_DEEP_DIVES } from '../data/corePartDeepDive';
 import { simulationsForCircuit } from '../data/simulations';
 import { CircuitBlockDiagram } from './diagrams/CircuitBlockDiagrams';
 import { RichText } from './RichText';
-import { extractStepHighlightRef } from '../utils/schematicHighlight';
+import { extractPartMatchTokens, extractStepHighlightRef } from '../utils/schematicHighlight';
 
 interface CircuitBlocksViewProps {
   selectedBlockId: CircuitBlockId | null;
@@ -96,6 +97,7 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
   const [zoomOpen, setZoomOpen] = useState(false);
   const [hoveredPart, setHoveredPart] = useState<{ part: string; value: string } | null>(null);
   const [pinnedPart, setPinnedPart] = useState<{ part: string; value: string } | null>(null);
+  const [selectedDeepPartKey, setSelectedDeepPartKey] = useState<string>('');
   const [zoomScale, setZoomScale] = useState(1);
   const [zoomPan, setZoomPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [isPanning, setIsPanning] = useState(false);
@@ -113,6 +115,17 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
   const handleSelectPartFromDiagram = (part: { part: string; value: string }) => {
     setPinnedPart(part);
     setHoveredPart(null);
+    const deep = CORE_PART_DEEP_DIVES[activeBlock.id];
+    const heading = part.part.replace(/[（(][^)）]*[)）]/g, '').trim();
+    const tokens = extractPartMatchTokens(heading, part.value).primary.map((t) =>
+      t.replace(/_/g, '').toUpperCase()
+    );
+    const matchedKey = Object.keys(deep.parts).find((k) =>
+      k
+        .split(' / ')
+        .some((seg) => tokens.includes(seg.replace(/_/g, '').toUpperCase()) || heading === seg)
+    );
+    if (matchedKey) setSelectedDeepPartKey(matchedKey);
     const cardEl = partCardRefs.current[part.part];
     if (cardEl && typeof cardEl.scrollIntoView === 'function') {
       cardEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -129,6 +142,9 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
   useEffect(() => {
     setHoveredPart(null);
     setPinnedPart(null);
+    const id = selectedBlockId ?? CIRCUIT_BLOCKS[0].id;
+    const keys = Object.keys(CORE_PART_DEEP_DIVES[id]?.parts ?? {});
+    setSelectedDeepPartKey(keys[0] ?? '');
   }, [selectedBlockId]);
 
   useEffect(() => {
@@ -198,6 +214,9 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
         ...block.designSpecs,
         ...block.formulas.map((f) => `${f.name} ${f.expr} ${f.example}`),
         ...block.keyParts.map((p) => `${p.part} ${p.value} ${p.role}`),
+        ...Object.entries(CORE_PART_DEEP_DIVES[block.id].parts).map(
+          ([k, d]) => `${k} ${d.nodes} ${d.states} ${d.calc} ${d.faults} ${d.verify} ${d.redesign}`
+        ),
       ]
         .join(' ')
         .toLowerCase();
@@ -217,6 +236,27 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
   const prevBlock = navIndex > 0 ? navList[navIndex - 1] : null;
   const nextBlock = navIndex >= 0 && navIndex < navList.length - 1 ? navList[navIndex + 1] : null;
   const isMastered = masteredSet.has(activeBlock.id);
+
+  const activeDeepBundle = CORE_PART_DEEP_DIVES[activeBlock.id];
+  const deepPartEntries = Object.entries(activeDeepBundle.parts);
+  const effectiveDeepKey = activeDeepBundle.parts[selectedDeepPartKey]
+    ? selectedDeepPartKey
+    : (deepPartEntries[0]?.[0] ?? '');
+  const activeDeepDetail = effectiveDeepKey ? activeDeepBundle.parts[effectiveDeepKey] : null;
+
+  const findDeepKeyForCard = (partTitle: string, partValue: string): string | null => {
+    const heading = partTitle.replace(/[（(][^)）]*[)）]/g, '').trim();
+    const tokens = extractPartMatchTokens(heading, partValue).primary.map((t) =>
+      t.replace(/_/g, '').toUpperCase()
+    );
+    return (
+      deepPartEntries.find(([k]) =>
+        k
+          .split(' / ')
+          .some((seg) => tokens.includes(seg.replace(/_/g, '').toUpperCase()) || heading === seg)
+      )?.[0] ?? null
+    );
+  };
 
   const selectBlockAndScroll = (id: CircuitBlockId) => {
     onSelectBlock(id);
@@ -614,13 +654,15 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
                       style={{ gap: '6px', justifyContent: 'space-between' }}
                       onMouseEnter={() => setHoveredPart({ part: item.part, value: item.value })}
                       onMouseLeave={() => setHoveredPart(null)}
-                      onClick={() =>
+                      onClick={() => {
                         setPinnedPart((prev) =>
                           prev?.part === item.part
                             ? null
                             : { part: item.part, value: item.value }
-                        )
-                      }
+                        );
+                        const deepKey = findDeepKeyForCard(item.part, item.value);
+                        if (deepKey) setSelectedDeepPartKey(deepKey);
+                      }}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter' || e.key === ' ') {
                           e.preventDefault();
@@ -629,6 +671,8 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
                               ? null
                               : { part: item.part, value: item.value }
                           );
+                          const deepKey = findDeepKeyForCard(item.part, item.value);
+                          if (deepKey) setSelectedDeepPartKey(deepKey);
                         }
                       }}
                     >
@@ -666,6 +710,98 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
                     </div>
                   );
                 })}
+              </div>
+
+              {/* Interactive Single-Source Per-RefDes 6-Dimension Engineering Deep Dive */}
+              <div
+                className="card-elevated stack-sm"
+                data-testid="core-part-deep-dive"
+                style={{ padding: '14px', borderColor: 'var(--accent)' }}
+              >
+                <div className="flex-between flex-wrap" style={{ gap: '8px' }}>
+                  <div style={{ fontWeight: 700, fontSize: '13.5px', color: 'var(--accent)' }}>
+                    逐件深度拆解（全图 {deepPartEntries.length} 个教学位号 · 与离线/在线 AI 同源）
+                  </div>
+                  {onAskTutor && effectiveDeepKey && (
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() =>
+                        onAskTutor(
+                          `请讲清 ${effectiveDeepKey.split(' / ')[0]} 的作用、取值、删掉的后果和测法。`
+                        )
+                      }
+                    >
+                      <MessageCircleQuestion size={13} />
+                      <span>向 AI 追问 {effectiveDeepKey}</span>
+                    </button>
+                  )}
+                </div>
+
+                <div className="flex-row flex-wrap" style={{ gap: '6px' }}>
+                  {deepPartEntries.map(([refKey]) => {
+                    const isSelected = refKey === effectiveDeepKey;
+                    return (
+                      <button
+                        key={refKey}
+                        type="button"
+                        className={`btn btn-sm mono ${isSelected ? 'btn-primary' : ''}`}
+                        onMouseEnter={() => setHoveredPart({ part: refKey, value: '' })}
+                        onMouseLeave={() => setHoveredPart(null)}
+                        onClick={() => {
+                          setSelectedDeepPartKey(refKey);
+                          setPinnedPart({ part: refKey, value: '' });
+                        }}
+                      >
+                        {refKey}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {activeDeepDetail && (
+                  <div className="grid-2" style={{ gap: '8px', marginTop: '4px' }}>
+                    <div className="callout callout-accent" style={{ fontSize: '12.5px', lineHeight: 1.65 }}>
+                      <strong className="text-accent">① 连接网络 / 引脚：</strong>
+                      <span>{activeDeepDetail.nodes}</span>
+                    </div>
+                    <div className="callout callout-green" style={{ fontSize: '12.5px', lineHeight: 1.65 }}>
+                      <strong className="text-green">② 上电 / 稳态 / 切换与电流回路：</strong>
+                      <span>{activeDeepDetail.states}</span>
+                    </div>
+                    <div className="callout" style={{ fontSize: '12.5px', lineHeight: 1.65 }}>
+                      <strong className="text-accent">③ 选型计算（公式 · 代入 · 单位 · 边界）：</strong>
+                      <span>{activeDeepDetail.calc}</span>
+                    </div>
+                    <div className="callout callout-red" style={{ fontSize: '12.5px', lineHeight: 1.65 }}>
+                      <strong className="text-red">④ 漏装 / 开短路 / 错值 / 反贴后果：</strong>
+                      <span>{activeDeepDetail.faults}</span>
+                    </div>
+                    <div className="callout callout-amber" style={{ fontSize: '12.5px', lineHeight: 1.65 }}>
+                      <strong className="text-amber">⑤ 测点 / 参考地 / 预期值 / 下一步验证：</strong>
+                      <span>{activeDeepDetail.verify}</span>
+                    </div>
+                    <div className="callout" style={{ fontSize: '12.5px', lineHeight: 1.65 }}>
+                      <strong className="text-green">⑥ 改版取舍与型号边界：</strong>
+                      <span>{activeDeepDetail.redesign}</span>
+                    </div>
+                  </div>
+                )}
+
+                {activeDeepBundle.sources.length > 0 && (
+                  <div
+                    style={{
+                      fontSize: '12px',
+                      color: 'var(--muted)',
+                      paddingTop: '8px',
+                      borderTop: '1px solid var(--border)',
+                      lineHeight: 1.6,
+                    }}
+                  >
+                    <strong style={{ color: 'var(--text)' }}>原厂参考资料与型号边界：</strong>
+                    {activeDeepBundle.sources.join(' ｜ ')}
+                  </div>
+                )}
               </div>
             </div>
           </div>

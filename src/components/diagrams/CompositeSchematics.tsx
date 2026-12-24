@@ -576,7 +576,7 @@ export const CompositeSchematic: React.FC<CompositeSchematicProps> = ({
               24P 全功能座：VBUS(A4/A9/B4/B9) · GND(A1/A12/B1/B12+壳) · CC1(A5)/CC2(B5) 独立 5.1kΩ · D+(A6=B6)/D-(A7=B7)→D2→PA12/11
             </text>
             <text x={22} y={434} fill={MUTED} fontSize={7.8} fontFamily="var(--font-mono)">
-              高速/辅助：TX1±(A2/A3)·RX1±(B11/B10)·TX2±(B2/B3)·RX2±(A11/A10)·SBU1/2(A8/B8) — 本板仅 USB2.0 置 NC，USB3 须配 MUX+100nF
+              高速/辅助：TX1±(A2/A3)·RX1±(B11/B10)·TX2±(B2/B3)·RX2±(A11/A10)·SBU1/2(A8/B8) — 本板仅 USB2.0 置 NC，USB3 按具体 PHY/MUX/Redriver 手册定 AC 耦合与端接
             </text>
           </g>
         </svg>

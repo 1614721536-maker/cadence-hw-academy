@@ -1,5 +1,6 @@
 import type { LessonDeepDive } from '../types';
 import { FOUNDATION_DEEP_DIVES } from './foundationLessons';
+import { ATE_DIGITAL_DEEP_DIVES } from './ateDigitalTopics';
 
 /**
  * Structured engineering deep-dive supplements for Stages 1..6 (and Stage 0 cross-links).
@@ -20,13 +21,13 @@ export const LESSON_DEEP_DIVES: Record<string, LessonDeepDive> = {
     relatedCompositeId: 'comp-power-tree-24v',
   },
   's0-2': {
-    coreMechanism: '电子开关的本质是让器件只在“完全导通（低电压降）”与“完全截止（零电流）”两个极低功耗状态间高速切换，尽量避免停留在高阻线性发热区。',
+    coreMechanism: '电子开关的本质是让器件只在“充分导通（MOSFET 欧姆区低阻压降 / BJT 深饱和）”与“完全截止（零电流）”两个极低功耗状态间高速切换，尽量避免停留在高 Vds·Id 过渡耗散区。',
     keyQuestions: [
       { q: '为什么高边 PMOS 用在防反接时是 D 进 S 出，做普通开关时却是 S 进 D 出？', a: '区别全在体二极管朝向（D→S）：防反接需要反接时体二极管反偏阻断；普通开关需要关断时体二极管反偏阻断，两者正好相反。' },
       { q: '三极管和 MOSFET 都能驱动继电器，怎么选？', a: '小电流低成本且不怕微弱静态驱动电流可用三极管（务必过驱动饱和）；大电流、低发热或需极低静态驱动电流首选逻辑电平 MOSFET。' },
     ],
     inRealBoard: '在工业板和便携板上，高边 PMOS 几乎总是搭配一颗前级小管构成双管反相电平转换，甚至并联电容变成缓启动或路径管理。',
-    benchChecklist: ['导通态测 Vds/Vce 确认是否真正饱和', '关断感性负载用示波器抓漏极反峰', '验证 MCU 复位悬空期负载不误动作'],
+    benchChecklist: ['导通态测 Vds（MOSFET 欧姆区低阻压降）或 Vce（BJT 深饱和）确认驱动充分', '关断感性负载用示波器抓漏极反峰', '验证 MCU 复位悬空期负载不误动作'],
     relatedCircuitIds: ['nmos-lowside', 'pmos-reverse', 'pmos-highside-softstart', 'relay-snubber-photomos'],
     relatedCompositeId: 'comp-halfbridge-ocp-drive',
   },
@@ -339,4 +340,5 @@ export const LESSON_DEEP_DIVES: Record<string, LessonDeepDive> = {
     benchChecklist: ['先建立双电源域与联锁链冷态基线', '量异常支路串联电阻两端压差判断电流方向与大小', '换件前先确认外围限流/钳位/电源正常，防止烧毁新件'],
     relatedCompositeId: 'comp-ate-prog-port',
   },
+  ...ATE_DIGITAL_DEEP_DIVES,
 };

@@ -1,6 +1,10 @@
 import type { CompositeCircuit } from '../types';
 import { COMPOSITE_DESIGN_GUIDES } from '../data/compositeDesignGuides';
-import { COMPOSITE_OBSERVATIONS, COMPOSITE_TUTOR_NOTES } from '../data/compositeTutorNotes';
+import {
+  COMPOSITE_OBSERVATIONS,
+  COMPOSITE_SOURCES,
+  COMPOSITE_TUTOR_NOTES,
+} from '../data/compositeTutorNotes';
 import {
   COMPOSITE_CARD_VALUES,
   COMPOSITE_REF_CONDITIONS,
@@ -60,6 +64,46 @@ function partsFor(comp: CompositeCircuit) {
 
 export function compositeTutorParts(comp: CompositeCircuit) {
   return partsFor(comp).map(p => ({ label: p.ref + ' · ' + p.name, target: p.ref }));
+}
+
+export interface CompositeSinglePartDeepInfo {
+  ref: string;
+  name: string;
+  value: string;
+  blockTag?: string;
+  blockTitle?: string;
+  role: string;
+  open: string;
+  change: string;
+  observe: string;
+  keySpec?: string;
+  cardRefDes?: string;
+}
+
+/**
+ * Single-source lookup powering both CompositeCircuitsView interactive single-part
+ * deep cards and the offline/remote AI tutor.
+ */
+export function getCompositePartDeepInfo(
+  comp: CompositeCircuit,
+  rawRef: string
+): CompositeSinglePartDeepInfo[] {
+  const all = partsFor(comp);
+  const targets = refs(rawRef).map((r) => r.toUpperCase());
+  const matched = all.filter((p) => targets.includes(p.ref.toUpperCase()));
+  return matched.map((p) => ({
+    ref: p.ref,
+    name: p.name,
+    value: p.value,
+    blockTag: p.block?.tag,
+    blockTitle: p.block?.title,
+    role: p.role ?? '',
+    open: p.open ?? '',
+    change: p.change ?? '',
+    observe: p.observe ?? COMPOSITE_TUTOR_NOTES[comp.id].check,
+    keySpec: p.card?.keySpec,
+    cardRefDes: p.card?.refDes,
+  }));
 }
 
 type Part = ReturnType<typeof partsFor>[number];
@@ -125,7 +169,13 @@ const whole = /整张图|整图|整套电路|这张图|本图|这幅图|此图|�
 const basic = /^(?:请|帮我|给我|再|讲清楚?|解释|讲讲|讲透|说说|详细|分析|一下|这页|当前|这个|电路|底层|工作|基本|运行|什么是|的|\s)*(?:原理|怎么工作|如何工作|怎么测|怎么量|如何测量|怎么排查|联动|测法|讲透|怎么看|没听懂|看不懂|不懂)[呀呢吗？?。\s]*$/;
 
 function check(comp: CompositeCircuit) {
-  return `测法与判断（参考工况）\n${COMPOSITE_TUTOR_NOTES[comp.id].check}`;
+  const sources = COMPOSITE_SOURCES[comp.id];
+  return [
+    `测法与判断（参考工况）\n${COMPOSITE_TUTOR_NOTES[comp.id].check}`,
+    sources?.length ? `原厂资料与型号边界\n${sources.join('\n')}` : '',
+  ]
+    .filter(Boolean)
+    .join('\n\n');
 }
 
 export function compositeTutorReply(question: string, comp: CompositeCircuit): string | null {

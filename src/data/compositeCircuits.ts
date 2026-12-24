@@ -59,7 +59,7 @@ export const COMPOSITE_CIRCUITS: CompositeCircuit[] = [
         refdes: ['U1', 'C1', 'C2', 'R2', 'R3', 'C3', 'L1', 'C4', 'C5', 'R4', 'R5'],
         role: '把高压 24V 高效率降压为 +5V_MAIN 主电源轨。',
         principle:
-          '只有当分压网络 R2/R3 把 EN 脚抬过开启门槛后 U1 才启动（防止输入电压未稳时芯片反复抽搐）。工作时内部上下管交替导通，SW 产生高频方波；下管导通期间给 C3 充电，上管导通期间 C3 浮升确保上管充分饱和；L1 与 C4/C5 滤除高频分量得到平稳 +5V，R4/R5 将输出比例采样回 FB 闭环锁死占空比。',
+          '只有当分压网络 R2/R3 把 EN 脚抬过开启门槛后 U1 才启动（防止输入电压未稳时芯片反复抽搐）。工作时内部上下管交替导通，SW 产生高频方波；下管导通期间给 C3 充电，上管导通期间 C3 浮升确保高边 NMOS 充分增强工作于低阻欧姆区；L1 与 C4/C5 滤除高频分量得到平稳 +5V，R4/R5 将输出比例采样回 FB 闭环锁死占空比。',
         linkedCircuitId: 'buck-basic',
       },
       {
@@ -500,7 +500,7 @@ export const COMPOSITE_CIRCUITS: CompositeCircuit[] = [
         refdes: ['U1 (IR2104)', 'D_BOOT', 'C_BOOT', 'R_G1', 'D_OFF', 'R_G2'],
         role: '将弱逻辑 PWM 转为高/低边强栅极驱动，内置死区并实现高边浮地供电。',
         principle:
-          'Q2 导通把 SW 拉到地时，辅助电源经超快恢复管 D_BOOT 给 C_BOOT 充电；Q1 导通 SW 抬升至母线高压时，C_BOOT 随 SW 浮升保证上管持续饱和导通，D_BOOT 反偏阻断高压倒灌。R_G1 慢开抑振铃，反并 D_OFF 快关抽走米勒电荷防误导通。',
+          'Q2 导通把 SW 拉到地时，辅助电源经超快恢复管 D_BOOT 给 C_BOOT 充电；Q1 导通 SW 抬升至母线高压时，C_BOOT 随 SW 浮升保证高边 NMOS 充分增强工作于低阻欧姆区，D_BOOT 反偏阻断高压倒灌。R_G1 慢开抑振铃，反并 D_OFF 快关抽走米勒电荷防误导通。',
         linkedCircuitId: 'halfbridge-bootstrap',
       },
       {

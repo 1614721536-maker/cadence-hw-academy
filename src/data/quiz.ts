@@ -1,5 +1,6 @@
 import type { QuizQuestion } from '../types';
 import { FOUNDATION_QUESTIONS } from './foundationLessons';
+import { ATE_DIGITAL_QUIZ } from './ateDigitalTopics';
 
 export const QUIZ_QUESTIONS: QuizQuestion[] = [
   ...FOUNDATION_QUESTIONS,
@@ -826,4 +827,5 @@ export const QUIZ_QUESTIONS: QuizQuestion[] = [
     explanation:
       '其余条件不变时，断开第 4 路才恢复高电平，说明应先查这一路的拉低路径。对照输入和输出状态，区分正常响应、选型错误、驱动异常与输出短路。题中断开操作仅用于仿真。实板不得旁路联锁启动业务电源。',
   },
+  ...ATE_DIGITAL_QUIZ,
 ];

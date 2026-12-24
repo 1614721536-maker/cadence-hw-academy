@@ -1,5 +1,6 @@
 import { LEVEL_ZERO_NETLIST_SAMPLE } from './levelZeroBom';
 import { ATE_DESIGN_LABS } from './ateDesignLabs';
+import { ATE_DIGITAL_LABS } from './ateDigitalLabs';
 
 export interface LabQuestion {
   prompt: string;
@@ -13,6 +14,7 @@ export interface LabQuestion {
 
 export interface Lab {
   id: string;
+  group?: 'basic' | 'ate-design' | 'ate-digital';
   title: string;
   phase: string;
   lesson: string;
@@ -37,6 +39,7 @@ export interface Lab {
 export interface LabDesignGuide {
   scope: string;
   path: string;
+  nodeTable?: { node: string; signal: string; nominal: string; note: string }[];
   parts: { ref: string; connection: string; role: string; selection: string; failure: string }[];
   states: { name: string; expected: string; check: string }[];
   acceptance: string[];
@@ -316,6 +319,7 @@ export const LABS: Lab[] = [
     keywords: 'ATE 4-20mA 独立设计 OrCAD Capture Allegro 电流采样 分流器 低通 ADC PSpice 网表 DRC 验收',
   },
   ...ATE_DESIGN_LABS,
+  ...ATE_DIGITAL_LABS,
 ];
 
 export const labById = (id?: string) => LABS.find(lab => lab.id === id) ?? LABS[0];
