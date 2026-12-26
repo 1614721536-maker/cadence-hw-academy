@@ -32,6 +32,7 @@ interface CheatsheetViewProps {
   searchQuery: string;
   onTabChange: (tab: CheatCategory) => void;
   onSearchChange: (q: string) => void;
+  onOpenLab?: (id: string) => void;
   onAskTutor?: (prompt: string) => void;
 }
 
@@ -40,6 +41,7 @@ export const CheatsheetView: React.FC<CheatsheetViewProps> = ({
   searchQuery,
   onTabChange,
   onSearchChange,
+  onOpenLab,
   onAskTutor,
 }) => {
   const [copied, setCopied] = useState(false);
@@ -169,6 +171,16 @@ export const CheatsheetView: React.FC<CheatsheetViewProps> = ({
             覆盖 10 大品类 BOM 器件选型红线与黄金料号、OrCAD / Allegro 热键、env 模板、18 条报错排雷与 10 套嵌入式测板速查
           </p>
         </div>
+        {onOpenLab && activeTab === 'selection' && (
+          <div className="flex-row flex-wrap">
+            <button type="button" className="btn btn-sm btn-primary" onClick={() => onOpenLab('sheet-ldo')}>
+              <span>实战：原厂手册查表（4 组）</span>
+            </button>
+            <button type="button" className="btn btn-sm" onClick={() => onOpenLab('exam-led')}>
+              <span>实战：独立设计闭卷考（3 场）</span>
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Category Tabs */}

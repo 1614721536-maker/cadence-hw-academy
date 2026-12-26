@@ -1,6 +1,9 @@
 import { LEVEL_ZERO_NETLIST_SAMPLE } from './levelZeroBom';
 import { ATE_DESIGN_LABS } from './ateDesignLabs';
 import { ATE_DIGITAL_LABS } from './ateDigitalLabs';
+import { PART_EXPERIMENTS } from './partBench';
+import { SHEET_TASKS } from './datasheetLab';
+import { DESIGN_EXAMS } from './designExam';
 
 export interface LabQuestion {
   prompt: string;
@@ -323,6 +326,75 @@ export const LABS: Lab[] = [
 ];
 
 export const labById = (id?: string) => LABS.find(lab => lab.id === id) ?? LABS[0];
+
+export const WORKBENCH_NAV_LABELS: Record<string, string> = {
+  'part-sys02': 'SYS-02 栅压泄放',
+  'part-rc': 'RC 使能延时',
+  'part-ate': 'SYS-03 高边检流',
+  'part-rs485': 'RS-485 偏置终端',
+  'part-led': 'Level 0 双灯限流',
+  'sheet-ldo': 'TPS73101 限流与引脚',
+  'sheet-pmos': 'AO3401A 低栅压导通',
+  'sheet-shift': 'LVC/AXC 1.2V 转换',
+  'sheet-sense': 'INA180 变体与失调',
+  'exam-led': '3.3V 指示灯限流',
+  'exam-adc': 'ADC 分压采样前端',
+  'exam-ate': 'ATE 高边检流通道',
+};
+
+export const WORKBENCH_IDS: readonly string[] = [
+  ...PART_EXPERIMENTS.map(item => item.id),
+  ...SHEET_TASKS.map(item => item.id),
+  ...DESIGN_EXAMS.map(item => item.id),
+];
+
+const WORKBENCH_ID_SET = new Set<string>(WORKBENCH_IDS);
+
+export function isWorkbenchTaskId(id?: string): id is string {
+  return typeof id === 'string' && WORKBENCH_ID_SET.has(id);
+}
+
+export function resolveLabTaskId(id?: string): string {
+  if (isWorkbenchTaskId(id)) return id;
+  return labById(id).id;
+}
+
+export function describeLabTask(id?: string): { id: string; title: string; badge: string; detail: string } {
+  const partExp = PART_EXPERIMENTS.find(item => item.id === id);
+  if (partExp) {
+    return {
+      id: partExp.id,
+      title: partExp.title,
+      badge: '接着上次学 · 逐器件拆改实验',
+      detail: partExp.subtitle,
+    };
+  }
+  const sheetTask = SHEET_TASKS.find(item => item.id === id);
+  if (sheetTask) {
+    return {
+      id: sheetTask.id,
+      title: sheetTask.title,
+      badge: '接着上次学 · 原厂数据手册查表',
+      detail: sheetTask.subtitle,
+    };
+  }
+  const examTask = DESIGN_EXAMS.find(item => item.id === id);
+  if (examTask) {
+    return {
+      id: examTask.id,
+      title: examTask.title,
+      badge: '接着上次学 · 独立设计闭卷考',
+      detail: examTask.subtitle,
+    };
+  }
+  const lab = labById(id);
+  return {
+    id: lab.id,
+    title: lab.title,
+    badge: '接着上次学 · 独立工程实训',
+    detail: lab.phase + ' · 继续作答或补充交付记录。',
+  };
+}
 
 export function isLabNumber(raw: string): boolean {
   const input = raw.trim().replace('−', '-');

@@ -15,6 +15,9 @@ import { COMPOSITE_CIRCUITS } from '../data/compositeCircuits';
 import { COMPOSITE_DESIGN_GUIDES } from '../data/compositeDesignGuides';
 import { SENIOR_TOPICS } from '../data/seniorTopics';
 import { LABS, labById, type LabDesignGuide } from '../data/engineeringLabs';
+import { PART_EXPERIMENTS, benchState, partCoach } from '../data/partBench';
+import { SHEET_TASKS, sheetCoach, sheetReviewed } from '../data/datasheetLab';
+import { DESIGN_EXAMS, examCoach, gradeExam } from '../data/designExam';
 import { normalizeValues, SIMULATIONS, simulationById, simulationText } from '../data/simulations';
 import type { SimulationValues } from '../data/simulationTypes';
 import { PROJECTS } from '../data/projects';
@@ -60,6 +63,7 @@ export interface TutorMessage {
 export interface StudyContext {
   section: NavSection;
   labId?: string;
+  labAnswers?: string[];
   simulationId?: string;
   simulationValues?: SimulationValues;
   lessonId: string;
@@ -368,6 +372,90 @@ export function resolveStudyContext(ctx: StudyContext, question = ''): ResolvedS
     };
   }
   if (ctx.section === 'labs') {
+    const answers = ctx.labAnswers ?? [];
+    const partExp = PART_EXPERIMENTS.find(item => item.id === ctx.labId);
+    if (partExp) {
+      const b = benchState(partExp.id, answers);
+      return {
+        title: partExp.title,
+        badge: '逐器件拆改实验',
+        summaryText: [
+          '【当前模式】逐器件拆除与参数变化实验（预测 → 揭晓 → 复测）',
+          b.revealed
+            ? '【当前进度】学员已揭晓本轮预测，可逐支路解释当前读数、参数权衡与万用表/示波器复测方法。'
+            : '【保密约束】学员尚未揭晓本轮数值预测，严禁直接报出目标读数或复测选择题答案；仅顺着电流回路、等效串并联关系和量纲引导列式！',
+          partCoach(partExp.id, answers),
+        ].join('\n'),
+        partOptions: partExp.parts.map(p => ({
+          label: `${p.ref}（原值 ${p.nominal} ${p.unit}）`,
+          target: p.ref,
+        })),
+        quickPrompts: b.revealed
+          ? [
+              '逐支路解释当前改件后的读数与原电路差异',
+              '如果实板怀疑这颗器件开路或变值，万用表和示波器怎么复测？',
+              '把这颗器件换大或换小分别有什么工程代价？',
+            ]
+          : [
+              '提示我顺着哪条电流回路列式（先别公布最终数值）',
+              '这颗器件在原电路里承担什么作用？',
+              '拆除开路与阻值改变在回路方程上有什么区别？',
+            ],
+      };
+    }
+    const sheetTask = SHEET_TASKS.find(item => item.id === ctx.labId);
+    if (sheetTask) {
+      const reviewed = sheetReviewed(sheetTask, answers);
+      return {
+        title: sheetTask.title,
+        badge: '原厂数据手册查表',
+        summaryText: [
+          '【当前模式】原厂数据手册 PDF 定位与选型边界复核',
+          reviewed
+            ? '【当前进度】学员已提交查表结果，可结合手册页码、测试条件和脚注逐题复盘并讲清实板复测。'
+            : '【保密约束】学员尚未提交查表结果，严禁直接透露选择题选项或填空数值答案；仅提示去哪一页、哪张表、核对哪些测试条件与脚注！',
+          sheetCoach(sheetTask.id, answers),
+        ].join('\n'),
+        quickPrompts: reviewed
+          ? [
+              '逐题复盘手册依据、测试前提与容易看错的列',
+              '拿到实板后怎么用万用表和示波器复核这颗芯片？',
+              '同系列不同后缀或封装变体替换时最容易踩什么坑？',
+            ]
+          : [
+              '提示我去手册哪一页、对哪些测试条件（先别给答案）',
+              '查手册时怎么区分推荐工作条件、典型值与保护动作范围？',
+              '为什么读参数表必须同时核对底部脚注与订货后缀？',
+            ],
+      };
+    }
+    const examTask = DESIGN_EXAMS.find(item => item.id === ctx.labId);
+    if (examTask) {
+      const result = gradeExam(examTask.id, answers);
+      return {
+        title: examTask.title,
+        badge: '独立设计闭卷考',
+        summaryText: [
+          '【当前模式】独立设计闭卷考（器件选型 · 引脚连线表 · 最坏器差验算）',
+          result.submitted
+            ? '【当前进度】学员已提交设计方案，可逐项审核引脚极性、回路完整性、最坏器差边界与台架复测方法。'
+            : '【保密约束】学员尚未提交闭卷设计方案，严禁直接透露正确引脚网络分配、具体阻值/型号或测点答案；仅从拓扑电流路径、最坏误差叠加方向和功率降额原则做思路提示！',
+          examCoach(examTask.id, answers),
+        ].join('\n'),
+        partOptions: examTask.devices.map(d => ({ label: d.ref, target: d.ref })),
+        quickPrompts: result.submitted
+          ? [
+              '逐项复盘我的连线、最坏容差计算与待改进项',
+              '上电实测时怎样在不拆件前提下验证该支路工作点？',
+              '如果按追问改变容差或过载工况，哪项指标最先越界？',
+            ]
+          : [
+              '给我这道设计题的分析顺序（先别透露具体接法和数值）',
+              '计算最坏边界时怎样判断每只电阻取正偏还是负偏？',
+              '填完引脚连线表后怎样自检有没有旁路或极性反接？',
+            ],
+      };
+    }
     const lab = labById(ctx.labId);
     return { title: lab.title, badge: '工程实训 · ' + lab.phase,
       summaryText: [lab.task, lab.headers.join(' / '), ...lab.rows.map(r => r.join(' / ')), ...lab.steps, ...(lab.designGuide ? labDesignNotes(lab.designGuide) : []), lab.handoff, lab.challenge].join('\n'),
@@ -527,7 +615,7 @@ export function resolveStudyContext(ctx: StudyContext, question = ''): ResolvedS
     title: 'Cadence 硬件学习平台全站知识',
     badge: '全局问答',
     summaryText:
-      '用户正在浏览 Cadence 硬件工程师学习平台（包含阶段 0-7 共 ' + LESSONS.length + ' 节课程、' + SIMULATIONS.length + ' 套交互式电路仿真、' + LABS.length + ' 项工程实训（含 6 项 ATE 数字测试专题）、50 套核心电路、12 套进阶整图与设计、6 篇高级专题与整改、10 大品类器件选型、4 级实战项目与 ' + PROJECT_FAULT_CASES.length + ' 例 Level 1–3 未知故障排故训练、68 条速查/DRC 与 6 合 1 计算器）。',
+      '用户正在浏览 Cadence 硬件工程师学习平台（包含阶段 0-7 共 ' + LESSONS.length + ' 节课程、' + SIMULATIONS.length + ' 套交互式电路仿真、' + LABS.length + ' 项工程实训（含 6 项 ATE 数字测试专题）+ 5 组逐件拆改实验 + 4 组原厂手册查表 + 3 场独立设计闭卷考、50 套核心电路、12 套进阶整图与设计、6 篇高级专题与整改、10 大品类器件选型、4 级实战项目与 ' + PROJECT_FAULT_CASES.length + ' 例 Level 1–3 未知故障排故训练、68 条速查/DRC 与 6 合 1 计算器）。',
     quickPrompts: [
       '从原理透彻对比 LDO 和 Buck 降压的选型边界',
       '为什么 I2C 必须接上拉电阻？阻值过大/过小会怎样？',
@@ -603,6 +691,31 @@ function answerOfflineQuestionRaw(question: string, ctx: StudyContext): string {
   }
 
   if (ctx.section === 'labs') {
+    const answers = ctx.labAnswers ?? [];
+    const partExp = PART_EXPERIMENTS.find(item => item.id === ctx.labId);
+    if (partExp) {
+      return partCoach(partExp.id, answers);
+    }
+    const sheetTask = SHEET_TASKS.find(item => item.id === ctx.labId);
+    if (sheetTask) {
+      return sheetCoach(sheetTask.id, answers);
+    }
+    const examTask = DESIGN_EXAMS.find(item => item.id === ctx.labId);
+    if (examTask) {
+      const result = gradeExam(examTask.id, answers);
+      if (result.submitted && /独立审核下列连线表|复盘|结果|解释/.test(q)) {
+        return [
+          '【离线审图与器差复核 · ' + examTask.title + '】',
+          result.passed
+            ? `结论：${result.score} / ${result.checks.length} 项离线检查全部通过。`
+            : `结论：当前通过 ${result.score} / ${result.checks.length} 项，请优先修正下列未通过项后重新提交。`,
+          ...result.checks.map(c => `${c.ok ? '✓' : '✗'} ${c.label}：${c.detail}`),
+          '实板复测：' + examTask.bench,
+          '工况追问：' + examTask.challenge,
+        ].join('\n\n');
+      }
+      return examCoach(examTask.id, answers);
+    }
     const lab = labById(ctx.labId);
     if (/交付|证据|记录/.test(q)) return [lab.handoff, ...(lab.designGuide?.acceptance ?? []), '追加任务 · ' + lab.challenge].join('\n');
     if (lab.designGuide) {

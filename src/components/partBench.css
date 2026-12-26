@@ -1,0 +1,65 @@
+.pb, .pb-setup, .pb-review { display: grid; gap: 14px; min-width: 0; align-content: start; }
+.pb { line-height: 1.7; overflow-wrap: anywhere; }
+.pb h3 { font-size: 15px; margin: 0; }
+.pb .btn { white-space: normal; min-height: 38px; }
+.pb button:focus-visible, .pb input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pb-muted, .pb-scope, .pb-actions { font-size: 13px; color: var(--muted); }
+.pb-scope { border-left: 3px solid var(--border-strong); padding-left: 12px; }
+.pb-station, .pb-probes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr)); gap: 18px; }
+.pb-station > * { min-width: 0; }
+.pb-circuit {
+  background: radial-gradient(var(--border) 1px, transparent 1px) 0 0 / 14px 14px, var(--bg);
+  border-radius: var(--radius-md); position: relative; margin: 10px auto;
+  max-width: 460px; aspect-ratio: 380 / 264; width: 100%;
+}
+.pb-circuit svg { display: block; width: 100%; height: 100%; }
+.pb-circuit path, .pb-circuit rect { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.pb-circuit .pb-dim { stroke: var(--muted); }
+.pb-circuit circle { fill: var(--accent); }
+.pb-circuit text { text-anchor: middle; font-size: 15px; font-family: var(--font-mono); fill: var(--text); }
+.pb-chip {
+  display: grid; align-content: center; justify-items: center;
+  position: absolute; transform: translate(-50%, -50%);
+  width: 27%; height: 21%; min-height: 36px; line-height: 1.25; gap: 2px;
+  background: var(--elevated); color: var(--text); border: 1px solid var(--border-strong);
+  border-radius: 7px; padding: 0; cursor: pointer; font: 12px/1.2 var(--font-mono);
+}
+.pb-chip span { font-size: 11px; }
+.pb-chip:hover, .pb-chip[aria-pressed="true"] {
+  color: var(--accent); border-color: var(--accent); background: var(--panel);
+  box-shadow: 0 0 0 4px var(--accent-soft);
+}
+.pb-settings, .pb-entry, .pb-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.pb .btn[aria-pressed="true"] { background: var(--accent-soft); color: var(--text); border-color: var(--accent); }
+.pb-math, .pb-result, .pb-probes p { border-radius: var(--radius-sm); padding: 12px; background: var(--elevated); }
+.pb-math { font-family: var(--font-mono); font-size: 13px; background: var(--accent-soft); }
+.pb-estimate, .pb-review, .pb-comparison { border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--panel); }
+.pb-estimate { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 14px; }
+.pb-entry label { display: flex; align-items: center; gap: 5px; font-family: var(--font-mono); }
+.pb-entry input { width: 108px; padding: 7px; min-width: 0; background: var(--bg); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); font-size: 16px; }
+.pb-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); align-items: center; padding: 8px 12px; gap: 5px; font-size: 13px; }
+.pb-row + .pb-row { border-top: 1px solid var(--border); }
+.pb-head { color: var(--muted); }
+.pb-row b, .pb-probes b { color: var(--accent); }
+.pb-row > :not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
+.pb-review { padding: 14px; gap: 9px; }
+.pb-review [role="group"] { display: grid; gap: 8px; }
+.pb-review .btn { justify-content: flex-start; text-align: left; }
+.pb-sweep { font-size: 13px; }
+.pb-sweep summary { padding: 7px 0; color: var(--accent); cursor: pointer; }
+.pb-bar { display: grid; grid-template-columns: minmax(54px, 1fr) 1.4fr minmax(66px, 1fr); gap: 6px; align-items: center; margin-top: 6px; }
+.pb-bar > :nth-child(2) { background: var(--elevated); border-radius: 4px; }
+.pb-bar i { display: block; height: 8px; background: var(--muted); border-radius: 4px; }
+.pb-bar[aria-current="true"] { color: var(--accent); }
+.pb-bar[aria-current="true"] i { background: var(--accent); }
+.pb-bar > :last-child { text-align: right; font-variant-numeric: tabular-nums; }
+.pb-result.pb-good { background: var(--green-soft); border-left: 3px solid var(--green); }
+.pb-warn { border-left: 3px solid var(--amber); padding-left: 10px; background: var(--amber-soft); }
+.pb-probes b { display: block; margin-bottom: 3px; }
+.pb-actions { justify-content: space-between; }
+@media(max-width: 520px) {
+  .pb-row { padding: 8px; font-size: 12px; }
+  .pb-chip { font-size: 11px; }
+  .pb .btn { padding-inline: 10px; }
+  .pb-station, .pb-probes { gap: 12px; }
+}

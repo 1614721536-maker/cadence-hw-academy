@@ -1,10 +1,29 @@
 import { useState } from 'react';
-import { Activity, ArrowRight, BookOpen, CheckCircle2, Download, FileCheck2, RotateCcw } from 'lucide-react';
-import type { UserProgress } from '../types';
-import { LABS, LAB_GROUP, correctLabAnswer, ecoSample, isLabNumber, isolationSample, labById, labCsv } from '../data/engineeringLabs';
+import { Activity, ArrowRight, BookOpen, CheckCircle2, Download, FileCheck2, GitBranch, Layers, RotateCcw } from 'lucide-react';
+import type { CircuitBlockId, CompositeCircuitId, UserProgress } from '../types';
+import {
+  LABS,
+  LAB_GROUP,
+  WORKBENCH_IDS,
+  WORKBENCH_NAV_LABELS,
+  correctLabAnswer,
+  ecoSample,
+  isLabNumber,
+  isWorkbenchTaskId,
+  isolationSample,
+  labById,
+  labCsv,
+} from '../data/engineeringLabs';
 import type { LabDesignGuide } from '../data/engineeringLabs';
+import { PART_EXPERIMENTS } from '../data/partBench';
+import { SHEET_TASKS } from '../data/datasheetLab';
+import { DESIGN_EXAMS } from '../data/designExam';
 import { LESSONS } from '../data/curriculum';
+import { simulationsForLesson } from '../data/simulations';
 import { parseOrcadNetlist, auditOrcadDesign, getOrcadRuleStatuses, diffOrcadDesigns } from '../utils/orcadAuditor';
+import { PartBench } from './PartBench';
+import { DatasheetLab } from './DatasheetLab';
+import { DesignExam } from './DesignExam';
 import './engineeringLabs.css';
 
 interface Props {
@@ -13,6 +32,11 @@ interface Props {
   onSelect: (id: string) => void;
   onOpenLesson: (id: string) => void;
   onOpenSimulation?: (id: string) => void;
+  onOpenComposite?: (id: CompositeCircuitId) => void;
+  onOpenCircuit?: (id: CircuitBlockId) => void;
+  onOpenProject?: (id: string) => void;
+  onAskTutor?: (prompt: string) => void;
+  onPreviewTutor?: (prompt: string) => void;
   onNote: (id: string, value: string) => void;
   onAnswers: (id: string, answers: string[]) => void;
   onPass: (id: string) => void;
@@ -123,7 +147,50 @@ function DesignGuide({ guide }: { guide: LabDesignGuide }) {
   </section>;
 }
 
-export function EngineeringLabs({ labId, progress, onSelect, onOpenLesson, onOpenSimulation, onNote, onAnswers, onPass }: Props) {
+const BENCH_COMPOSITE_LINKS: Partial<Record<string, { id: CompositeCircuitId; label: string }>> = {
+  'part-sys02': { id: 'comp-mcu-usbc-powerpath', label: '对照 SYS-02 整图' },
+  'part-ate': { id: 'comp-ate-prog-port', label: '对照 SYS-03 整图' },
+  'part-rs485': { id: 'comp-isolated-comm-ch', label: '对照 SYS-06 整图' },
+  'sheet-ldo': { id: 'comp-ate-prog-port', label: '对照 SYS-03 整图' },
+  'sheet-pmos': { id: 'comp-mcu-usbc-powerpath', label: '对照 SYS-02 整图' },
+  'sheet-shift': { id: 'comp-ate-prog-port', label: '对照 SYS-03 整图' },
+  'sheet-sense': { id: 'comp-ate-prog-port', label: '对照 SYS-03 整图' },
+  'exam-ate': { id: 'comp-ate-prog-port', label: '参考 SYS-03 架构' },
+};
+
+const BENCH_LESSON_LINKS: Record<string, string> = {
+  'part-sys02': 's0-f4',
+  'part-rc': 's0-f3',
+  'part-ate': 's4-3',
+  'part-rs485': 's5-1',
+  'part-led': 's0-1',
+  'sheet-ldo': 's0-3',
+  'sheet-pmos': 's0-f4',
+  'sheet-shift': 's0-4',
+  'sheet-sense': 's4-3',
+  'exam-led': 's0-1',
+  'exam-adc': 's0-f2',
+  'exam-ate': 's4-3',
+};
+
+export function EngineeringLabs({
+  labId,
+  progress,
+  onSelect,
+  onOpenLesson,
+  onOpenSimulation,
+  onOpenComposite,
+  onOpenProject,
+  onAskTutor,
+  onPreviewTutor,
+  onNote,
+  onAnswers,
+  onPass,
+}: Props) {
+  const activeBench = isWorkbenchTaskId(labId);
+  const partTask = PART_EXPERIMENTS.find(item => item.id === labId);
+  const sheetTask = SHEET_TASKS.find(item => item.id === labId);
+  const examTask = DESIGN_EXAMS.find(item => item.id === labId);
   const lab = labById(labId);
   const relatedSim =
     lab.id === 'pmu' || lab.id === 'ate-pmu-design' || lab.id === 'ate-4q-pmu' ? 'pmu'
@@ -135,6 +202,7 @@ export function EngineeringLabs({ labId, progress, onSelect, onOpenLesson, onOpe
   const lesson = LESSONS.find(l => l.id === lab.lesson)!;
   const status = progress.projectStepStatus?.[LAB_GROUP] ?? {};
   const completed = LABS.filter(l => status[l.id] === 'guided').length;
+  const benchCompleted = WORKBENCH_IDS.filter(id => status[id] === 'guided').length;
   const noteKey = 'lab-' + lab.id;
   const note = progress.lessonNotes[noteKey] ?? '';
   const answers = lab.checks.map((_, i) => progress.labResponses?.[lab.id]?.[i] ?? '');
@@ -172,12 +240,48 @@ export function EngineeringLabs({ labId, progress, onSelect, onOpenLesson, onOpe
     download('Cadence-' + lab.id + '-record.txt', lines.join('\r\n'));
   };
 
+  const benchAnswers = progress.labResponses?.[labId] ?? [];
+  const benchIndex = WORKBENCH_IDS.indexOf(labId);
+  const nextBenchId =
+    WORKBENCH_IDS[benchIndex + 1] ?? WORKBENCH_IDS.find(id => !status[id] && id !== labId) ?? LABS[0].id;
+  const benchLessonId = BENCH_LESSON_LINKS[labId];
+  const benchLesson = benchLessonId ? LESSONS.find(l => l.id === benchLessonId) : undefined;
+  const benchComp = BENCH_COMPOSITE_LINKS[labId];
+  const benchSimId =
+    labId === 'part-rc'
+      ? simulationsForLesson('s0-f3')[0]?.id ?? null
+      : labId === 'exam-adc'
+        ? 'divider'
+        : null;
+  const activeBenchMeta = partTask
+    ? {
+        badge: `逐器件拆改实验 · P${PART_EXPERIMENTS.indexOf(partTask) + 1}`,
+        title: partTask.title,
+        subtitle: partTask.subtitle,
+      }
+    : sheetTask
+      ? {
+          badge: `原厂数据手册查表 · D${SHEET_TASKS.indexOf(sheetTask) + 1}`,
+          title: sheetTask.title,
+          subtitle: sheetTask.subtitle,
+        }
+      : examTask
+        ? {
+            badge: `独立设计闭卷考 · E${DESIGN_EXAMS.indexOf(examTask) + 1}`,
+            title: examTask.title,
+            subtitle: examTask.subtitle,
+          }
+        : null;
+
   return <div className="engineering-labs stack-md">
     <div className="flex-between flex-wrap">
       <div><h1 className="page-title">独立工程实训</h1>
-        <p className="page-subtitle">从选型到量产，用模拟数据做决定。每关 3 题，交付物由你复核。</p>
+        <p className="page-subtitle">涵盖 25 组工程自测、5 组逐件拆改实验、4 组原厂手册查表与 3 场闭卷独立设计考。</p>
       </div>
-      <span className="badge badge-green">已通过 {completed} / {LABS.length} 组自测</span>
+      <div className="flex-row flex-wrap">
+        <span className="badge badge-green">已通过 {completed} / {LABS.length} 组自测</span>
+        <span className="badge badge-accent">实战台 {benchCompleted} / {WORKBENCH_IDS.length} 项通过</span>
+      </div>
     </div>
     {[{ title: '基础工程与排故实训', labs: LABS.filter(l => !l.designGuide) },
       { title: 'ATE 模拟与系统专项设计', labs: LABS.filter(l => l.designGuide && l.group !== 'ate-digital') },
@@ -185,12 +289,145 @@ export function EngineeringLabs({ labId, progress, onSelect, onOpenLesson, onOpe
       <section className="stack-sm" key={group.title}>
         <h3>{group.title}</h3>
         <nav className="lab-index" aria-label={group.title}>
-          {group.labs.map(l => <button key={l.id} type="button" aria-current={lab === l ? 'step' : undefined} onClick={() => onSelect(l.id)}>
+          {group.labs.map(l => <button key={l.id} type="button" aria-current={!activeBench && lab === l ? 'step' : undefined} onClick={() => onSelect(l.id)}>
             <span>{status[l.id] === 'guided' ? <CheckCircle2 size={16} aria-label="已通过" /> : String(LABS.indexOf(l) + 1).padStart(2, '0')}</span>{l.phase}
           </button>)}
         </nav>
       </section>
     )}
+    {[
+      { title: '逐器件拆改实验（预测 → 揭晓 → 复测）', prefix: 'P', items: PART_EXPERIMENTS },
+      { title: '原厂数据手册查表（PDF 定位与边界复核）', prefix: 'D', items: SHEET_TASKS },
+      { title: '独立设计闭卷考（选型 · 连线表 · 器差验算）', prefix: 'E', items: DESIGN_EXAMS },
+    ].map(group => (
+      <section className="stack-sm" key={group.title}>
+        <h3>{group.title}</h3>
+        <nav className="lab-index" aria-label={group.title}>
+          {group.items.map((item, idx) => (
+            <button
+              key={item.id}
+              type="button"
+              aria-current={labId === item.id ? 'step' : undefined}
+              onClick={() => onSelect(item.id)}
+            >
+              <span>
+                {status[item.id] === 'guided' ? (
+                  <CheckCircle2 size={16} aria-label="已通过" />
+                ) : (
+                  `${group.prefix}${idx + 1}`
+                )}
+              </span>
+              {WORKBENCH_NAV_LABELS[item.id] ?? item.title}
+            </button>
+          ))}
+        </nav>
+      </section>
+    ))}
+    {activeBench && activeBenchMeta ? (
+      <article className="card stack-md">
+        <div className="flex-between flex-wrap">
+          <div className="flex-row flex-wrap">
+            <span className="badge badge-accent">{activeBenchMeta.badge}</span>
+            {status[labId] === 'guided' && <span className="badge badge-green">已通过</span>}
+          </div>
+          <div className="flex-row flex-wrap">
+            {benchComp && onOpenComposite && (
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => onOpenComposite(benchComp.id)}
+              >
+                <GitBranch size={14} />
+                {benchComp.label}
+              </button>
+            )}
+            {labId === 'part-led' && onOpenProject && (
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => onOpenProject('proj-l0')}
+              >
+                <Layers size={14} />
+                对照 Level 0 热身板
+              </button>
+            )}
+            {benchSimId && onOpenSimulation && (
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={() => onOpenSimulation(benchSimId)}
+              >
+                <Activity size={14} />
+                打开交互仿真
+              </button>
+            )}
+            {benchLesson && (
+              <button
+                type="button"
+                className="btn btn-sm"
+                title={benchLesson.title}
+                onClick={() => onOpenLesson(benchLesson.id)}
+              >
+                <BookOpen size={14} />
+                回看课程 {benchLesson.code}
+              </button>
+            )}
+            {benchAnswers.length > 0 && (
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => onAnswers(labId, [])}
+              >
+                <RotateCcw size={14} />
+                重置重练
+              </button>
+            )}
+          </div>
+        </div>
+        <div className="lab-case">
+          <h2>{activeBenchMeta.title}</h2>
+          <p>{activeBenchMeta.subtitle}</p>
+        </div>
+        {partTask && (
+          <PartBench
+            taskId={partTask.id}
+            answers={benchAnswers}
+            onChange={nextAns => onAnswers(partTask.id, nextAns)}
+            onPass={() => onPass(partTask.id)}
+            onAsk={prompt => onAskTutor?.(prompt)}
+          />
+        )}
+        {sheetTask && (
+          <DatasheetLab
+            taskId={sheetTask.id}
+            answers={benchAnswers}
+            onChange={nextAns => onAnswers(sheetTask.id, nextAns)}
+            onPass={() => onPass(sheetTask.id)}
+            onAsk={prompt => onAskTutor?.(prompt)}
+          />
+        )}
+        {examTask && (
+          <DesignExam
+            taskId={examTask.id}
+            answers={benchAnswers}
+            onChange={nextAns => onAnswers(examTask.id, nextAns)}
+            onPass={() => onPass(examTask.id)}
+            onAsk={prompt => onAskTutor?.(prompt)}
+            onReview={onPreviewTutor ? prompt => onPreviewTutor(prompt) : undefined}
+          />
+        )}
+        <div className="flex-between flex-wrap" style={{ paddingTop: '8px', borderTop: '1px solid var(--border)' }}>
+          <span className="text-muted" style={{ fontSize: '12.5px' }}>
+            进度与输入自动保存在本地浏览器，支持随 JSON 备份导出与恢复。
+          </span>
+          <button className="btn btn-primary" type="button" onClick={() => onSelect(nextBenchId)}>
+            继续 · {WORKBENCH_NAV_LABELS[nextBenchId] ?? labById(nextBenchId).phase}
+            <ArrowRight size={15} />
+          </button>
+        </div>
+      </article>
+    ) : (
+      <>
     <article className="card stack-md">
       <div className="flex-between flex-wrap">
         <span className="badge badge-accent">实训 {index + 1} · {lab.minutes} 分钟</span>
@@ -274,5 +511,7 @@ export function EngineeringLabs({ labId, progress, onSelect, onOpenLesson, onOpe
       </div>
     </section>
     </>}
+    </>
+    )}
   </div>;
 }

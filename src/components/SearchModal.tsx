@@ -21,6 +21,9 @@ import { COMPOSITE_CIRCUITS } from '../data/compositeCircuits';
 import { COMPOSITE_DESIGN_GUIDES } from '../data/compositeDesignGuides';
 import { SENIOR_TOPICS } from '../data/seniorTopics';
 import { LABS } from '../data/engineeringLabs';
+import { PART_EXPERIMENTS } from '../data/partBench';
+import { SHEET_TASKS } from '../data/datasheetLab';
+import { DESIGN_EXAMS } from '../data/designExam';
 import { SIMULATIONS } from '../data/simulations';
 import { PROJECTS } from '../data/projects';
 import { PROJECT_FAULT_CASES } from '../data/projectFaultCases';
@@ -237,6 +240,75 @@ export const SearchModal: React.FC<SearchModalProps> = ({
           title: lab.title, subtitle: lab.task, targetId: lab.id,
         },
         haystack: ['独立工程实训', lab.title, lab.phase, lab.task, lab.keywords, guideText, ...lab.steps].join(' ').toLowerCase(),
+      });
+    }
+    for (const exp of PART_EXPERIMENTS) {
+      items.push({
+        result: {
+          id: 'lab:' + exp.id,
+          kind: 'lab',
+          badge: '拆改实验',
+          title: exp.title,
+          subtitle: `${exp.subtitle} — ${exp.path}`,
+          targetId: exp.id,
+        },
+        haystack: [
+          '逐器件拆改实验 拆件 改值 开路 预测',
+          exp.title,
+          exp.subtitle,
+          exp.keywords,
+          exp.scope,
+          exp.path,
+          ...exp.parts.map(p => `${p.ref} ${p.role}`),
+        ]
+          .join(' ')
+          .toLowerCase(),
+      });
+    }
+    for (const sheet of SHEET_TASKS) {
+      items.push({
+        result: {
+          id: 'lab:' + sheet.id,
+          kind: 'lab',
+          badge: '手册查表',
+          title: sheet.title,
+          subtitle: `${sheet.subtitle} — ${sheet.brief}`,
+          targetId: sheet.id,
+        },
+        haystack: [
+          '数据手册查表 datasheet 原厂 pdf 选型 替代料',
+          sheet.title,
+          sheet.subtitle,
+          sheet.keywords,
+          sheet.brief,
+          ...sheet.sources.map(s => `${s.model} ${s.revision}`),
+          ...sheet.questions.map(q => `${q.skill} ${q.prompt}`),
+        ]
+          .join(' ')
+          .toLowerCase(),
+      });
+    }
+    for (const exam of DESIGN_EXAMS) {
+      items.push({
+        result: {
+          id: 'lab:' + exam.id,
+          kind: 'lab',
+          badge: '独立设计考',
+          title: exam.title,
+          subtitle: `${exam.subtitle} — ${exam.requirements[0]}`,
+          targetId: exam.id,
+        },
+        haystack: [
+          '独立设计闭卷考 连线表 选型 容差 器差 验算',
+          exam.title,
+          exam.subtitle,
+          exam.keywords,
+          ...exam.requirements,
+          ...exam.devices.map(d => d.ref),
+          ...exam.nodes,
+        ]
+          .join(' ')
+          .toLowerCase(),
       });
     }
     for (const sim of SIMULATIONS) {
@@ -686,7 +758,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
           }}
         >
           <span>
-            共检索 {LESSONS.length} 节课程 · {CIRCUIT_BLOCKS.length} 套核心电路 · {SIMULATIONS.length} 套仿真 · {LABS.length} 项实训 · {PROJECT_FAULT_CASES.length} 例排故 · {QUIZ_QUESTIONS.length} 道工程题
+            共检索 {LESSONS.length} 节课程 · {CIRCUIT_BLOCKS.length} 套核心电路 · {SIMULATIONS.length} 套仿真 · {LABS.length + PART_EXPERIMENTS.length + SHEET_TASKS.length + DESIGN_EXAMS.length} 项实训 · {PROJECT_FAULT_CASES.length} 例排故 · {QUIZ_QUESTIONS.length} 道工程题
           </span>
           <span className="flex-row" style={{ gap: '6px' }}>
             <span className="kbd">↑↓</span>

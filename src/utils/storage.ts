@@ -209,8 +209,8 @@ export function parseProgressBackup(rawText: string): BackupParseResult {
     labResponses = {};
     for (const [id, values] of Object.entries(parsed.labResponses)) {
       if (!isSafeRecordKey(id)) continue;
-      if (!Array.isArray(values) || values.length > 3 ||
-          !values.every(v => typeof v === 'string' && v.length <= 24)) {
+      if (!Array.isArray(values) || values.length > 40 ||
+          !values.every(v => typeof v === 'string' && v.length <= 400)) {
         return { ok: false, error: '实训答案必须是有效的短文本数组' };
       }
       labResponses[id] = [...values];

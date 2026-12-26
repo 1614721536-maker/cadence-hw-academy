@@ -36,7 +36,7 @@ import { CircuitBlocksView } from './components/CircuitBlocksView';
 import { CompositeCircuitsView } from './components/CompositeCircuitsView';
 import { SeniorTopicsView } from './components/SeniorTopicsView';
 import { EngineeringLabs } from './components/EngineeringLabs';
-import { LAB_GROUP, labById } from './data/engineeringLabs';
+import { LAB_GROUP, resolveLabTaskId } from './data/engineeringLabs';
 import { ProjectsLab, type ProjectTab } from './components/ProjectsLab';
 import { PROJECTS } from './data/projects';
 import { LESSONS } from './data/curriculum';
@@ -72,7 +72,7 @@ export const App: React.FC = () => {
     useState<CompositeCircuitId>('comp-power-tree-24v');
   const [selectedSeniorTopicId, setSelectedSeniorTopicId] =
     useState<SeniorTopicId>('sr-bode-stability');
-  const [labId, setLabId] = useState(() => labById(lastVisited?.labId).id);
+  const [labId, setLabId] = useState(() => resolveLabTaskId(lastVisited?.labId));
   const [simulationId, setSimulationId] = useState(() => simulationById(lastVisited?.simulationId).id);
   const [simulationSettings, setSimulationSettings] = useState<Record<string, SimulationValues>>({});
   const activeSimulation = simulationById(simulationId);
@@ -117,9 +117,11 @@ export const App: React.FC = () => {
     nonce: number;
   } | null>(null);
   const [activeQuizQuestionId, setActiveQuizQuestionId] = useState<string | null>(null);
-  const [pendingTutorPrompt, setPendingTutorPrompt] = useState<{ id: number; text: string } | null>(
-    null
-  );
+  const [pendingTutorPrompt, setPendingTutorPrompt] = useState<{
+    id: number;
+    text: string;
+    previewOnly?: boolean;
+  } | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => loadSidebarCollapsed());
@@ -327,6 +329,10 @@ export const App: React.FC = () => {
     setPendingTutorPrompt({ id: Date.now(), text: prompt });
   }, []);
 
+  const handlePreviewTutor = useCallback((prompt: string) => {
+    setPendingTutorPrompt({ id: Date.now(), text: prompt, previewOnly: true });
+  }, []);
+
   const handleConsumePendingTutorPrompt = useCallback(() => {
     setPendingTutorPrompt(null);
   }, []);
@@ -505,7 +511,7 @@ export const App: React.FC = () => {
 
   const handleResumeLastVisited = useCallback(() => {
     if (!lastVisited || lastVisited.section === 'dashboard') return;
-    if (lastVisited.labId) setLabId(labById(lastVisited.labId).id);
+    if (lastVisited.labId) setLabId(resolveLabTaskId(lastVisited.labId));
     if (lastVisited.simulationId) setSimulationId(simulationById(lastVisited.simulationId).id);
     if (lastVisited.lessonId) setSelectedLessonId(lastVisited.lessonId);
     if (lastVisited.projectId) setSelectedProjectId(lastVisited.projectId);
@@ -591,7 +597,7 @@ export const App: React.FC = () => {
   }, []);
 
   const handleOpenLab = useCallback((id: string) => {
-    setLabId(labById(id).id);
+    setLabId(resolveLabTaskId(id));
     setActiveSection('labs');
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, []);
@@ -698,6 +704,7 @@ export const App: React.FC = () => {
               onNavigate={handleNavigate}
               onOpenLesson={handleOpenLessonFromDashboard}
               onOpenProject={handleOpenProject}
+              onOpenLab={handleOpenLab}
               onImportProgress={handleImportProgress}
               onResetProgress={handleResetProgress}
             />
@@ -760,6 +767,7 @@ export const App: React.FC = () => {
               onToggleMastered={handleToggleCompositeMastered}
               onOpenUnitCircuit={handleOpenCircuitBlock}
               onBackToUnitCircuits={() => handleNavigate('circuits')}
+              onOpenLab={handleOpenLab}
               onAskTutor={handleAskTutor}
             />
           )}
@@ -784,6 +792,11 @@ export const App: React.FC = () => {
               onSelect={handleOpenLab}
               onOpenLesson={handleOpenLessonFromDashboard}
               onOpenSimulation={handleOpenSimulation}
+              onOpenComposite={handleOpenCompositeCircuit}
+              onOpenCircuit={handleOpenCircuitBlock}
+              onOpenProject={handleOpenProject}
+              onAskTutor={handleAskTutor}
+              onPreviewTutor={handlePreviewTutor}
               onNote={handleUpdateLessonNote}
               onAnswers={(id, answers) => updateProgress(prev => ({
                 ...prev, labResponses: { ...prev.labResponses, [id]: answers },
@@ -817,6 +830,7 @@ export const App: React.FC = () => {
               searchQuery={cheatsheetQuery}
               onTabChange={setCheatsheetTab}
               onSearchChange={setCheatsheetQuery}
+              onOpenLab={handleOpenLab}
               onAskTutor={handleAskTutor}
             />
           )}
@@ -869,6 +883,7 @@ export const App: React.FC = () => {
         studyContext={{
           section: activeSection,
           labId,
+          ...(activeSection === 'labs' ? { labAnswers: progress.labResponses?.[labId] } : {}),
           ...(activeSection === 'simulations' ? { simulationId, simulationValues } : {}),
           lessonId: selectedLessonId,
           circuitBlockId: selectedCircuitBlockId,

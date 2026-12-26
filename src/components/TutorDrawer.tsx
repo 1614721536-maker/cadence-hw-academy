@@ -75,7 +75,7 @@ const RESIZE_EDGES: { edge: TutorResizeEdge; label: string }[] = [
 
 interface TutorDrawerProps {
   studyContext: StudyContext;
-  pendingPrompt?: { id: number; text: string } | null;
+  pendingPrompt?: { id: number; text: string; previewOnly?: boolean } | null;
   onConsumePendingPrompt?: () => void;
 }
 
@@ -93,7 +93,7 @@ export const TutorDrawer: React.FC<TutorDrawerProps> = ({
   const [drafts, setDrafts] = useState<Record<string,string>>({});
   const input = drafts[topic] ?? '';
   const setInput = (text: string) => setDrafts(prev => ({ ...prev, [topic]: text }));
-  const inputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLInputElement | HTMLTextAreaElement>(null);
   const [loading, setLoading] = useState(false);
   const [testingConn, setTestingConn] = useState(false);
   const [testResult, setTestResult] = useState<{ ok: boolean; msg: string } | null>(null);
@@ -292,9 +292,15 @@ export const TutorDrawer: React.FC<TutorDrawerProps> = ({
     lastConsumedPromptId.current = pendingPrompt.id;
     setOpen(true);
     setShowSettings(false);
+    if (pendingPrompt.previewOnly) {
+      setDrafts((prev) => ({ ...prev, [topic]: pendingPrompt.text }));
+      onConsumePendingPrompt?.();
+      setTimeout(() => inputRef.current?.focus(), 30);
+      return;
+    }
     void handleSend(pendingPrompt.text);
     onConsumePendingPrompt?.();
-  }, [pendingPrompt, loading]);
+  }, [pendingPrompt, loading, topic]);
 
   const isLiveAiEnabled = config.provider !== 'offline' && config.apiKey.trim().length > 0;
   const webSearchSupport = useMemo(() => getWebSearchSupport(config), [config]);
@@ -975,23 +981,48 @@ export const TutorDrawer: React.FC<TutorDrawerProps> = ({
                     </select>
                   </div>
                 )}
+                {input.includes('\n') && (
+                  <div
+                    role="status"
+                    style={{
+                      fontSize: '11.5px',
+                      color: 'var(--accent)',
+                      marginBottom: '6px',
+                      lineHeight: 1.45,
+                    }}
+                  >
+                    已生成审图请求草稿（不会自动外发）。可核对或删改后点右侧发送，或点下方复制带上下文提问。
+                  </div>
+                )}
                 <form
                   className="flex-row"
-                  style={{ gap: '8px' }}
+                  style={{ gap: '8px', alignItems: input.includes('\n') ? 'flex-end' : 'center' }}
                   onSubmit={(e) => {
                     e.preventDefault();
                     handleSend();
                   }}
                 >
-                  <input
-                    type="text"
-                    className="input"
-                    value={input}
-                    onChange={(e) => setInput(e.target.value)}
-                    ref={inputRef}
-                    aria-label="向助教提问"
-                    placeholder="例如，去掉这颗电阻会怎样？"
-                  />
+                  {input.includes('\n') ? (
+                    <textarea
+                      rows={5}
+                      className="input"
+                      value={input}
+                      onChange={(e) => setInput(e.target.value)}
+                      ref={inputRef as React.RefObject<HTMLTextAreaElement>}
+                      aria-label="向助教提问"
+                      style={{ resize: 'vertical', fontSize: '12.5px', lineHeight: 1.45 }}
+                    />
+                  ) : (
+                    <input
+                      type="text"
+                      className="input"
+                      value={input}
+                      onChange={(e) => setInput(e.target.value)}
+                      ref={inputRef as React.RefObject<HTMLInputElement>}
+                      aria-label="向助教提问"
+                      placeholder="例如，去掉这颗电阻会怎样？"
+                    />
+                  )}
                   <button
                     type="submit"
                     className="btn btn-primary"

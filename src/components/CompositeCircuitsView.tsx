@@ -57,6 +57,7 @@ interface CompositeCircuitsViewProps {
   onToggleMastered?: (id: CompositeCircuitId) => void;
   onOpenUnitCircuit: (id: CircuitBlockId) => void;
   onBackToUnitCircuits?: () => void;
+  onOpenLab?: (id: string) => void;
   onAskTutor?: (prompt: string) => void;
   initialTab?: CompositeStudyTab;
 }
@@ -77,6 +78,7 @@ export const CompositeCircuitsView: React.FC<CompositeCircuitsViewProps> = ({
   onToggleMastered,
   onOpenUnitCircuit,
   onBackToUnitCircuits,
+  onOpenLab,
   onAskTutor,
   initialTab = 'overview',
 }) => {
@@ -474,6 +476,40 @@ export const CompositeCircuitsView: React.FC<CompositeCircuitsViewProps> = ({
               <Maximize2 size={14} />
               <span>全屏放大看图</span>
             </button>
+            {onOpenLab && active.id === 'comp-mcu-usbc-powerpath' && (
+              <>
+                <button type="button" className="btn btn-sm" onClick={() => onOpenLab('part-sys02')}>
+                  <Activity size={14} />
+                  <span>练：拔线栅压拆改</span>
+                </button>
+                <button type="button" className="btn btn-sm" onClick={() => onOpenLab('sheet-pmos')}>
+                  <BookOpen size={14} />
+                  <span>练：AO3401A 手册查表</span>
+                </button>
+              </>
+            )}
+            {onOpenLab && active.id === 'comp-ate-prog-port' && (
+              <>
+                <button type="button" className="btn btn-sm" onClick={() => onOpenLab('part-ate')}>
+                  <Activity size={14} />
+                  <span>练：分流检流拆改</span>
+                </button>
+                <button type="button" className="btn btn-sm" onClick={() => onOpenLab('sheet-ldo')}>
+                  <BookOpen size={14} />
+                  <span>练：TPS73101 手册查表</span>
+                </button>
+                <button type="button" className="btn btn-sm" onClick={() => onOpenLab('exam-ate')}>
+                  <CircuitBoard size={14} />
+                  <span>考：高边检流闭卷设计</span>
+                </button>
+              </>
+            )}
+            {onOpenLab && active.id === 'comp-isolated-comm-ch' && (
+              <button type="button" className="btn btn-sm" onClick={() => onOpenLab('part-rs485')}>
+                <Activity size={14} />
+                <span>练：RS-485 偏置拆改</span>
+              </button>
+            )}
             {onAskTutor && (
               <button
                 type="button"

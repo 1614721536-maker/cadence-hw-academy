@@ -23,7 +23,7 @@ import { LESSONS, STAGES } from '../data/curriculum';
 import { CIRCUIT_BLOCKS } from '../data/circuitBlocks';
 import { COMPOSITE_CIRCUITS } from '../data/compositeCircuits';
 import { SENIOR_TOPICS } from '../data/seniorTopics';
-import { LABS, labById } from '../data/engineeringLabs';
+import { LABS, describeLabTask } from '../data/engineeringLabs';
 import { PROJECTS } from '../data/projects';
 import { QUIZ_QUESTIONS } from '../data/quiz';
 import {
@@ -54,8 +54,8 @@ function describeLastVisited(last: LastVisitedState): { badge: string; title: st
       };
     }
     case 'labs': {
-      const lab = labById(last.labId);
-      return { badge: '接着上次学 · 独立工程实训', title: lab.title, detail: lab.phase + ' · 继续作答或补充交付记录。' };
+      const info = describeLabTask(last.labId);
+      return { badge: info.badge, title: info.title, detail: info.detail };
     }
     case 'projects': {
       const proj = PROJECTS.find((p) => p.id === last.projectId) ?? PROJECTS[0];
@@ -116,6 +116,7 @@ interface DashboardProps {
   onNavigate: (section: NavSection) => void;
   onOpenLesson: (lessonId: string) => void;
   onOpenProject: (projectId: string) => void;
+  onOpenLab?: (labId: string) => void;
   onImportProgress: (data: UserProgress) => void;
   onResetProgress: () => void;
 }
@@ -129,6 +130,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
   onNavigate,
   onOpenLesson,
   onOpenProject,
+  onOpenLab,
   onImportProgress,
   onResetProgress,
 }) => {
@@ -271,6 +273,22 @@ export const Dashboard: React.FC<DashboardProps> = ({
             <ClipboardCheck size={15} className="text-green" />
             <span>独立工程实训 · {LABS.length} 关</span>
           </button>
+          {onOpenLab && (
+            <>
+              <button type="button" className="btn" onClick={() => onOpenLab('part-sys02')}>
+                <CircuitBoard size={15} className="text-accent" />
+                <span>逐件拆改实验 · 5 组</span>
+              </button>
+              <button type="button" className="btn" onClick={() => onOpenLab('sheet-ldo')}>
+                <BookOpen size={15} className="text-green" />
+                <span>原厂手册查表 · 4 组</span>
+              </button>
+              <button type="button" className="btn" onClick={() => onOpenLab('exam-led')}>
+                <Award size={15} className="text-amber" />
+                <span>独立设计闭卷考 · 3 场</span>
+              </button>
+            </>
+          )}
           <button type="button" className="btn" onClick={() => onNavigate('circuits')}>
             <CircuitBoard size={15} />
             <span>{CIRCUIT_BLOCKS.length} 套核心电路大全</span>
