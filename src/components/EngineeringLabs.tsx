@@ -4,6 +4,7 @@ import type { CircuitBlockId, CompositeCircuitId, UserProgress } from '../types'
 import {
   LABS,
   LAB_GROUP,
+  LAB_ADDITIONS,
   WORKBENCH_IDS,
   WORKBENCH_NAV_LABELS,
   correctLabAnswer,
@@ -212,7 +213,7 @@ export function EngineeringLabs({
   const grades = lab.checks.map((q, i) => correctLabAnswer(q, answers[i]));
   const score = grades.filter(Boolean).length;
   const allDone = score === grades.length;
-  const next = LABS[index + 1] ?? LABS.find(l => !status[l.id] && l.id !== lab.id);
+  const next = LABS[index + 1] ?? LABS.find(l => status[l.id] !== 'guided' && l.id !== lab.id);
   const edit = (i: number, value: string) => {
     setChecked(false);
     onAnswers(lab.id, answers.map((old, idx) => idx === i ? value : old));
@@ -276,20 +277,24 @@ export function EngineeringLabs({
   return <div className="engineering-labs stack-md">
     <div className="flex-between flex-wrap">
       <div><h1 className="page-title">独立工程实训</h1>
-        <p className="page-subtitle">涵盖 25 组工程自测、5 组逐件拆改实验、4 组原厂手册查表与 3 场闭卷独立设计考。</p>
+        <p className="page-subtitle">共 {LABS.length} 组工程自测、{PART_EXPERIMENTS.length} 组逐件拆改实验、{SHEET_TASKS.length} 组原厂手册查表与 {DESIGN_EXAMS.length} 场独立设计考试。</p>
       </div>
       <div className="flex-row flex-wrap">
         <span className="badge badge-green">已通过 {completed} / {LABS.length} 组自测</span>
         <span className="badge badge-accent">实战台 {benchCompleted} / {WORKBENCH_IDS.length} 项通过</span>
       </div>
     </div>
+    <details className="lab-catalog">
+      <summary>切换训练 · 全部 {LABS.length + WORKBENCH_IDS.length} 项
+        <span>当前　{WORKBENCH_NAV_LABELS[labId] ?? lab.phase}</span>
+      </summary>
     {[{ title: '基础工程与排故实训', labs: LABS.filter(l => !l.designGuide) },
       { title: 'ATE 模拟与系统专项设计', labs: LABS.filter(l => l.designGuide && l.group !== 'ate-digital') },
       { title: 'ATE 数字测试专题（PE/DPS/PMU/向量/校准/OS）', labs: LABS.filter(l => l.group === 'ate-digital') }].map(group =>
       <section className="stack-sm" key={group.title}>
         <h3>{group.title}</h3>
         <nav className="lab-index" aria-label={group.title}>
-          {group.labs.map(l => <button key={l.id} type="button" aria-current={!activeBench && lab === l ? 'step' : undefined} onClick={() => onSelect(l.id)}>
+          {group.labs.map(l => <button key={l.id} type="button" aria-current={!activeBench && lab === l ? 'step' : undefined} onClick={e => { e.currentTarget.closest('details')?.removeAttribute('open'); onSelect(l.id); }}>
             <span>{status[l.id] === 'guided' ? <CheckCircle2 size={16} aria-label="已通过" /> : String(LABS.indexOf(l) + 1).padStart(2, '0')}</span>{l.phase}
           </button>)}
         </nav>
@@ -308,7 +313,7 @@ export function EngineeringLabs({
               key={item.id}
               type="button"
               aria-current={labId === item.id ? 'step' : undefined}
-              onClick={() => onSelect(item.id)}
+              onClick={e => { e.currentTarget.closest('details')?.removeAttribute('open'); onSelect(item.id); }}
             >
               <span>
                 {status[item.id] === 'guided' ? (
@@ -323,12 +328,13 @@ export function EngineeringLabs({
         </nav>
       </section>
     ))}
+    </details>
     {activeBench && activeBenchMeta ? (
       <article className="card stack-md">
         <div className="flex-between flex-wrap">
           <div className="flex-row flex-wrap">
             <span className="badge badge-accent">{activeBenchMeta.badge}</span>
-            {status[labId] === 'guided' && <span className="badge badge-green">已通过</span>}
+            {status[labId] === 'guided' && <span className="badge badge-green">历史已通过</span>}
           </div>
           <div className="flex-row flex-wrap">
             {benchComp && onOpenComposite && (
@@ -476,11 +482,14 @@ export function EngineeringLabs({
       </div>}
       {(lab.id === 'isolation' || lab.id === 'eco') && <NetlistExperiment isolation={lab.id === 'isolation'} />}
     </article>
+    {status[lab.id] === 'read' && LAB_ADDITIONS.has(lab.id) && (
+      <p className="callout callout-amber">本关已补充{LAB_ADDITIONS.get(lab.id)}题。原答案已保留，补答后请重新核对。</p>
+    )}
     {revealed && <>
     <form className="card stack-md" onSubmit={event => {
       event.preventDefault();
       setChecked(true);
-      if (allDone && !status[lab.id]) onPass(lab.id);
+      if (allDone && status[lab.id] !== 'guided') onPass(lab.id);
     }}>
       <h2>{investigation ? '第三步 · 复核预测，作出判断' : '先判断，再核对'}</h2>
       {lab.checks.map((q, i) => <fieldset key={i}>
@@ -495,7 +504,12 @@ export function EngineeringLabs({
       </fieldset>)}
       <div className="flex-row flex-wrap">
         <button className="btn btn-primary" type="submit"><FileCheck2 size={16}/>核对答案</button>
-        {checked && <button className="btn" type="button" onClick={() => {setChecked(false); setRevealed(!investigation); onAnswers(lab.id, []);}}><RotateCcw size={14}/>重新练习</button>}
+        {checked && <button className="btn" type="button" onClick={() => {
+          setChecked(false);
+          setRevealed(!investigation);
+          // Keep the current slot count so a v48 retry isn't mistaken for v47 progress.
+          onAnswers(lab.id, LAB_ADDITIONS.has(lab.id) ? answers.map(() => '') : []);
+        }}><RotateCcw size={14}/>重新练习</button>}
         <span role="status">{checked ? (score + ' / ' + grades.length + (allDone ? ' 正确，继续完成交付记录。' : ' 正确，请根据提示复核。')) : '答案计入本地进度'}</span>
       </div>
     </form>

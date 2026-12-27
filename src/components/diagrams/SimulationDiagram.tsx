@@ -170,19 +170,32 @@ export function SimulationDiagram({ id, result, values }: Props) {
   } else if (id === 'pmos-highside') {
     const orientRev = Math.round(values.orientation ?? 0) === 1;
     const directTrap = Math.round(values.driveMode ?? 0) === 1;
+    const vExt = values.vOutExt ?? 0;
+    const sTapX = orientRev ? 384 : 134;
     drawing = <>
       <Vcc x={74} y={60} label={label('vin', 'VIN')} /><Wire d="M74 60 V86 H188" />
-      <Block x={188} y={56} width={156} height={62} name={'PMOS · ' + label('orient')} label={orientRev ? 'D(左) ←体管→ S(右)' : 'S(左) ←体管→ D(右)'} />
-      <Wire d="M344 86 H472 V134" /><Dot x={410} y={86} />
-      <Label x={442} y={70} accent>{label('vout', 'VOUT')}</Label>
-      <ResV cx={472} cy={156} refDes="R_LOAD" val="负载" /><Wire d="M472 178 V224 H266" /><Gnd x={472} y={224} />
+      <Block x={188} y={56} width={156} height={62} name={'PMOS · ' + label('orient')} label={orientRev ? '体二极管 D → S' : '体二极管 S ← D'} />
+      <Wire d="M344 86 H472 V134" /><Dot x={472} y={86} />
+      <Label x={436} y={70} accent>{label('vout', 'VOUT')}</Label>
+      {vExt > 0 && (
+        <>
+          <Wire d="M472 86 H524 V60" />
+          <Vcc x={524} y={60} label={'外源 ' + vExt + 'V'} />
+        </>
+      )}
+      <ResV cx={472} cy={156} refDes="R_LOAD" val={values.rLoad + ' Ω'} /><Wire d="M472 178 V224" /><Gnd x={472} y={224} />
       <Wire d="M266 118 V146" /><Dot x={266} y={146} />
-      <Label x={346} y={142} accent>V_GS = {label('vgs')}</Label>
-      <Wire d="M266 146 H134 V86" dashed />
-      <Label x={146} y={136}>{label('rpu')} / {label('vz')}</Label>
+      <Wire d={`M266 146 H${sTapX} V86`} dashed /><Dot x={sTapX} y={86} />
+      <Label x={orientRev ? 176 : 352} y={142} accent>V_GS = {label('vgs')}</Label>
+      <Label x={orientRev ? 325 : 200} y={136}>{label('rpu')} / {label('vz')}</Label>
       {directTrap
         ? <><Wire d="M266 146 V174" /><Block x={198} y={174} width={136} height={42} name="3.3V GPIO 直连!" label="高压关不断且倒灌" /></>
-        : <><Wire d="M266 146 V154" /><ResV cx={266} cy={176} refDes="R_G" val={label('rg')} /><Wire d="M266 198 V224" /><Block x={134} y={182} width={104} height={42} name="低边 NMOS" label="EN 隔离控制" /><Wire d="M238 203 H266" /></>}
+        : <>
+          <Wire d="M266 146 V150" /><ResV cx={266} cy={172} refDes="R_G" val={label('rg')} />
+          <Wire d="M266 194 V200" />
+          <Block x={210} y={200} width={112} height={40} name="低边 NMOS" label={values.driveMode === 2 ? 'EN=0 · 截止' : 'EN=1 · 导通'} />
+          <Wire d="M266 240 V244" /><Gnd x={266} y={244} />
+        </>}
     </>;
   } else if (id === 'power-seq') {
     drawing = <>

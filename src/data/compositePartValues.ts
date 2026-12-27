@@ -17,13 +17,13 @@ export const COMPOSITE_REF_CONDITIONS: Record<CompositeCircuitId, string> = {
   'comp-mcu-usbc-powerpath':
     '参考工况：USB-C 24Pin 全功能母座 5V（A4/A9/B4/B9 并联 VBUS，A5/B5 独立 5.1kΩ，A6=B6/A7=B7 D±，本板 STM32 仅 USB 2.0 故 SS/SBU 置 NC）/ 1S 3.7V 锂电 → +3.3V（STM32F407VGT6 · LQFP100，内部稳压开启，8MHz 晶振 C_L=12pF）',
   'comp-ate-prog-port':
-    '参考工况：+5V_IN → V_DUT 可调 1.2~3.3V（TPS73101，V_FB=1.204V；MCP4725 0~3.3V DAC）',
+    '参考工况：+5V_IN → V_DUT，TPS73101 连续输出上限 150mA，须按结温降额。调节下限为 V_FB（典型 1.204V），1.2V 为名义目标，须核对容差、负载与分流压降。图示 U4 SN74LVC1T45 推荐 1.65~5.5V，1.2V 档须另选如 SN74AXC1T45（0.65~3.6V）。',
   'comp-halfbridge-ocp-drive':
     '纸面工况：+VBUS=24V、+12V_DRV、低边检流 10mΩ；3.3V 上拉与120mV参考，理想动作/恢复门限约151/119mV（15.1/11.9A），本图无故障锁存。',
   'comp-sensor-afe-chain':
     '参考工况：+5V_SW → 低噪 AVDD=3.3V、V_EXC=2.5V、INA333 增益 ≈201、Sallen-Key f_c≈1.07kHz',
   'comp-isolated-comm-ch':
-    '参考工况：+5V_PRI → +3.3V_ISO（RS485 半双工，双端 120Ω 终端并联 60Ω 偏置）',
+    '参考工况：C1 在 +5V_PRI/GND1，C2 在 +5V_ISO_RAW/GND_ISO，C3 在 +3V3_ISO/GND_ISO。RS485 双端 120Ω 并联为 60Ω。端口保护参考 GND_ISO，本图未画 PE 接线。',
   'comp-plc-dido-isolated':
     '参考工况：24V DI 采用双向输入光耦，先辨认 DI 与 COM，再推算两种接法。DO 线圈 24V，栅极驱动轨 12V，触点负载须另核。',
   'comp-redundancy-efuse-wdt':
@@ -88,11 +88,14 @@ export const COMPOSITE_CARD_VALUES: Record<CompositeCircuitId, Record<string, st
   'comp-ate-prog-port': {
     U1: 'MCP4725（12-bit I2C DAC，0~3.3V 输出）',
     R3: '12kΩ 0.1%（0603 低温漂薄膜电阻）',
-    U2: 'TPS73101（150mA 可调防倒灌 LDO，V_FB=1.204V）',
+    U2: 'TPS73101（推荐连续 ≤150mA，V_FB=1.204V；90% V_NOM 下 I_CL=150/360/500mA）',
+    R_EN: '100kΩ（0402/0603，U2.EN 默认下拉防开机高压冲击）',
     'R1 / R2': 'R1: 10kΩ 0.1% · R2: 8.2kΩ 0.1%（配 R3=12k，V_DAC 0.45~2.97V → 3.3~1.2V）',
+    'C1 / C2': 'C1: 1µF/10V X7R（U2.IN） · C2: 2.2µF/10V X7R（U2.OUT 瞬态去耦）',
     R_SHUNT: '100mΩ 1%（1206 无感合金，0.5W，4 线 Kelvin）',
     U3: 'INA180A3（固定增益 100V/V，配 100mΩ → 10mV/mA）',
-    U4: 'SN74LVC1T45（1.65~5.5V，带 I_off；1.2V 改 AXC1T45）',
+    U4: 'SN74LVC1T45（推荐 1.65~5.5V，带 I_off；1.2V 档不适用，须改 SN74AXC1T45 0.65~3.6V）',
+    'CA / CB': 'CA: 100nF/16V X7R（紧贴 U4.VCCA） · CB: 100nF/16V X7R（紧贴 U4.VCCB）',
     R4: '330Ω（0603，3.3V 顶牛限流 ≈10mA）',
     D1: 'PESD5V0U1UL（5V 低容 ESD，C_j≤0.5pF）',
   },
@@ -125,6 +128,8 @@ export const COMPOSITE_CARD_VALUES: Record<CompositeCircuitId, Record<string, st
   },
   'comp-isolated-comm-ch': {
     U2: 'B0505S-1WR3（1W 非稳压隔离模块，空载可达 ~6V）',
+    'C1 / C2 / C3': 'C1 4.7µF/16V · C2 10µF/16V · C3 2.2µF/10V 铝电解（校核 ESR）',
+    'C4 / C5': 'C4 100nF/16V（VCC1） · C5 100nF/16V（VCC2）',
     U3: 'SPX3819M5-3.3（耐压 16V，稳出 +3.3V_ISO）',
     U1: 'ISO7741DWR（宽体 SOIC-16W，5kVrms，3+1 通道）',
     C_Y: '1nF / Y1 安规电容（250Vac / 4kV）',
@@ -133,7 +138,7 @@ export const COMPOSITE_CARD_VALUES: Record<CompositeCircuitId, Record<string, st
     'R_PU / R_PD': '390Ω ×2（@3.3V 并 60Ω 终端得 236mV；仅主机端安装）',
     'R_TERM / JP1': '120Ω 1%（0805/1206）+ 2Pin 跳线帽（仅两端安装）',
     'PTC1 / PTC2': '100mA / 60V 自恢复 PTC ×2（同批冷阻匹配）',
-    SM712: 'SM712-02HTG（−7V / +12V 非对称 TVS，400W）',
+    SM712: 'Littelfuse SM712-02HTG（V_RWM −7V / +12V，600W 峰值，8/20µs）',
   },
   'comp-plc-dido-isolated': {
     D1: 'SMBJ33CA（双向 TVS，V_RWM=33V，V_C=53.3V）',
@@ -276,12 +281,17 @@ export const COMPOSITE_SINGLE_PARTS: Record<CompositeCircuitId, CompositeSingleP
   'comp-ate-prog-port': [
     { refDes: 'U1', shortVal: 'MCP4725', name: 'I2C 偏置 DAC' },
     { refDes: 'R3', shortVal: '12kΩ 0.1%', name: 'DAC 注入电阻' },
+    { refDes: 'C1', shortVal: '1µF/10V', name: 'LDO 输入去耦' },
+    { refDes: 'R_EN', shortVal: '100kΩ', name: 'U2.EN 默认下拉' },
     { refDes: 'U2', shortVal: 'TPS73101', name: '防倒灌可调 LDO' },
     { refDes: 'R1', shortVal: '10kΩ 0.1%', name: 'FB 上分压' },
     { refDes: 'R2', shortVal: '8.2kΩ 0.1%', name: 'FB 下分压' },
+    { refDes: 'C2', shortVal: '2.2µF/10V', name: 'LDO 输出去耦' },
     { refDes: 'R_SHUNT', shortVal: '100mΩ 1%', name: '高边采样电阻' },
     { refDes: 'U3', shortVal: 'INA180A3', name: '检流放大器' },
+    { refDes: 'CA', shortVal: '100nF/16V', name: 'VCCA 本地去耦' },
     { refDes: 'U4', shortVal: '74LVC1T45', name: '显式方向转换器' },
+    { refDes: 'CB', shortVal: '100nF/16V', name: 'VCCB 跟踪去耦' },
     { refDes: 'R4', shortVal: '330Ω', name: '防顶牛限流电阻' },
     { refDes: 'D1', shortVal: '5V/0.5pF', name: '低容 ESD 管' },
     { refDes: 'J1', shortVal: 'DUT 端口', name: '待测板接插件' },
@@ -331,12 +341,18 @@ export const COMPOSITE_SINGLE_PARTS: Record<CompositeCircuitId, CompositeSingleP
   'comp-isolated-comm-ch': [
     { refDes: 'U2', shortVal: 'B0505S', name: '隔离 DC-DC' },
     { refDes: 'U3', shortVal: 'SPX3819-33', name: '副边后级 LDO' },
+    { refDes: 'C1', shortVal: '4.7µF/16V', name: '原边输入滤波' },
+    { refDes: 'C2', shortVal: '10µF/16V', name: '副边原始轨滤波' },
+    { refDes: 'C3', shortVal: '2.2µF/10V', name: '副边 LDO 输出电容' },
     { refDes: 'C_Y', shortVal: '1nF Y1', name: '跨缝安规 Y 电容' },
     { refDes: 'R_S1', shortVal: '33Ω', name: '输入阻尼电阻' },
     { refDes: 'U1', shortVal: 'ISO7741', name: '宽体数字隔离器' },
+    { refDes: 'C4', shortVal: '100nF/16V', name: 'VCC1 原边去耦' },
+    { refDes: 'C5', shortVal: '100nF/16V', name: 'VCC2 副边去耦' },
     { refDes: 'U4', shortVal: 'SN65HVD72', name: 'RS485 收发器' },
     { refDes: 'R_PU', shortVal: '390Ω', name: 'A 线偏置上拉' },
     { refDes: 'R_PD', shortVal: '390Ω', name: 'B 线偏置下拉' },
+    { refDes: 'JP1', shortVal: '2Pin 跳线', name: '终端跳线' },
     { refDes: 'R_TERM', shortVal: '120Ω 1%', name: '终端匹配电阻' },
     { refDes: 'PTC1', shortVal: '100mA/60V', name: 'A 线自恢复 PTC' },
     { refDes: 'PTC2', shortVal: '100mA/60V', name: 'B 线自恢复 PTC' },

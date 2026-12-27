@@ -110,7 +110,7 @@ type Part = ReturnType<typeof partsFor>[number];
 
 const compact = (s: string) => s.replace(/\*\*|`/g, '');
 const tokens = (s: string): string[] => s.toUpperCase().match(/[A-Z0-9_]+/g) ?? [];
-const isReference = /^(?:(?:R|C|L|Q|U|D|J|JP|F|K|Y|SW|T|FB|PTC|LED|MOV|NTC|RT|DB|CX)\d+[A-Z]?|[RCDLQJ]_[A-Z0-9_]+)$/;
+const isReference = /^(?:(?:R|C|L|Q|U|D|J|JP|F|K|Y|SW|T|FB|PTC|LED|MOV|NTC|RT|DB|CX)\d+[A-Z]?|[RC][AB]|[RCDLQJ]_[A-Z0-9_]+)$/;
 
 function focus(comp: CompositeCircuit, question: string) {
   const all = partsFor(comp);
@@ -121,6 +121,10 @@ function focus(comp: CompositeCircuit, question: string) {
   const module = comp.subBlocks.find(b => q.includes(b.tag.toUpperCase()));
   const found = new Set<Part>();
   const missing = new Set<string>();
+  if (comp.id === 'comp-ate-prog-port' && /(?:U2[.\s]?EN|使能脚).{0,10}下拉|下拉.{0,10}(?:U2[.\s]?EN|使能脚)/.test(q)) {
+    const pullDown = all.find(p => p.ref === 'R_EN');
+    if (pullDown) found.add(pullDown);
+  }
   for (const t of tokens(q)) {
     const p = all.find(p => p.ref === t || p.ref.replace(/_/g, '') === t);
     if (p) found.add(p);
@@ -132,6 +136,23 @@ function focus(comp: CompositeCircuit, question: string) {
     for (const p of all) {
       if (q.includes(p.name.toUpperCase()) && !q.includes('整图')) found.add(p);
     }
+  }
+  // Accept an exact printed model as well as its refdes. Do not match a
+  // different suffix or treat a common resistor/capacitor value as a model.
+  if (!found.size && !missing.size && !module) {
+    const models = new Set(q.match(/[A-Z0-9]+(?:-[A-Z0-9]+)*/g) ?? []);
+    for (const p of all) {
+      if (/^[UDQ]\d+[A-Z]?$/.test(p.ref) && /\d.*\d/.test(p.value) && models.has(p.value.toUpperCase())) {
+        found.add(p);
+      }
+    }
+  }
+  // SYS-03 learners also ask by voltage setting or part number, without a refdes.
+  // Keep explicit part, module and missing-reference queries authoritative.
+  if (comp.id === 'comp-ate-prog-port' && !found.size && !missing.size && !module &&
+      /(?:^|[^\d.])1\.20*\s*(?:V\b|伏)|\b(?:SN)?(?:74)?(?:LVC|AXC)1T45(?:DBVR?)?\b/.test(q)) {
+    const translator = all.find(p => p.ref === 'U4');
+    if (translator) found.add(translator);
   }
   const selected = module ? all.filter(p => p.block === module || found.has(p)) : Array.from(found);
   return { all, selected, module, missing: [...missing], other };

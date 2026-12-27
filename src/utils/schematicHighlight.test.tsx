@@ -159,6 +159,14 @@ describe('compositeHighlight exact single-part targeting & reference value cover
         <CompositeSchematic compositeId={comp.id} activeBlockIds={[]} showZones={true} showValues={true} />
       );
       const partAttrs = [...html.matchAll(/data-schematic-part="([^"]+)"/g)].map((m) => m[1]);
+      if (['SYS-02', 'SYS-03', 'SYS-06'].includes(comp.code)) {
+        for (const raw of comp.subBlocks.flatMap(block => block.refdes)) {
+          const ref = raw.split(' ')[0];
+          const tokens = buildCompositeQueryTokens(ref);
+          expect(partAttrs.some(attr => matchCompositePartAttr(attr, tokens)), comp.code + ' SVG ' + ref).toBe(true);
+          expect(singles.some(p => matchCompositePartAttr(p.refDes, tokens)), comp.code + ' card ' + ref).toBe(true);
+        }
+      }
       expect(partAttrs.length, `${comp.id} should tag rendered SVG parts`).toBeGreaterThanOrEqual(10);
 
       // Every componentMatrix card must have a typical value AND match at least one tagged SVG element
@@ -190,7 +198,7 @@ describe('compositeHighlight exact single-part targeting & reference value cover
       }
     }
 
-    expect(totalCards).toBe(140);
+    expect(totalCards).toBe(145);
     expect(totalSingleParts).toBeGreaterThanOrEqual(205);
 
     // Ensure showValues=false adds svg-hide-values class

@@ -108,6 +108,48 @@ describe('engineering lab entry and study records', () => {
     expect(loadProgress().projectStepStatus?.[LAB_GROUP]?.pmu).toBe('guided');
   });
 
+  it('preserves v47 answers while asking for the new PMU and hold checks only once', () => {
+    const original = {
+      ...createDefaultProgress(),
+      labResponses: { 'ate-dps-sense': ['2.40', '1.35', '2'], 'ate-digital-vector': ['6.8', '19.2', '1'], 'ate-4q-pmu': ['1.7', '0.33', '0'] },
+      projectStepStatus: { [LAB_GROUP]: { 'ate-dps-sense': 'guided', 'ate-digital-vector': 'guided', 'ate-4q-pmu': 'guided', budget: 'guided' } },
+    };
+    const migrated = parseProgressBackup(JSON.stringify(original));
+    if (!migrated.ok) throw new Error(migrated.error);
+    expect(migrated.data.labResponses).toEqual(original.labResponses);
+    expect(migrated.data.projectStepStatus?.[LAB_GROUP]).toEqual({
+      'ate-dps-sense': 'read', 'ate-digital-vector': 'read', 'ate-4q-pmu': 'read', budget: 'guided',
+    });
+    const finished = parseProgressBackup(JSON.stringify({
+      ...original, labResponses: {
+        'ate-dps-sense': ['2.40', '1.35', '2', '1.53'],
+        'ate-digital-vector': ['6.8', '19.2', '1', '11.7', '1'],
+        'ate-4q-pmu': ['1.7', '0.33', '0', '3.15'],
+      },
+    }));
+    expect(finished.ok && finished.data.projectStepStatus).toEqual(original.projectStepStatus);
+  });
+
+  it('keeps a v48 PMU pass on restart, reload and backup import', () => {
+    click('独立工程实训 · ' + LABS.length + ' 关');
+    click('四象限 PMU');
+    const field = (i: number) => el.querySelectorAll<HTMLInputElement>('.lab-input input')[i];
+    type(field(0), '1.7');
+    click('提交预测');
+    type(field(1), '0.33');
+    act(() => el.querySelector<HTMLInputElement>('.lab-choice input')!.click());
+    type(field(2), '3.15');
+    click('核对答案');
+    const status = () => loadProgress().projectStepStatus?.[LAB_GROUP]?.['ate-4q-pmu'];
+    expect(status()).toBe('guided');
+    click('重新练习');
+    expect(field(0).value).toBe('');
+    expect(status()).toBe('guided');
+    type(field(0), '1');
+    const restored = parseProgressBackup(exportProgressJson(loadProgress()));
+    expect(restored.ok && restored.data.projectStepStatus?.[LAB_GROUP]?.['ate-4q-pmu']).toBe('guided');
+  });
+
   it('accepts legacy backups and rejects malformed new records', () => {
     const old = createDefaultProgress();
     expect(parseProgressBackup(JSON.stringify(old)).ok).toBe(true);

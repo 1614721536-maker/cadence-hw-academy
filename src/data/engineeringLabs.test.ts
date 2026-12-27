@@ -36,7 +36,8 @@ describe('engineering lab links and grading', () => {
 
   it('grades each choice by its zero-based index and each measurement in its declared unit', () => {
     for (const { id, checks } of LABS) {
-      expect(checks, id).toHaveLength(3);
+      const extraQuestions: Record<string, number> = { 'ate-dps-sense': 1, 'ate-4q-pmu': 1, 'ate-digital-vector': 2 };
+      expect(checks, id).toHaveLength(3 + (extraQuestions[id] ?? 0));
       for (const check of checks) {
         const { expected, options, prompt } = check;
         expect(Number.isFinite(expected), prompt).toBe(true);
@@ -253,16 +254,34 @@ describe('engineering lab calculations', () => {
     expect(dps.checks[0].expected).toBeCloseTo(1.80 + 1.50 * (0.10 + 0.18 + 0.12), 2);
     expect(dps.checks[1].expected).toBeCloseTo(1.80 - 1.50 * (0.18 + 0.12), 2);
     expect(dps.checks[2].options?.[dps.checks[2].expected]).toContain('软启动斜坡');
+    const highOpen = dps.checks[3];
+    expect(dps.checks[1].prompt).toContain('SENSE_H 与 SENSE_L 同时开路');
+    expect(highOpen.prompt).toContain('仅 SENSE_H 开路');
+    expect(highOpen.expected).toBeCloseTo(1.80 - 1.50 * 0.18);
+    expect(highOpen.expected).toBeCloseTo(Number(dps.rows[3][3]) - 1.50 * (0.18 + 0.12));
+    expect(correctLabAnswer(highOpen, '1.35')).toBe(false);
+    expect(correctLabAnswer(dps.checks[1], '1.53')).toBe(false);
 
     const q4 = labById('ate-4q-pmu');
     expect(q4.checks[0].expected).toBeCloseTo((5.0 - (-12.0)) * 0.10, 2);
     expect(q4.checks[1].expected).toBeCloseTo((3.30 / 10000) * 1000, 2);
     expect(q4.checks[2].options?.[q4.checks[2].expected]).toContain('COMP_FLAG');
+    const q2 = q4.checks[3];
+    expect(q2.expected).toBeCloseTo((15 - (-6)) * 0.150, 2);
+    expect(correctLabAnswer(q2, '1.35')).toBe(false); // Wrong rail
+    expect(correctLabAnswer(q2, '0.90')).toBe(false); // DUT power
+    expect(q2.reason).toContain('上管');
 
     const vec = labById('ate-digital-vector');
-    expect(vec.checks[0].expected).toBeCloseTo((10.0 - 0.4) - (2.0 + 0.8), 2);
-    expect(vec.checks[1].expected).toBeCloseTo(10.0 + 6.5 + 2.2 + 0.5, 2);
-    expect(vec.checks[2].options?.[vec.checks[2].expected]).toContain('Strobe 设定过早');
+    const [setup, strobe, shmoo, hold, rz] = vec.checks;
+    const clk = 10.0 - 0.4;
+    expect(setup.expected).toBeCloseTo(clk - (2.0 + 0.8), 2);
+    expect(strobe.expected).toBeCloseTo(10.0 + 6.5 + 2.2 + 0.5, 2);
+    expect(shmoo.options?.[shmoo.expected]).toContain('Strobe 设定过早');
+    expect(hold.expected).toBeCloseTo((22.0 + 0.8) - clk - 1.5, 2);
+    expect(correctLabAnswer(hold, '13.2')).toBe(false); // Duration without subtracting the minimum
+    expect(rz.options?.[rz.expected]).toContain('保持时间不足');
+    expect(rz.reason).toContain('−0.3 ns');
 
     const cal = labById('ate-channel-cal');
     const slope = (4.028 - 0.008) / 4.000;
@@ -280,6 +299,31 @@ describe('engineering lab calculations', () => {
     for (const lab of digitalLabs) {
       expect(lab.designGuide?.nodeTable?.length, lab.id).toBeGreaterThanOrEqual(4);
       expect(lab.task, lab.id).toContain('模拟');
+    }
+  });
+
+  it('preserves pre-v48 lab answer slots and leaves appended questions unanswered', () => {
+    for (const [id, saved] of [
+      ['ate-dps-sense', ['2.40', '1.35', '2']],
+      ['ate-4q-pmu', ['1.70', '0.33', '0']],
+      ['ate-digital-vector', ['6.8', '19.2', '1']],
+    ] as const) {
+      const { checks } = labById(id);
+      const grades = checks.map((q, i) => correctLabAnswer(q, saved[i] ?? ''));
+      expect(grades.slice(0, 3), id).toEqual([true, true, true]);
+      expect(grades.slice(3).some(Boolean), id).toBe(false);
+    }
+  });
+
+  it('keeps the worked answers out of the digital lab materials shown before grading', () => {
+    for (const [id, answers] of [
+      ['ate-dps-sense', /(?:2\.40?|1\.35|1\.53)\s*V/],
+      ['ate-4q-pmu', /(?:1\.70?|3\.15)\s*W/],
+      ['ate-digital-vector', /(?:6\.8|19\.2|11\.7|−0\.3)\s*ns/],
+    ] as const) {
+      const { checks, ...materials } = labById(id);
+      const prompts = checks.map(({ prompt, options, hint }) => ({ prompt, options, hint }));
+      expect(JSON.stringify([materials, prompts]), id).not.toMatch(answers);
     }
   });
 });

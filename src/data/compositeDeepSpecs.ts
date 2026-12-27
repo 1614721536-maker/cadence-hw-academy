@@ -16,7 +16,7 @@ export const COMPOSITE_SOURCES: Record<CompositeCircuitId, string[]> = {
     'ST USBLC6-2SC6 & TopPower TP4056 & AOS AO3401A & Richtek RT9013-33 Datasheets；USB-C 24Pin 仅用 USB2.0 时 SS/SBU 置 NC',
   ],
   'comp-ate-prog-port': [
-    'TI TPS73101 (150mA Reverse-Current Protected LDO, V_FB=1.204V) & INA180A3 & SN74LVC1T45/AXC1T45 Datasheets',
+    'TI TPS731 Rev.P 第 4–5 页（https://www.ti.com/lit/ds/symlink/tps731.pdf）、INA180A3、SN74LVC1T45 与 SN74AXC1T45 的供电范围和 DIR 参考域',
     'Microchip MCP4725 12-bit I2C DAC & Nexperia PESD5V0U1UL Datasheets',
   ],
   'comp-halfbridge-ocp-drive': [
@@ -29,7 +29,8 @@ export const COMPOSITE_SOURCES: Record<CompositeCircuitId, string[]> = {
   ],
   'comp-isolated-comm-ch': [
     'TI ISO7741DWR (SOIC-16W 5kVrms) & SN65HVD72 (3.3V RS-485) Datasheets (https://www.ti.com/product/ISO7741)',
-    'Mornsun B0505S-1WR3 & MaxLinear SPX3819-33 & Semtech SM712 Datasheets；安规等级与 Hi-Pot 须按产品标准实测确认',
+    'Mornsun B05_S-1WR3 第 3 页 Fig. 3、MaxLinear SPX3819 第 7 页及 TI ISO7741 典型应用图；隔离合格性须按产品标准验证',
+    'Littelfuse SM712-02HTG（2019-08-22 版，第 1–2 页，https://www.littelfuse.com/assetdocs/littelfuse-tvs-diode-array-sm712-datasheet?assetguid=8313a28c-8802-4d47-a2a7-e30b5b1f67d8）',
   ],
   'comp-plc-dido-isolated': [
     'Sharp PC814 (AC/Bi-Directional Optocoupler) & PC817 & TI SN74LVC1G14 Schmitt-Trigger Datasheets',
@@ -82,12 +83,12 @@ export const COMPOSITE_EXTRA_PART_NOTES: Record<CompositeCircuitId, Record<strin
     ],
     R10: [
       '10kΩ 1% VBUS 检测分压上臂（VBUS → PA9），与 R11(15kΩ) 配合将 5.0V 降至 5.0×15/(10+15)=3.00V 安全送入 STM32 PA9 感知 USB 插拔',
-      '开路后 PA9 被 R11 恒拉至 0V，固件永远检测不到 USB 插入不启动枚举；短路将 5V 直灌 PA9（虽 F407 PA9 5V 容忍但非 FT 脚或掉电时仍引发倒灌）',
-      '分压电流 5V/25kΩ = 0.20mA（1mW），3.00V 稳高于 V_IH(2.3V) 且低于 3.3V 轨防掉电保护管导通。插 USB 测 PA9≈3.00V，拔线应跌至 0V',
+      'R10 开路时 PA9 仍经 R11 接地，插线也约 0V。拔线后检测支路不再泄放 Q1.G，若 PA9 高阻、仅有 D1 反漏 100µA，则栅压约 100µA × R3 = 1.0V，PA9≈0V。短路会把 VBUS 直连 PA9，须核对引脚及断电容限。',
+      '正常分压电流 5V/25kΩ = 0.20mA。插线时对地测 VBUS≈5V、PA9≈3.0V；拔线后若设 D1 漏电 100µA，正常 PA9≈0.714×15/25≈0.429V，核对 GPIO 的低电平门限。',
     ],
     R11: [
       '15kΩ 1% VBUS 检测分压下臂（PA9 → GND），与 R10 构成分压并在拔掉 USB 后快速将 PA9 泄放回低电平通知 MCU 断开连接',
-      '开路使 5V 经 R10 直接顶向 PA9，拔线后浮空易误判 USB 仍在线；短路把 PA9 锁死 0V 彻底丢失热插拔检测',
+      'R11 开路、R3 正常且 PA9 高阻时，插线后 PA9 经 R10 趋近 5V，需核引脚容限。拔线后 PA9 仍经 R10→R3 共 20kΩ 接地；仅有 D1 反漏 100µA 时，电流走 R3，R10 几乎无压降，栅压和 PA9 均约 1.0V。R11 短路则 PA9 恒低。',
       'R11/(R10+R11)=0.60，即使 VBUS 跌至 4.5V 仍有 2.70V > V_IH(2.31V)；若错贴 1kΩ 分压仅 0.45V 永远识别不到插入。插拔 USB 对比 PA9 高低翻转',
     ],
     U1: [
@@ -102,8 +103,8 @@ export const COMPOSITE_EXTRA_PART_NOTES: Record<CompositeCircuitId, Record<strin
     ],
     D1: [
       'B5819W / MBR120 1A 肖特基二极管（阳极接 VBUS 5V，阴极接 VSYS 与 Q1.S），插 USB 时以约 0.35~0.45V 低压降直供系统并使 VSYS(≈4.6V) > VBAT(4.2V) 锁断 Q1',
-      '开路使插 USB 时系统无法走直供路径；短路致电池与 5V 直通倒灌充电口甚至 5V 直灌电池；高温反向漏电过大把 VBUS 顶起抬高 Q1.G 致拔线后电池切不进来',
-      '约束 V_BUS_min(4.75V) − V_F(0.45V) = 4.30V > 4.20V；须核对 85°C 反向漏电流 I_R × R3(10kΩ) < 0.5V。拔 USB 测 VBUS 端应 < 0.2V 验证无倒灌漏电',
+      '开路后 USB 不能经 D1 直供系统；短路使 VBUS 与 VSYS 直接相连，拔线后有向 USB 口回灌风险。电池支路还受 Q1 的方向、状态与故障情况影响。高温反漏可能抬高 Q1.G。',
+      '例如 4.75V−0.45V=4.30V，需与 VBAT 上限比较。拔线后若 PA9 高阻且仅有 D1 漏电，V_G≈I_R×[R3∥(R10+R11)]；100µA 对应约 0.714V。实板测 V_G、V_S，并结合温度、实际 I_R 和负载核对 V_GS。',
     ],
     Q1: [
       'AO3401A 逻辑电平 PMOS（D 接电池 VBAT、S 接系统 VSYS、G 接 VBUS/R3），体二极管指向 D→S 允许电池给系统供电、彻底阻断 5V 倒灌电池',
@@ -118,7 +119,7 @@ export const COMPOSITE_EXTRA_PART_NOTES: Record<CompositeCircuitId, Record<strin
     U2: [
       'RT9013-33 超低压差 CMOS LDO（VSYS → +3V3，最大 500mA，典型压差 250mV@300mA，支持纯陶瓷电容稳定），为 STM32 全板提供低噪 3.3V',
       '开路全板 MCU 失电；输出短路触发热保护反复重启；误换老式 AMS1117（压差 1.2V）在 3.7V 电池下输出立即跌至 2.5V 导致 MCU 复位！',
-      '最坏电池末期 3.6V→3.3V 压差 0.3V > V_DO(0.25V) 仍稳压；USB 5V(VSYS=4.6V)/0.2A 时功耗 (4.6−3.3)×0.2 = 0.26W，SOT-23-5 θ_JA≈200°C/W 温升 ~52°C。测 VSYS 与 +3V3 确认压差裕量',
+      '若负载下压差为 0.25V，则 VSYS 至少需 3.55V 才能维持 3.3V。3.6V 电池还要扣内阻与 Q1 压降，3.0V 时已不足。USB 工况约 (4.6−3.3)×0.2 = 0.26W，结合实际板热阻估温升。',
     ],
     C1: [
       '10µF/10V X7R 输入去耦电容，紧贴 U2.VIN(VSYS) 与 GND，在 USB/电池无缝切换瞬间与负载阶跃期维持 VSYS 不跌破 LDO 压差线',
@@ -198,14 +199,29 @@ export const COMPOSITE_EXTRA_PART_NOTES: Record<CompositeCircuitId, Record<strin
       '12-bit 步进 3.3V/4096 = 0.806mV，按 −R1/R3 = −10/12 = −0.833 斜率折算 V_DUT 分辨率约 0.67mV/LSB！先用 I2C 扫描确认地址并实测 V_DAC 输出与码字严格成正比',
     ],
     U2: [
-      'TPS73101 可调低压差 LDO（150mA，V_FB=1.204V，内置防反向电流倒灌保护），接收 +5V_IN 输出程控电源 V_DUT',
-      '开路无 V_DUT 供电；误选无防倒灌普通 LDO 在 DUT 自带电或热插拔时反灌电流击穿 LDO；输出过载超 150mA 进入限流跌压',
-      '最大热耗在最坏压差 5V→1.2V @ 150mA：P = 3.8×0.15 = 0.57W，SOT-23-5 须铺散热铜皮或限制 1.2V 档最大测试电流；核对 FB 恒锁定在 1.204V',
+      'TPS73101 可调低压差防倒灌 LDO（推荐连续输出电流 0~150mA，V_FB=1.204V），接收 +5V_IN 输出程控电源 V_DUT',
+      '开路无板端供电。TI TPS731 Rev.P 第 5 页给出 V_OUT=90% V_NOM 时 I_CL 最小 150、典型 360、最大 500mA；输出短路至 0V 时另列 I_SC 典型 200mA。两者都不能作为连续负载额定值。',
+      '5V→约 1.2V、150mA 的压差损耗约 0.57W。按示例热阻 185.2°C/W 估算，温升约 106°C，须按实板散热、环境温度和结温限值降额。调节输出下限为 V_FB（典型 1.204V），1.2V 档需另核公差与采样电阻压降。',
+    ],
+    R_EN: [
+      '100kΩ U2.EN 默认下拉电阻（U2.EN → GND），在 MCU 复位高阻或 DAC 未配置前强制关闭 U2 输出',
+      '漏装/开路使复位期 U2.EN 浮空，若误导通且 DAC 处于低输出态会把 V_DUT 推至最高电压冲坏低压 DUT；短路接地则 MCU 无法拉高开启供电',
+      '3.3V 拉高时约 33µA。断开 DUT，先测复位态 U2.EN 应为低，再查 V_DUT 是否有残压或 DAC 经 R3、FB、R1 的馈电。确认 DAC 码、负载和电压上限后再使能。',
+    ],
+    C1: [
+      '1µF/10V X7R LDO 输入去耦电容，紧贴 U2.IN（+5V_IN）与本地 GND 焊盘，抑制上游引线电感并稳定输入端动态阻抗',
+      '漏装/开路在长供电走线或负载突变时引起 U2.IN 瞬态跌落与纹波窜入；击穿短路直接拉垮 +5V_IN 供电轨',
+      '5V 工作点下选 ≥10V~16V X7R 保有效容值；紧靠 U2 第 1/2 脚最小环路回流，示波器核对负载阶跃期 U2.IN 无明显振铃',
+    ],
+    C2: [
+      '2.2µF/10V X7R LDO 输出去耦电容，紧贴 U2.OUT 与本地 GND，提供 DUT 窄脉冲瞬态电荷并配合无电容稳定架构改善阶跃恢复',
+      '漏装时负载阶跃下冲可能增大。短路使 U2 输出接近 0V，进入折返限流；此时 I_SC 典型 200mA，不能套用输出为额定值 90% 时的 I_CL。仅查手册和故障记录，不在实板制造短路。',
+      'TPS731 采用 NMOS 跟随器虽允许低容，实装 2.2µF 兼顾阶跃下冲与毫秒级程控调压响应（容值过大将拖慢下调放电）。核对调压阶跃无自激',
     ],
     R_SHUNT: [
       '100mΩ 1% 1206 无感四线 Kelvin 合金采样电阻，串联在 U2 输出（V_DUT_RAW）与 J1（V_DUT）之间检测 DUT 实时耗流',
       '开路切断 V_DUT 供电；短接致检流读数恒零无法识别 DUT 短路/漏电失效；未用四线 Kelvin 走线引入焊锡铜皮寄生阻值致增益偏大',
-      '10mA 产生 1.00mV、150mA 产生 15.0mV（仅损 15mV 压降，功耗 2.25mW 极低）；接 10mA 假负载四线直测 R_SHUNT 内侧焊盘应精确 1.00mV',
+      '10mA 产生 1.00mV，150mA 产生 15.0mV、损耗约 2.25mW。U4.VCCB 在采样电阻下游，先测空载基线，再加 10mA 假负载，比较压差增量是否约 1mV。',
     ],
     U3: [
       'INA180A3 高边电流检测放大器（固定增益 100V/V），放大 R_SHUNT 两端毫伏压差输出 10mV/mA 模拟量供 ATE ADC 回读',
@@ -213,14 +229,24 @@ export const COMPOSITE_EXTRA_PART_NOTES: Record<CompositeCircuitId, Record<strin
       '100mΩ × 100V/V = 10V/A（10mV/mA），10mA 输出 100mV，150mA 输出 1.50V，V_OS(150µV) 折合电流误差 1.5mA。零载测底噪、10mA 假载测 100mV 验证斜率',
     ],
     U4: [
-      'SN74LVC1T45 显式方向双电源电平转换器（VCCA=3.3V 接 ATE 主控，VCCB=V_DUT 接 DUT，具备 I_off 局部掉电高阻隔离），自动跟随 V_DUT 变化适配逻辑电平',
-      'DIR 接反造成 ATE 与 DUT 推挽顶牛（靠 R4 限流护命）；V_DUT 调至 1.2V 时超出 LVC1T45 1.65V 下限导致通信失效（1.2V 档必须换 SN74AXC1T45 0.65~3.6V！）',
-      'I_off 机制确保 V_DUT=0V 断电待机时不会从 ATE 3.3V 经 IO 倒灌电流给未上电 DUT 造成假上电！断开 DUT 核对各档 VCCB 与输出摆幅严格等于 V_DUT',
+      'SN74LVC1T45 显式方向双电源电平转换器（VCCA=3.3V 接主控，VCCB=V_DUT 接 DUT，推荐供电 1.65~5.5V，带 I_off 局部掉电高阻隔离）',
+      'DIR 接反可能造成双端推挽冲突。1.2V 档低于 LVC1T45 的 1.65V 推荐下限，可改选 SN74AXC1T45（0.65~3.6V）并复核封装、供电与时序。DIR 电平参考 VCCA，高为 A→B，低为 B→A。',
+      '在规定条件下，任一电源接地时，两端口均处于高阻，仍要核对漏电及其他可能的供电路径。断开 DUT，核对 1.8V、3.3V 档及 DIR 电平。1.2V 档还需核稳压器下限与 DUT 容差。',
+    ],
+    CA: [
+      '100nF/16V X7R 主控侧电源去耦电容，紧贴 U4.VCCA（Pin1，+3V3）与 GND（Pin2）放置，提供 B→A 接收翻转瞬态电流',
+      '漏装/开路增大 A 侧高速翻转电源反弹与地弹噪声；击穿短路拉死本地 +3V3 电源轨',
+      '按所选 6 引脚封装核对 1、2 脚和回流路径。万用表量 Pin1 对 Pin2 的直流电压，示波器短接地测翻转时的纹波。',
+    ],
+    CB: [
+      '100nF/16V X7R 被测侧跟踪电源去耦电容，紧贴 U4.VCCB（Pin6，V_DUT）与 GND（Pin2）放置，弥补 V_DUT 跨区跟踪走线电感',
+      '漏装/开路致 A→B 驱动容性排线瞬间 VCCB 局部塌陷、输出边沿回勾振铃；击穿短路直接拉死 V_DUT 供电轨',
+      '先用万用表比较 Pin6 对 Pin2 的电压与 J1 处 V_DUT，再用短接地探头观察翻转瞬态。长走线的电感和电阻会让局部供电偏离端口读数。',
     ],
     R4: [
-      '330Ω 串联防顶牛限流电阻，串联在 U4.B 脚与 D1/J1 端口之间，保护 DUT 引脚错配或热插拔短路时不烧毁转换器与被测芯片',
+      '330Ω 串在 U4.B 与 J1 之间，限制驱动冲突电流并与走线及输入电容共同影响边沿。需分别核对 U4、DUT 两端的电流及脉冲限制。',
       '开路切断数字测试 IO 通道；短接（0Ω）在夹具探针歪斜短接电源或方向冲突顶牛时瞬间烧毁 U4 或 DUT 引脚；阻值过大（如 10kΩ）严重拖慢高频边沿',
-      '最坏 3.3V 推挽硬顶限流 I = 3.3V / 330Ω = 10mA（在 U4 与多数 CMOS IO 安全耐受内），配 15pF 线容 τ = 5ns 支持 ~10~20MHz 通信。对比 R4 两端压差可立刻发现总线顶牛',
+      '理想 3.3V 冲突时 I≈3.3V/330Ω=10mA，仍需核双方的额定值；配 15pF 时 τ≈5ns，10% 到 90% 的上升时间约 11ns。正常帧下对比 R4 两端波形与采样时刻。',
     ],
     D1: [
       'PESD5V0U1UL 超低容 ESD 保护管（V_RWM=5V，C_j≤0.5pF），紧贴 J1 接口引脚跨接于测试 IO 与 GND 之间泄放夹具插拔静电',
@@ -293,15 +319,40 @@ export const COMPOSITE_EXTRA_PART_NOTES: Record<CompositeCircuitId, Record<strin
     ],
   },
   'comp-isolated-comm-ch': {
+    C1: [
+      '4.7µF/16V，从 +5V_PRI 接至 GND1。就近给 U2 输入开关脉冲提供电流，缩小原边高频回路。',
+      '开路会增加 U2 输入纹波，长供电线时可能触发输入跌落；短路会拉低原边 5V。',
+      '参考模块典型应用。若供电线来不及补充 50mA、持续 10µs，理想跌落约 0.05×10µs/4.7µF≈0.106V，还要计入 ESR。',
+    ],
+    C2: [
+      '10µF/16V，接 +5V_ISO_RAW 与 GND_ISO，是 U2 副边滤波和 U3 输入储能。电流沿副边回到 U2，不经过 GND1。',
+      '开路时负载跳变易使 U3 输入谷值跌穿压差余量；短路会使隔离模块过载，原边可能仍有 5V。',
+      '按 50mA、10µs 的理想供电缺口估算，ΔV≈50mV。增容先查 U2 最大容性负载和启动能力，再核 U3 输入谷值与耐压。',
+    ],
+    C3: [
+      '2.2µF，接 U3.OUT 的 +3V3_ISO 与 GND_ISO，给 U4 发帧和 U1 副边瞬态负载供电，与 SPX3819 稳压环路共同决定恢复波形。',
+      '开路可能出现输出振铃或下冲，即使 C2 所在原始轨稳定也会误码；短路会拉低整个副边 3.3V。',
+      '本例取 2.2µF/10V 铝电解，正极朝 U3.OUT。更换介质或容量需复核 ESR、温度及负载阶跃稳定性，不能只比标称 µF。',
+    ],
+    C4: [
+      '100nF 紧贴 U1.VCC1 与 GND1，给原边数字切换提供短回路。+3V3_PRI 是主控电源，区别于 U2 输入的 +5V_PRI。',
+      '开路会增加原边电源尖峰和地弹；误接 GND_ISO 会让普通旁路电容跨过隔离带，破坏隔离设计。',
+      '按 ISO7741 典型应用取 0.1µF；若瞬态电流 10mA 持续 10ns，理想 ΔV≈1mV，走线电感仍会造成更高的尖峰。',
+    ],
+    C5: [
+      '100nF 紧贴 U1.VCC2 与 GND_ISO，由 +3V3_ISO 供电。它负责副边本地高频回路，远处 U3 旁的 C3 不能完全代替。',
+      '开路后副边切换可能扰动 TX_ISO、DE_ISO；短路则 U1 副边和 U4 同时掉电，原边 C4 电压可能仍正常。',
+      '按 ISO7741 典型应用取 0.1µF。若 C3 端平稳而 C5 端尖峰明显，先查 U1 焊盘、电容距离、过孔和本地回流路径。',
+    ],
     U2: [
-      'B0505S-1WR3 1W 定压非稳压隔离 DC-DC 模块（+5V_PRI/GND1 → +5V_RAW_ISO/GND_ISO），为隔离通信副边建立独立浮地能源',
+      'B0505S-1WR3 1W 定压非稳压隔离 DC-DC 模块（+5V_PRI/GND1 → +5V_ISO_RAW/GND_ISO），为隔离通信副边建立独立浮地能源',
       '开路致隔离副边全失电（原边逻辑全对但 A/B 总线死寂无波）；轻载（<10%）输出可飙升至 ~6V，若直供 5V 器件易过压（故本图经 U3 LDO 二次稳压）',
-      '隔离耐压 1.5~3kVdc（依后缀与产品安规需求核对），入口出口须贴低 ESR 陶瓷电容抑开关纹波。以 GND_ISO 为参考测输出在 4.8~5.8V 区间并查与 GND1 完全开路',
+      '对照 B0505S-1WR3 的负载曲线、隔离额定及输出容性负载。比较空载和发帧时 C2 电压，核对 U3 最低输入及最高耐压。万用表测得 OL 不能证明绝缘合格。',
     ],
     U3: [
       'SPX3819M5-3.3 低噪 LDO（耐压 16V，把 B0505S 波动且高纹波的 5~6V 原始隔离轨干净稳压至 +3.3V_ISO），供给 ISO7741 副边与 U4 收发器',
       '开路致 +3.3V_ISO=0V 副边完全瘫痪；误省去 U3 直接拿非稳压 3.3V 砖块供精密 3.3V 芯片易在轻载过压至 4.2V 烧毁 ISO7741 与 SN65HVD72',
-      '压差 5V→3.3V、副边满载（发 60Ω 终端 ~60mA）功耗 (5−3.3)×0.06 ≈ 0.10W 温升极小。以 GND_ISO 测 +3.3V_ISO 应稳在 3.30V±1% 且纹波大幅压低',
+      '例如输出 60mA 时 (5−3.3)×0.06≈0.10W；按实际输入、负载和热阻核温升。比较 C2 与 C3 的波形，区分上游跌落、压差不足和环路振铃。',
     ],
     C_Y: [
       '1nF / Y1 认证安规高压电容（250Vac / 4kV），跨接于原边地 GND1 与副边隔离地 GND_ISO 之间，为隔离 DC-DC 引起的数十 MHz 共模噪声提供低阻回流桥',
@@ -316,7 +367,7 @@ export const COMPOSITE_EXTRA_PART_NOTES: Record<CompositeCircuitId, Record<strin
     U1: [
       'ISO7741DWR 宽体 SOIC-16W（8mm 爬电距离，5kVrms）3 正 + 1 反强化数字隔离器，跨隔离带无老化传输 TXD、DE/RE# 与回传 RXD',
       '方向错选（非 3+1）致 RXD 回不来或引脚对驱；副边失电或地符号错连全局 GND 瞬间毁掉隔离；窄体封装不满足安规爬电要求',
-      '隔离带全层净空 ≥ 8mm，两侧紧贴 VCC1/GND1 与 VCC2/GND_ISO 各自配 0.1µF 去耦。禁止普通探头同时跨接原副边两地测量，须用隔离/差分方式核对 TXD→A/B 波形',
+      '按工作电压与产品标准核算隔离间距。C4 接 VCC1/GND1，C5 接 VCC2/GND_ISO，分别 0.1µF。禁止把共地示波器的两个地夹跨接到两地。',
     ],
     U4: [
       'SN65HVD72 / MAX3485 3.3V 半双工 RS-485 收发器（隔离副边），内置真失效保护接收器，驱动 60Ω 双端终端输出 ≥ 1.5V 差分摆幅',
@@ -324,9 +375,9 @@ export const COMPOSITE_EXTRA_PART_NOTES: Record<CompositeCircuitId, Record<strin
       '3.3V 供电驱动 60Ω 负载峰值电流约 35~50mA（远在 U3 500mA 能力内）；若总线挂接 32+ 节点须核对单位负载（1/8 UL 支持 256 节点）。以 GND_ISO 测发帧时 A−B 翻转对称',
     ],
     SM712: [
-      'SM712-02HTG RS-485 专用非对称双向 TVS（+12V / −7V 截止，400W@8/20µs），紧贴 J1/PTC 后端跨接 A/B 至 GND_ISO（或 PE）拦截长线浪涌与静电',
-      '漏装/开路致工业现场感应雷击直接炸毁 U4 收发器；击穿短路拉死 A 或 B 到隔离地全网瘫痪；误用普通对称 5V TVS 会在合法 +7~+12V 共模下误导通拉偏信号',
-      '与前置成对 PTC1/PTC2 配合构成两级保护：瞬态浪涌 SM712 吸收，24V 持续错接由 PTC 升温限流护住 SM712。断电核查 A/B 对 GND_ISO 无短路',
+      'Littelfuse SM712-02HTG 非对称双路 TVS，紧贴 J1，Pin1 接 A、Pin2 接 B、Pin3 接 GND_ISO。由端口向内依次为 J1 → SM712 并联支路 → PTC1/PTC2 → 终端支路 → U4。',
+      '漏装或仅接一线会降低浪涌防护能力；支路短路会把 A 或 B 拉向 GND_ISO。PTC 在 TVS 后方，不能切断端子到 TVS 的直接故障电流，勿用持续过压验证。',
+      '−7V/+12V 是反向工作电压。按原厂 8/20µs 脉冲，1A 时钳位上限按方向约 −11V/+19V，600W 是峰值脉冲功率。断电分别查 A、B 对 GND_ISO 有无短路。',
     ],
   },
   'comp-plc-dido-isolated': {

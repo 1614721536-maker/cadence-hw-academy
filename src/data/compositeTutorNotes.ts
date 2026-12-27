@@ -59,7 +59,7 @@ const RAW_COMPOSITE_TUTOR_NOTES: Record<CompositeCircuitId, SheetNotes> = {
     },
   },
   'comp-ate-prog-port': {
-    check: '先断开 DUT。按 FB≈1.204V 列电流平衡，稳压器输出≈1.204×(1+R1/R2)+(1.204−V_DAC)×R1/R3。DAC 每升 0.12V，输出应约降 0.10V。万用表核空载输出，再对照假负载 10mA 时分流压差 1mV、U3 输出约 0.10V。1.2V 档须另核 U4 最低供电。',
+    check: '先断开 DUT。正常闭环时 U2.OUT≈1.204×(1+R1/R2)+(1.204−V_DAC)×R1/R3，J1 端还要扣除分流压降。DAC 每升 0.12V，输出约降 0.10V。10mA 假负载下分流压差约 1mV、U3 输出约 0.10V。1.2V 档须另核 U2 下限和 U4 供电。',
     parts: {
       R1: ['把输出反馈到 FB', '反馈中断，输出有失控风险', 'R1 决定 DAC 调节斜率，按 −R1/R3 验证'],
       R2: ['给 FB 提供下拉电流', '下拉电流消失，输出设定偏低或失调', '阻值增大使同一 DAC 码下输出降低'],
@@ -272,9 +272,9 @@ export const COMPOSITE_OBSERVATIONS: Record<CompositeCircuitId, Record<string, s
     'R9 LED1': 'PD12 高时查 R9 压降，若 1.3V 则约 1.3mA',
   },
   'comp-ate-prog-port': {
-    'U1 R3 U2 R1 R2': '对照 DAC 码、FB≈1.204V 和反向变化的输出',
+    'U1 R3 U2 R_EN R1 R2 C1 C2': '断开 DUT，复位时核对 EN 为低并检查残压。使能后对照 DAC 码、FB≈1.204V、U2.OUT 及分流电阻后的 V_DUT。',
     'R_SHUNT U3': '10mA 时比较采样 1mV 与回读 100mV',
-    'U4 R4 D1 J1': '对照 DIR、VCCB 和接口侧逻辑摆幅',
+    'U4 CA CB R4 D1 J1': '核对 VCCA=3.3V、VCCB=V_DUT（LVC 限 ≥1.65V，1.2V 档改 AXC）及接口侧逻辑摆幅',
   },
   'comp-halfbridge-ocp-drive': {
     'U1 D_BOOT C_BOOT': '看浮动差分记录 VB−VS 的充电和下跌',
@@ -291,6 +291,11 @@ export const COMPOSITE_OBSERVATIONS: Record<CompositeCircuitId, Record<string, s
   },
   'comp-isolated-comm-ch': {
     'U2 U3': '以 GND_ISO 为参考比对原始轨与稳压后 3.3V',
+    C1: '只在隔离低压教学台架，以 GND1 为参考核对 +5V_PRI，比较 U2 启动前后电压。',
+    C2: '以 GND_ISO 为参考，看 +5V_ISO_RAW 的峰谷值，核对 U3 输入裕量。',
+    C3: '以 GND_ISO 为参考，比较 +3V3_ISO 与 C2 在发帧负载变化时的跌落和恢复。',
+    C4: '以 GND1 为参考，核对 U1.VCC1 约 3.3V 和切换纹波。',
+    C5: '以 GND_ISO 为参考，比较 U1.VCC2 与 C3 的 3.3V 波形。禁止普通示波器地夹跨两域。',
     'R_S1 U1 U4': '从隔离记录比对 TX、DE 与 A−B 的对应关系',
     'R_PU R_PD R_TERM JP1': '双端匹配时看空闲 A−B≈236mV',
     'PTC1 PTC2 SM712 J1': '断电比对 A/B 支路通断与有无短路',

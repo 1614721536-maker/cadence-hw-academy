@@ -358,7 +358,7 @@ export const CompositeSchematic: React.FC<CompositeSchematicProps> = ({
             <line x1={108} y1={256} x2={108} y2={294} stroke={GND_COL} strokeWidth={1.5} />
             <Gnd x={108} y={294} />
 
-            <line x1={88} y1={204} x2={162} y2={204} stroke={SIG} strokeWidth={1.6} />
+            <path d="M 88 204 H 103 Q 108 196 113 204 H 162" fill="none" stroke={SIG} strokeWidth={1.6} />
             <line x1={162} y1={204} x2={162} y2={224} stroke={SIG} strokeWidth={1.6} />
             <ResV cx={162} cy={246} refDes="R2" val="5.1k" labelLeft={false} />
             <line x1={162} y1={268} x2={162} y2={294} stroke={GND_COL} strokeWidth={1.5} />
@@ -395,7 +395,7 @@ export const CompositeSchematic: React.FC<CompositeSchematicProps> = ({
               <text x={307} y={261} textAnchor="middle" fill={SIG} fontSize={9} fontFamily="var(--font-mono)" fontWeight={700}>U1 CHG</text>
               <text className="svg-part-val" x={307} y={274} textAnchor="middle" fill={MUTED} fontSize={7.2} fontFamily="var(--font-mono)">TP4056</text>
             </g>
-            <path d="M 336 264 L 348 264 L 348 156 L 378 156" fill="none" stroke={GND_COL} strokeWidth={1.8} />
+            <path d="M 336 264 H 348 V 220 Q 358 214 348 208 V 156 H 378" fill="none" stroke={GND_COL} strokeWidth={1.8} />
             <Dot x={348} y={264} color={GND_COL} />
             <path d="M 348 264 L 348 332 L 431 332 L 431 284" fill="none" stroke={GND_COL} strokeWidth={1.6} />
             <text x={348} y={145} textAnchor="middle" fill={GND_COL} fontSize={8} fontFamily="var(--font-mono)">VBAT</text>
@@ -587,100 +587,144 @@ export const CompositeSchematic: React.FC<CompositeSchematicProps> = ({
      * ===================================================================== */
     case 'comp-ate-prog-port':
       return (
-        <svg viewBox="0 0 980 370" role="img" aria-label="ATE 可编程防倒灌供电与显式方向 IO 通道联合原理图">
+        <svg viewBox="0 0 980 400" role="img" aria-label="ATE 可编程防倒灌供电与显式方向 IO 通道联合原理图">
           {/* A: I2C DAC */}
           <g {...gProps('blk-dac')}>
-            <ZoneBox show={showZones} x={14} y={28} w={218} h={168} label="A · I2C DAC 偏置注入" color={SIG} active={isActive('blk-dac')} />
+            <ZoneBox show={showZones} x={14} y={24} w={216} h={192} label="A · I2C DAC 偏置注入" color={SIG} active={isActive('blk-dac')} />
             <g data-schematic-part="U1">
-              <rect x={30} y={82} width={104} height={68} rx={7} fill={PANEL} stroke={SIG} strokeWidth={2} />
-              <text x={82} y={108} textAnchor="middle" fill={SIG} fontSize={10} fontFamily="var(--font-mono)" fontWeight={700}>U1 · DAC</text>
-              <text x={82} y={123} textAnchor="middle" fill={MUTED} fontSize={8.5} fontFamily="var(--font-mono)">I2C 控偏置</text>
-              <text className="svg-part-val" x={82} y={137} textAnchor="middle" fill={SIG} fontSize={7.2} fontFamily="var(--font-mono)">MCP4725</text>
+              <rect x={28} y={118} width={104} height={68} rx={7} fill={PANEL} stroke={SIG} strokeWidth={2} />
+              <text x={80} y={144} textAnchor="middle" fill={SIG} fontSize={10} fontFamily="var(--font-mono)" fontWeight={700}>U1 · DAC</text>
+              <text x={80} y={159} textAnchor="middle" fill={MUTED} fontSize={8.5} fontFamily="var(--font-mono)">I2C 控偏置</text>
+              <text className="svg-part-val" x={80} y={173} textAnchor="middle" fill={SIG} fontSize={7.2} fontFamily="var(--font-mono)">MCP4725</text>
             </g>
-            <line x1={134} y1={116} x2={166} y2={116} stroke={SIG} strokeWidth={1.8} />
-            <ResH cx={188} cy={116} refDes="R3" val="12k" color={SIG} />
-            <line x1={210} y1={116} x2={252} y2={116} stroke={SIG} strokeWidth={1.8} />
+            <line x1={132} y1={152} x2={164} y2={152} stroke={SIG} strokeWidth={1.8} />
+            <ResH cx={186} cy={152} refDes="R3" val="12k" color={SIG} />
+            <path d="M 208 152 H 272 V 142 H 298 Q 302 135 306 142 H 336 V 152 H 374" fill="none" stroke={SIG} strokeWidth={1.8} />
           </g>
 
-          {/* B: Anti-Backfeed LDO */}
+          {/* B: Anti-Backfeed LDO + C1/C2 + R_EN default pull-down */}
           <g {...gProps('blk-ldodut')}>
-            <ZoneBox show={showZones} x={235} y={28} w={255} h={168} label="B · 防倒灌可调 LDO" color={PWR} active={isActive('blk-ldodut')} labelPos="top-right" />
-            <Vcc x={338} y={56} label="+5V_IN" />
-            <line x1={338} y1={56} x2={338} y2={68} stroke={PWR} strokeWidth={2} />
+            <ZoneBox show={showZones} x={234} y={24} w={274} h={192} label="B · 防倒灌可调 LDO" color={PWR} active={isActive('blk-ldodut')} labelPos="top-right" />
+            <Vcc x={258} y={54} label="+5V_IN" />
+            <line x1={258} y1={54} x2={258} y2={82} stroke={PWR} strokeWidth={2} />
+            <line x1={258} y1={82} x2={322} y2={82} stroke={PWR} strokeWidth={2} />
+            <Dot x={258} y={82} color={PWR} />
+            <line x1={258} y1={82} x2={258} y2={90} stroke={PWR} strokeWidth={1.6} />
+            <CapV cx={258} cy={106} refDes="C1" val="1µF" />
+            <Gnd x={258} y={122} />
+
+            {/* MCU_EN + R_EN default pull-down */}
+            <text x={318} y={108} textAnchor="end" fill={WARN} fontSize={7.8} fontFamily="var(--font-mono)">MCU_EN</text>
+            <line x1={286} y1={118} x2={322} y2={118} stroke={WARN} strokeWidth={1.6} />
+            <Dot x={302} y={118} color={WARN} />
+            <line x1={302} y1={118} x2={302} y2={146} stroke={WARN} strokeWidth={1.5} />
+            <ResV cx={302} cy={168} refDes="R_EN" val="100k" labelLeft={true} color={WARN} />
+            <Gnd x={302} y={190} />
+
             <g data-schematic-part="U2">
-              <rect x={286} y={68} width={114} height={84} rx={7} fill={PANEL} stroke={PWR} strokeWidth={2} />
-              <text x={343} y={84} textAnchor="middle" fill={PWR} fontSize={9.5} fontFamily="var(--font-mono)" fontWeight={700}>U2 · 防倒灌 LDO</text>
-              <text x={343} y={110} textAnchor="middle" fill={MUTED} fontSize={8}>TPS73101</text>
-              <text x={294} y={120} fill={SIG} fontSize={8.5} fontFamily="var(--font-mono)">FB</text>
-              <text x={392} y={100} textAnchor="end" fill={GND_COL} fontSize={8.5} fontFamily="var(--font-mono)">OUT</text>
+              <rect x={322} y={66} width={104} height={72} rx={7} fill={PANEL} stroke={PWR} strokeWidth={2} />
+              <text x={382} y={79} textAnchor="middle" fill={PWR} fontSize={9.2} fontFamily="var(--font-mono)" fontWeight={700}>U2 · 防倒灌 LDO</text>
+              <text x={374} y={102} textAnchor="middle" fill={MUTED} fontSize={8}>TPS73101</text>
+              <text x={328} y={90} fill={PWR} fontSize={8} fontFamily="var(--font-mono)">IN</text>
+              <text x={328} y={122} fill={WARN} fontSize={8} fontFamily="var(--font-mono)">EN</text>
+              <text x={374} y={133} textAnchor="middle" fill={SIG} fontSize={8} fontFamily="var(--font-mono)">FB</text>
+              <text x={420} y={100} textAnchor="end" fill={GND_COL} fontSize={8.5} fontFamily="var(--font-mono)">OUT</text>
             </g>
-            <line x1={252} y1={116} x2={286} y2={116} stroke={SIG} strokeWidth={1.8} />
-            <Dot x={264} y={116} color={SIG} />
-            <line x1={400} y1={96} x2={498} y2={96} stroke={PWR} strokeWidth={2.6} />
-            <Dot x={442} y={96} color={PWR} />
-            <line x1={442} y1={96} x2={442} y2={132} stroke={SIG} strokeWidth={1.4} />
-            <ResH cx={420} cy={132} refDes="R1" val="10k" labelBelow={true} />
-            <path d="M 398 132 L 264 132 L 264 116" fill="none" stroke={SIG} strokeWidth={1.4} />
-            <Dot x={264} y={132} color={SIG} />
-            <ResV cx={264} cy={154} refDes="R2" val="8.2k" labelLeft={true} />
-            <Gnd x={264} y={176} />
+
+            {/* FB star node (R3 + R1 + R2) */}
+            <line x1={374} y1={138} x2={374} y2={152} stroke={SIG} strokeWidth={1.6} />
+            <Dot x={374} y={152} color={SIG} />
+            <line x1={374} y1={152} x2={374} y2={154} stroke={SIG} strokeWidth={1.5} />
+            <ResV cx={374} cy={174} refDes="R2" val="8.2k" labelLeft={true} />
+            <Gnd x={374} y={196} />
+
+            <line x1={426} y1={96} x2={512} y2={96} stroke={PWR} strokeWidth={2.6} />
+            <Dot x={448} y={96} color={PWR} />
+            <line x1={448} y1={96} x2={448} y2={152} stroke={SIG} strokeWidth={1.4} />
+            <line x1={374} y1={152} x2={392} y2={152} stroke={SIG} strokeWidth={1.4} />
+            <ResH cx={414} cy={152} refDes="R1" val="10k" labelBelow={true} />
+            <line x1={436} y1={152} x2={448} y2={152} stroke={SIG} strokeWidth={1.4} />
+
+            {/* Output decoupling C2 */}
+            <Dot x={494} y={96} color={PWR} />
+            <line x1={494} y1={96} x2={494} y2={126} stroke={PWR} strokeWidth={1.6} />
+            <CapV cx={494} cy={142} refDes="C2" val="2.2µF" labelLeft />
+            <Gnd x={494} y={158} />
           </g>
 
           {/* C: High-Side Kelvin Current Sense */}
           <g {...gProps('blk-csense')}>
-            <ZoneBox show={showZones} x={500} y={28} w={236} h={168} label="C · 高边电流采样" color={GND_COL} active={isActive('blk-csense')} />
-            <line x1={498} y1={96} x2={582} y2={96} stroke={PWR} strokeWidth={2.6} />
+            <ZoneBox show={showZones} x={512} y={24} w={226} h={192} label="C · 高边电流采样" color={GND_COL} active={isActive('blk-csense')} />
+            <line x1={512} y1={96} x2={582} y2={96} stroke={PWR} strokeWidth={2.6} />
             <ResH cx={604} cy={96} refDes="R_SHUNT" val="100mΩ" color={WARN} />
             <line x1={626} y1={96} x2={750} y2={96} stroke={PWR} strokeWidth={2.6} />
             <text x={706} y={84} textAnchor="middle" fill={PWR} fontSize={9.5} fontFamily="var(--font-mono)" fontWeight={700}>V_DUT</text>
             <g data-schematic-part="U3">
-              <rect x={552} y={132} width={116} height={46} rx={6} fill={PANEL} stroke={GND_COL} strokeWidth={1.8} />
-              <text x={610} y={154} textAnchor="middle" fill={GND_COL} fontSize={9.5} fontFamily="var(--font-mono)" fontWeight={700}>U3 · INA180 → ADC</text>
-              <text className="svg-part-val" x={610} y={168} textAnchor="middle" fill={MUTED} fontSize={7.2} fontFamily="var(--font-mono)">INA180A3 (100×)</text>
+              <rect x={552} y={136} width={116} height={46} rx={6} fill={PANEL} stroke={GND_COL} strokeWidth={1.8} />
+              <text x={610} y={158} textAnchor="middle" fill={GND_COL} fontSize={9.5} fontFamily="var(--font-mono)" fontWeight={700}>U3 · INA180 → ADC</text>
+              <text className="svg-part-val" x={610} y={172} textAnchor="middle" fill={MUTED} fontSize={7.2} fontFamily="var(--font-mono)">INA180A3 (100×)</text>
             </g>
-            <line x1={584} y1={96} x2={584} y2={132} stroke={GND_COL} strokeWidth={1.3} strokeDasharray="3 2" />
-            <line x1={624} y1={96} x2={624} y2={132} stroke={GND_COL} strokeWidth={1.3} strokeDasharray="3 2" />
+            <line x1={584} y1={96} x2={584} y2={136} stroke={GND_COL} strokeWidth={1.3} strokeDasharray="3 2" />
+            <line x1={624} y1={96} x2={624} y2={136} stroke={GND_COL} strokeWidth={1.3} strokeDasharray="3 2" />
           </g>
 
           {/* Tracking rail tie V_DUT -> U4.VCCB */}
           <Dot x={696} y={96} color={PWR} />
-          <path d="M 696 96 L 696 248 L 626 248" fill="none" stroke={PWR} strokeWidth={1.8} strokeDasharray="5 3" />
-          <text x={688} y={238} textAnchor="end" fill={PWR} fontSize={8} fontFamily="var(--font-mono)">跟踪供电 VCCB</text>
+          <path d="M 696 96 L 696 254 L 626 254" fill="none" stroke={PWR} strokeWidth={1.8} strokeDasharray="5 3" />
+          <text x={690} y={244} textAnchor="end" fill={PWR} fontSize={8} fontFamily="var(--font-mono)">跟踪供电 VCCB</text>
 
-          {/* D: Explicit DIR + I_off Level Shifter */}
+          {/* D: Explicit DIR + I_off Level Shifter + CA / CB decoupling */}
           <g {...gProps('blk-shift')}>
-            <ZoneBox show={showZones} x={242} y={208} w={494} h={138} label="D · 显式 DIR + I_off 电平转换" color={SIG} active={isActive('blk-shift')} />
-            <text x={260} y={278} fill={SIG} fontSize={9.5} fontFamily="var(--font-mono)" fontWeight={700}>MCU_IO (+3V3)</text>
-            <line x1={352} y1={274} x2={446} y2={274} stroke={SIG} strokeWidth={2} />
+            <ZoneBox show={showZones} x={234} y={224} w={504} h={162} label="D · 显式 DIR + I_off 电平转换 (1.2V 档换 AXC1T45)" color={SIG} active={isActive('blk-shift')} />
+            <text x={248} y={272} fill={SIG} fontSize={9.2} fontFamily="var(--font-mono)" fontWeight={700}>MCU_IO</text>
+            <line x1={302} y1={268} x2={446} y2={268} stroke={SIG} strokeWidth={2} />
+            <text x={248} y={296} fill={WARN} fontSize={8.8} fontFamily="var(--font-mono)" fontWeight={700}>MCU_DIR</text>
+            <line x1={302} y1={292} x2={446} y2={292} stroke={WARN} strokeWidth={1.6} />
+
+            {/* VCCA (+3V3) + CA decoupling */}
+            <text x={352} y={322} textAnchor="end" fill={SIG} fontSize={9} fontFamily="var(--font-mono)" fontWeight={700}>+3V3</text>
+            <line x1={358} y1={318} x2={446} y2={318} stroke={SIG} strokeWidth={1.8} />
+            <Dot x={410} y={318} color={SIG} />
+            <line x1={410} y1={318} x2={410} y2={324} stroke={SIG} strokeWidth={1.5} />
+            <CapV cx={410} cy={340} refDes="CA" val="100nF" labelLeft={true} />
+            <Gnd x={410} y={356} />
+
             <g data-schematic-part="U4">
-              <rect x={446} y={232} width={180} height={82} rx={7} fill={PANEL} stroke={SIG} strokeWidth={2} />
-              <text x={536} y={260} textAnchor="middle" fill={SIG} fontSize={10} fontFamily="var(--font-mono)" fontWeight={700}>U4 · 74LVC1T45</text>
-              <text x={536} y={278} textAnchor="middle" fill={GND_COL} fontSize={8.5} fontFamily="var(--font-mono)">显式 DIR + I_off 掉电隔离</text>
-              <text x={456} y={278} fill={SIG} fontSize={8.5} fontFamily="var(--font-mono)">A</text>
-              <text x={616} y={252} textAnchor="end" fill={PWR} fontSize={7.5} fontFamily="var(--font-mono)">VCCB</text>
-              <text x={616} y={278} textAnchor="end" fill={PWR} fontSize={8.5} fontFamily="var(--font-mono)">B</text>
-              <text x={456} y={302} fill={WARN} fontSize={8} fontFamily="var(--font-mono)">DIR</text>
+              <rect x={446} y={244} width={180} height={88} rx={7} fill={PANEL} stroke={SIG} strokeWidth={2} />
+              <text x={536} y={270} textAnchor="middle" fill={SIG} fontSize={10} fontFamily="var(--font-mono)" fontWeight={700}>U4 · 74LVC1T45</text>
+              <text x={536} y={286} textAnchor="middle" fill={GND_COL} fontSize={8} fontFamily="var(--font-mono)">≥1.65V · 1.2V 档改 AXC1T45</text>
+              <text x={454} y={272} fill={SIG} fontSize={8.2} fontFamily="var(--font-mono)">A</text>
+              <text x={454} y={296} fill={WARN} fontSize={8} fontFamily="var(--font-mono)">DIR</text>
+              <text x={454} y={322} fill={SIG} fontSize={7.5} fontFamily="var(--font-mono)">VCCA</text>
+              <text x={618} y={258} textAnchor="end" fill={PWR} fontSize={7.5} fontFamily="var(--font-mono)">VCCB</text>
+              <text x={618} y={322} textAnchor="end" fill={PWR} fontSize={8.5} fontFamily="var(--font-mono)">B</text>
             </g>
-            <line x1={352} y1={298} x2={446} y2={298} stroke={WARN} strokeWidth={1.6} />
-            <line x1={626} y1={274} x2={750} y2={274} stroke={PWR} strokeWidth={2} />
+
+            {/* VCCB tracking decoupling CB */}
+            <Dot x={662} y={254} color={PWR} />
+            <line x1={662} y1={254} x2={662} y2={258} stroke={PWR} strokeWidth={1.5} />
+            <CapV cx={662} cy={274} refDes="CB" val="100nF" />
+            <Gnd x={662} y={290} />
+
+            <line x1={626} y1={318} x2={750} y2={318} stroke={PWR} strokeWidth={2} />
           </g>
 
           {/* E: Contention Series Resistor + ESD + DUT Connector */}
           <g {...gProps('blk-prot')}>
-            <ZoneBox show={showZones} x={748} y={28} w={218} h={318} label="E · 防顶牛 & ESD & 端口" color={WARN} active={isActive('blk-prot')} />
+            <ZoneBox show={showZones} x={748} y={24} w={218} h={362} label="E · 防顶牛 & ESD & 端口" color={WARN} active={isActive('blk-prot')} />
             <line x1={750} y1={96} x2={896} y2={96} stroke={PWR} strokeWidth={2.6} />
-            <line x1={750} y1={274} x2={766} y2={274} stroke={PWR} strokeWidth={2} />
-            <ResH cx={788} cy={274} refDes="R4" val="330Ω" color={WARN} />
-            <line x1={810} y1={274} x2={896} y2={274} stroke={PWR} strokeWidth={2} />
-            <Dot x={852} y={274} color={WARN} />
-            <line x1={852} y1={274} x2={852} y2={288} stroke={WARN} strokeWidth={1.6} />
-            <DiodeV cx={852} cy={306} kind="tvs" refDes="D1" val="5V" labelLeft={true} color={WARN} />
-            <Gnd x={852} y={324} />
+            <line x1={750} y1={318} x2={766} y2={318} stroke={PWR} strokeWidth={2} />
+            <ResH cx={788} cy={318} refDes="R4" val="330Ω" color={WARN} />
+            <line x1={810} y1={318} x2={896} y2={318} stroke={PWR} strokeWidth={2} />
+            <Dot x={852} y={318} color={WARN} />
+            <line x1={852} y1={318} x2={852} y2={326} stroke={WARN} strokeWidth={1.6} />
+            <DiodeV cx={852} cy={344} kind="tvs" refDes="D1" val="5V" labelLeft={true} color={WARN} />
+            <Gnd x={852} y={362} />
             <g data-schematic-part="J1">
-              <rect x={896} y={64} width={54} height={252} rx={6} fill={ELEV} stroke={PWR} strokeWidth={2} />
-              <text x={923} y={180} textAnchor="middle" fill={WIRE} fontSize={10.5} fontFamily="var(--font-mono)" fontWeight={700}>J1</text>
-              <text x={923} y={196} textAnchor="middle" fill={PWR} fontSize={8.5} fontFamily="var(--font-mono)">DUT</text>
-              <text x={923} y={210} textAnchor="middle" fill={MUTED} fontSize={8} fontFamily="var(--font-mono)">接插件</text>
+              <rect x={896} y={64} width={54} height={278} rx={6} fill={ELEV} stroke={PWR} strokeWidth={2} />
+              <text x={923} y={196} textAnchor="middle" fill={WIRE} fontSize={10.5} fontFamily="var(--font-mono)" fontWeight={700}>J1</text>
+              <text x={923} y={212} textAnchor="middle" fill={PWR} fontSize={8.5} fontFamily="var(--font-mono)">DUT</text>
+              <text x={923} y={226} textAnchor="middle" fill={MUTED} fontSize={8} fontFamily="var(--font-mono)">接插件</text>
             </g>
           </g>
         </svg>
@@ -950,10 +994,10 @@ export const CompositeSchematic: React.FC<CompositeSchematicProps> = ({
      * ===================================================================== */
     case 'comp-isolated-comm-ch':
       return (
-        <svg viewBox="0 0 980 370" role="img" aria-label="高压跨隔离供电与 RS485 通信通道联合原理图">
-          {/* Vertical 5kV Isolation Barrier */}
-          <rect x={338} y={16} width={44} height={338} fill={WARN} fillOpacity={0.09} />
-          <line x1={360} y1={14} x2={360} y2={356} stroke={WARN} strokeWidth={2.4} strokeDasharray="8 5" />
+        <svg viewBox="0 0 980 422" role="img" aria-label="高压跨隔离供电与 RS485 通信通道联合原理图">
+          {/* Isolation barrier, with distinct primary and secondary returns */}
+          <rect x={338} y={16} width={44} height={390} fill={WARN} fillOpacity={0.09} />
+          <line x1={360} y1={14} x2={360} y2={408} stroke={WARN} strokeWidth={2.4} strokeDasharray="8 5" />
           <text x={360} y={12} textAnchor="middle" fill={WARN} fontSize={9.5} fontFamily="var(--font-mono)" fontWeight={700}>
             安规隔离沟槽 (全层净空 · 严禁同名地跨接)
           </text>
@@ -968,39 +1012,60 @@ export const CompositeSchematic: React.FC<CompositeSchematicProps> = ({
             <ResH cx={188} cy={118} refDes="R_S1" val="33Ω" />
             <line x1={210} y1={118} x2={252} y2={118} stroke={SIG} strokeWidth={1.8} />
             <g data-schematic-part="U1">
-              <rect x={252} y={66} width={216} height={106} rx={8} fill={PANEL} stroke={SIG} strokeWidth={2.2} />
-              <text x={360} y={96} textAnchor="middle" fill={SIG} fontSize={10} fontFamily="var(--font-mono)" fontWeight={700}>U1 · ISO7741 (宽体)</text>
-              <text x={360} y={114} textAnchor="middle" fill={MUTED} fontSize={8.5} fontFamily="var(--font-mono)">容耦/磁耦跨缝传输</text>
-              <text x={264} y={142} fill={SIG} fontSize={8.5} fontFamily="var(--font-mono)">GND1 侧</text>
-              <text x={456} y={142} textAnchor="end" fill={PWR} fontSize={8.5} fontFamily="var(--font-mono)">GND_ISO 侧</text>
+              <rect x={252} y={66} width={216} height={116} rx={8} fill={PANEL} stroke={SIG} strokeWidth={2.2} />
+              <text x={360} y={111} textAnchor="middle" fill={SIG} fontSize={9.5} fontFamily="var(--font-mono)" fontWeight={700}>U1 · ISO7741</text>
+              <text x={360} y={129} textAnchor="middle" fill={MUTED} fontSize={8.5} fontFamily="var(--font-mono)">数字隔离</text>
             </g>
+            <Vcc x={276} y={100} label="+3V3_PRI" color={SIG} />
+            <line x1={276} y1={100} x2={276} y2={106} stroke={SIG} strokeWidth={1.5} />
+            <CapV cx={276} cy={122} refDes="C4" val="100nF" />
+            <Gnd x={276} y={138} label="GND1" />
+            <text x={288} y={101} fill={SIG} fontSize={8} fontFamily="var(--font-mono)">VCC1</text>
+            <Vcc x={442} y={100} label="+3V3_ISO" color={PWR} />
+            <line x1={442} y1={100} x2={442} y2={106} stroke={PWR} strokeWidth={1.5} />
+            <CapV cx={442} cy={122} refDes="C5" val="100nF" labelLeft />
+            <Gnd x={442} y={138} label="GND_ISO" />
+            <text x={430} y={101} textAnchor="end" fill={PWR} fontSize={8} fontFamily="var(--font-mono)">VCC2</text>
             <line x1={468} y1={118} x2={546} y2={118} stroke={PWR} strokeWidth={2} />
           </g>
 
           {/* A: Isolated DC-DC + Post LDO */}
           <g {...gProps('blk-isopwr')}>
-            <ZoneBox show={showZones} x={18} y={208} w={576} h={138} label="A · 隔离 DC-DC + 后级 LDO (防轻载过压)" color={PWR} active={isActive('blk-isopwr')} />
+            <ZoneBox show={showZones} x={18} y={208} w={704} h={196} label="A · 隔离 DC-DC + 后级 LDO (防轻载过压)" color={PWR} active={isActive('blk-isopwr')} />
             <text x={40} y={278} fill={SIG} fontSize={9.5} fontFamily="var(--font-mono)" fontWeight={700}>+5V_PRI</text>
             <line x1={102} y1={274} x2={258} y2={274} stroke={SIG} strokeWidth={2} />
+            <Dot x={180} y={274} color={SIG} />
+            <line x1={180} y1={274} x2={180} y2={286} stroke={SIG} strokeWidth={1.6} />
+            <CapV cx={180} cy={302} refDes="C1" val="4.7µF" />
+            <Gnd x={180} y={318} label="GND1" />
             <g data-schematic-part="U2">
               <rect x={258} y={244} width={156} height={58} rx={7} fill={PANEL} stroke={PWR} strokeWidth={2} />
               <text x={336} y={270} textAnchor="middle" fill={PWR} fontSize={10} fontFamily="var(--font-mono)" fontWeight={700}>U2 · B0505S</text>
               <text x={336} y={286} textAnchor="middle" fill={MUTED} fontSize={8} fontFamily="var(--font-mono)">隔离电源模块</text>
             </g>
             <line x1={414} y1={274} x2={466} y2={274} stroke={PWR} strokeWidth={2} />
+            <text x={440} y={242} textAnchor="middle" fill={PWR} fontSize={8.5} fontFamily="var(--font-mono)">+5V_ISO_RAW</text>
+            <Dot x={440} y={274} color={PWR} />
+            <line x1={440} y1={274} x2={440} y2={300} stroke={PWR} strokeWidth={1.6} />
+            <CapV cx={440} cy={316} refDes="C2" val="10µF" labelLeft />
+            <Gnd x={440} y={332} label="GND_ISO" />
             <g data-schematic-part="U3">
               <rect x={466} y={248} width={88} height={50} rx={6} fill={PANEL} stroke={GND_COL} strokeWidth={1.8} />
               <text x={510} y={271} textAnchor="middle" fill={GND_COL} fontSize={9.5} fontFamily="var(--font-mono)" fontWeight={700}>U3 · LDO</text>
               <text className="svg-part-val" x={510} y={285} textAnchor="middle" fill={MUTED} fontSize={7.2} fontFamily="var(--font-mono)">SPX3819-33</text>
             </g>
             <line x1={554} y1={274} x2={610} y2={274} stroke={GND_COL} strokeWidth={2} />
+            <Dot x={578} y={274} color={GND_COL} />
+            <line x1={578} y1={274} x2={578} y2={286} stroke={GND_COL} strokeWidth={1.6} />
+            <CapV cx={578} cy={302} refDes="C3" val="2.2µF" polarized />
+            <Gnd x={578} y={318} label="GND_ISO" />
             <text x={614} y={278} fill={GND_COL} fontSize={8.5} fontFamily="var(--font-mono)" fontWeight={700}>+3V3_ISO</text>
             {/* Cross-isolation Y cap C_Y */}
-            <CapH cx={360} cy={320} refDes="C_Y" val="1nF Y1" color={WARN} />
-            <line x1={274} y1={320} x2={344} y2={320} stroke={GND_COL} strokeWidth={1.5} />
-            <line x1={376} y1={320} x2={446} y2={320} stroke={WARN} strokeWidth={1.5} />
-            <text x={268} y={324} textAnchor="end" fill={GND_COL} fontSize={8.5} fontFamily="var(--font-mono)">GND1</text>
-            <text x={452} y={324} fill={WARN} fontSize={8.5} fontFamily="var(--font-mono)">GND_ISO</text>
+            <CapH cx={360} cy={380} refDes="C_Y" val="1nF Y1" color={WARN} />
+            <line x1={274} y1={380} x2={344} y2={380} stroke={GND_COL} strokeWidth={1.5} />
+            <line x1={376} y1={380} x2={446} y2={380} stroke={WARN} strokeWidth={1.5} />
+            <text x={268} y={384} textAnchor="end" fill={GND_COL} fontSize={8.5} fontFamily="var(--font-mono)">GND1</text>
+            <text x={452} y={384} fill={WARN} fontSize={8.5} fontFamily="var(--font-mono)">GND_ISO</text>
           </g>
 
           {/* C: RS485 Transceiver + Bias */}
@@ -1014,37 +1079,62 @@ export const CompositeSchematic: React.FC<CompositeSchematicProps> = ({
             </g>
             <line x1={664} y1={102} x2={766} y2={102} stroke={PWR} strokeWidth={2} />
             <line x1={664} y1={142} x2={766} y2={142} stroke={SIG} strokeWidth={2} />
-            <g data-schematic-part="R_PU">
-              <text x={706} y={92} textAnchor="middle" fill={PWR} fontSize={8.2} fontFamily="var(--font-mono)">R_PU→VCC_ISO (A)</text>
-              <text className="svg-part-val" x={706} y={82} textAnchor="middle" fill={PWR} fontSize={7.2} fontFamily="var(--font-mono)">390Ω</text>
-            </g>
-            <g data-schematic-part="R_PD">
-              <text x={706} y={160} textAnchor="middle" fill={SIG} fontSize={8.2} fontFamily="var(--font-mono)">R_PD→GND_ISO (B)</text>
-              <text className="svg-part-val" x={706} y={170} textAnchor="middle" fill={SIG} fontSize={7.2} fontFamily="var(--font-mono)">390Ω</text>
-            </g>
+            <text x={671} y={96} fill={PWR} fontSize={9} fontFamily="var(--font-mono)">A</text>
+            <text x={671} y={155} fill={SIG} fontSize={9} fontFamily="var(--font-mono)">B</text>
+            <Vcc x={692} y={58} label="+3V3_ISO" />
+            <ResV cx={692} cy={80} refDes="R_PU" val="390Ω" color={PWR} />
+            <Dot x={692} y={102} color={PWR} />
+            <Dot x={692} y={142} color={SIG} />
+            <ResV cx={692} cy={164} refDes="R_PD" val="390Ω" color={SIG} />
+            <line x1={692} x2={701} y1={186} y2={186} stroke={GND_COL} strokeWidth={1.6} />
+            <text x={704} y={189} fill={GND_COL} fontSize={9.5} fontFamily="var(--font-mono)" fontWeight={700}>GND_ISO</text>
           </g>
 
-          {/* D: 120R Termination + SM712 + PTC + PE */}
+          {/* D: 120R Termination via JP1 + Dual-Line SM712 to GND_ISO + PTC */}
           <g {...gProps('blk-term')}>
-            <ZoneBox show={showZones} x={762} y={28} w={204} h={318} label="D · 终端 & 防雷 & 端子" color={WARN} active={isActive('blk-term')} />
-            <line x1={766} y1={102} x2={818} y2={102} stroke={PWR} strokeWidth={2} />
-            <line x1={862} y1={102} x2={896} y2={102} stroke={PWR} strokeWidth={2} />
-            <line x1={766} y1={142} x2={818} y2={142} stroke={SIG} strokeWidth={2} />
-            <line x1={862} y1={142} x2={896} y2={142} stroke={SIG} strokeWidth={2} />
-            <Dot x={792} y={102} color={PWR} />
-            <Dot x={792} y={142} color={SIG} />
-            <ResV cx={792} cy={122} refDes="R_TERM" val="120Ω" labelLeft={true} />
-            <ResH cx={840} cy={102} refDes="PTC1" val="100mA" color={WARN} />
-            <ResH cx={840} cy={142} refDes="PTC2" val="100mA" labelBelow={true} color={WARN} />
-            <Dot x={874} y={142} color={WARN} />
-            <DiodeV cx={874} cy={222} kind="tvs" refDes="SM712" val="-7/+12V" color={WARN} />
-            <line x1={874} y1={142} x2={874} y2={204} stroke={WARN} strokeWidth={1.6} />
-            <line x1={874} y1={240} x2={874} y2={292} stroke={WARN} strokeWidth={1.6} />
-            <Gnd x={874} y={292} label="PE 机壳" color={WARN} />
+            <ZoneBox show={showZones} x={762} y={28} w={204} h={318} label="D · 终端跳线 & SM712 & 端子" color={WARN} active={isActive('blk-term')} />
+            <line x1={766} y1={102} x2={820} y2={102} stroke={PWR} strokeWidth={2} />
+            <line x1={864} y1={102} x2={902} y2={102} stroke={PWR} strokeWidth={2} />
+            <line x1={766} y1={142} x2={820} y2={142} stroke={SIG} strokeWidth={2} />
+            <line x1={864} y1={142} x2={902} y2={142} stroke={SIG} strokeWidth={2} />
+
+            {/* JP1 + R_TERM (120R) series branch across A and B */}
+            <Dot x={786} y={102} color={PWR} />
+            <Dot x={808} y={142} color={SIG} />
+            <path d="M 786 102 V 138 Q 794 142 786 146 V 182" fill="none" stroke={PWR} strokeWidth={1.6} />
+            <g data-schematic-part="JP1">
+              <rect x={773} y={182} width={26} height={30} rx={4} fill={PANEL} stroke={SIG} strokeWidth={1.8} />
+              <circle cx={786} cy={190} r={2.6} fill={SIG} />
+              <circle cx={786} cy={204} r={2.6} fill={SIG} />
+              <line x1={786} y1={190} x2={786} y2={204} stroke={SIG} strokeWidth={2} />
+              <text x={769} y={199} textAnchor="end" fill={WIRE} fontSize={8.5} fontFamily="var(--font-mono)" fontWeight={700}>JP1</text>
+            </g>
+            <line x1={786} y1={212} x2={786} y2={232} stroke={SIG} strokeWidth={1.6} />
+            <ResV cx={786} cy={254} refDes="R_TERM" val="120Ω" labelLeft={true} />
+            <path d="M 786 276 L 786 292 L 808 292 L 808 142" fill="none" stroke={SIG} strokeWidth={1.6} />
+
+            <ResH cx={842} cy={102} refDes="PTC1" val="100mA" color={WARN} />
+            <ResH cx={842} cy={142} refDes="PTC2" val="100mA" labelBelow={true} color={WARN} />
+
+            {/* Dual-branch SM712 protecting BOTH A and B referenced to GND_ISO */}
+            <Dot x={872} y={102} color={WARN} />
+            <Dot x={890} y={142} color={WARN} />
+            <path d="M 872 102 V 138 Q 880 142 872 146 V 200" fill="none" stroke={WARN} strokeWidth={1.5} />
+            <line x1={890} y1={142} x2={890} y2={200} stroke={WARN} strokeWidth={1.5} />
+            <g data-schematic-part="SM712">
+              <rect x={854} y={200} width={54} height={54} rx={5} fill={PANEL} stroke={WARN} strokeWidth={1.8} />
+              <text x={881} y={217} textAnchor="middle" fill={WARN} fontSize={8.8} fontFamily="var(--font-mono)" fontWeight={700}>SM712</text>
+              <text x={881} y={230} textAnchor="middle" fill={MUTED} fontSize={7.2} fontFamily="var(--font-mono)">A/B 双路</text>
+              <text className="svg-part-val" x={881} y={244} textAnchor="middle" fill={WARN} fontSize={7.2} fontFamily="var(--font-mono)">-7/+12V</text>
+            </g>
+            <line x1={881} y1={254} x2={881} y2={292} stroke={WARN} strokeWidth={1.6} />
+            <Gnd x={881} y={292} label="GND_ISO" color={WARN} />
+
             <g data-schematic-part="J1">
-              <rect x={896} y={76} width={54} height={106} rx={6} fill={ELEV} stroke={PWR} strokeWidth={2} />
-              <text x={923} y={122} textAnchor="middle" fill={WIRE} fontSize={10} fontFamily="var(--font-mono)" fontWeight={700}>J1</text>
-              <text x={923} y={138} textAnchor="middle" fill={PWR} fontSize={8.5} fontFamily="var(--font-mono)">A / B</text>
+              <rect x={902} y={76} width={52} height={106} rx={6} fill={ELEV} stroke={PWR} strokeWidth={2} />
+              <text x={928} y={118} textAnchor="middle" fill={WIRE} fontSize={10} fontFamily="var(--font-mono)" fontWeight={700}>J1</text>
+              <text x={928} y={134} textAnchor="middle" fill={PWR} fontSize={8.5} fontFamily="var(--font-mono)">A / B</text>
+              <text x={928} y={149} textAnchor="middle" fill={MUTED} fontSize={7.2} fontFamily="var(--font-mono)">GND_ISO</text>
             </g>
           </g>
         </svg>

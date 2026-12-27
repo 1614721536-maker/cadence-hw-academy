@@ -6,7 +6,6 @@ import {
   Award,
   BookOpen,
   Calculator,
-  CheckCircle2,
   CircuitBoard,
   ClipboardCheck,
   Download,
@@ -23,7 +22,8 @@ import { LESSONS, STAGES } from '../data/curriculum';
 import { CIRCUIT_BLOCKS } from '../data/circuitBlocks';
 import { COMPOSITE_CIRCUITS } from '../data/compositeCircuits';
 import { SENIOR_TOPICS } from '../data/seniorTopics';
-import { LABS, describeLabTask } from '../data/engineeringLabs';
+import { LABS, LAB_GROUP, WORKBENCH_IDS, describeLabTask } from '../data/engineeringLabs';
+import { PROJECT_FAULT_CASES } from '../data/projectFaultCases';
 import { PROJECTS } from '../data/projects';
 import { QUIZ_QUESTIONS } from '../data/quiz';
 import {
@@ -166,6 +166,13 @@ export const Dashboard: React.FC<DashboardProps> = ({
     const valid = new Set(p.checklist.map((c) => c.id));
     return sum + (progress.projectChecks[p.id] ?? []).filter((id) => valid.has(id)).length;
   }, 0);
+
+  const labStatusMap = progress.projectStepStatus?.[LAB_GROUP] ?? {};
+  const passedLabsCount = LABS.filter((l) => labStatusMap[l.id] === 'guided').length;
+  const passedBenchesCount = WORKBENCH_IDS.filter((id) => labStatusMap[id] === 'guided').length;
+  const passedFaultsCount = PROJECT_FAULT_CASES.filter((c) => progress.faultTraining?.[c.id]?.passed).length;
+  const verifiedCapCount = passedLabsCount + passedBenchesCount + passedFaultsCount;
+  const totalCapCount = LABS.length + WORKBENCH_IDS.length + PROJECT_FAULT_CASES.length;
 
   const accuracyPct =
     progress.quizHistory.totalAnswered > 0
@@ -448,14 +455,21 @@ export const Dashboard: React.FC<DashboardProps> = ({
 
         <div className="kpi-card">
           <div className="kpi-label">
-            <span>待攻克错题 & 笔记</span>
-            <CheckCircle2 size={15} className="text-accent" />
+            <span>独立推导·定位·复验</span>
+            <ClipboardCheck size={15} className="text-green" />
           </div>
-          <div className="kpi-value">
-            {progress.quizHistory.wrongQuestionIds.length} /{' '}
-            {Object.values(progress.lessonNotes).filter((n) => n.trim().length > 0).length}
+          <div className="kpi-value text-green">
+            {verifiedCapCount} / {totalCapCount}
           </div>
-          <div className="kpi-sub">错题本待复习数 / 已记录课程笔记篇数</div>
+          <div className="progress-track">
+            <div
+              className="progress-fill"
+              style={{ width: `${Math.round((verifiedCapCount / totalCapCount) * 100)}%` }}
+            />
+          </div>
+          <div className="kpi-sub">
+            与阅读打卡分列：实训 {passedLabsCount}/{LABS.length} · 拆改/查表/闭卷 {passedBenchesCount}/{WORKBENCH_IDS.length} · 未知排故 {passedFaultsCount}/{PROJECT_FAULT_CASES.length}（错题 {progress.quizHistory.wrongQuestionIds.length} / 笔记 {Object.values(progress.lessonNotes).filter((n) => n.trim().length > 0).length}）
+          </div>
         </div>
       </div>
 

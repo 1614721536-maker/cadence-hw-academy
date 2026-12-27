@@ -757,12 +757,12 @@ function answerOfflineQuestionRaw(question: string, ctx: StudyContext): string {
         if (revealed.length === 0) {
           lines.push('你尚未获取任何测点读数。建议先按“先上游供电/参考基线 → 再关键分界节点 → 必要时断电无源复核”的顺序，从候选测点里先挑 1~2 个做预测测量。');
         } else {
-          lines.push('当前已测证据回顾：\n' + revealed.map(p => `• ${p.label}（参考地 ${p.refGround}）：模拟读数「${p.simulatedReading}」→ ${p.readingInterpretation}`).join('\n'));
+          lines.push('当前已测证据回顾：\n' + revealed.map(p => `• ${p.label}（参考地 ${p.refGround}）：模拟读数「${p.simulatedReading}」，健康基线「${p.normalBaseline}」`).join('\n'));
         }
         if (unrevealed.length > 0) {
           lines.push(`尚未查看的候选测点：${unrevealed.map(p => `${p.label}（${p.mode}）`).join('；')}。请先在页面思考正常板基线并点击预测后再读数，切勿靠猜测直接下结论。`);
         } else {
-          lines.push('你已看完全部候选测点：请对照各测点的“区分价值”和异常读数，在页面完成根因、关键证据与合规修复复验三步提交。');
+          lines.push('你已看完全部候选测点。先找出第一个偏离健康基线的节点，再解释其他异常能否由它引起。最后选出支持这一判断的证据和修复方案。');
         }
         return lines.join('\n\n');
       }

@@ -197,6 +197,26 @@ describe('hardware tutor engine', () => {
     expect(bitOpsReply).toContain('volatile');
   });
 
+  it('keeps SYS-03 voltage range questions on the right sheet without overriding explicit parts', () => {
+    const ctx = {
+      section: 'composite' as const, lessonId: 's0-1', circuitBlockId: null,
+      compositeCircuitId: 'comp-ate-prog-port' as const, projectId: 'proj-l0',
+    };
+    for (const question of ['1.2V 档能用吗', '切到 1.2 V 档会怎样？', '1.2伏能用吗', 'LVC1T45 和 AXC1T45 怎么选？']) {
+      const answer = answerOfflineQuestion(question, ctx);
+      expect(answer).toContain('SYS-03');
+      expect(answer).toContain('U4 ·');
+      expect(answer).toContain('1.65');
+      expect(answer).toContain('SN74AXC1T45');
+      const prompt = buildTutorSystemPrompt(question, ctx);
+      expect(prompt).toContain('【聚焦】U4');
+      expect(prompt).toContain('DIR');
+    }
+    expect(resolveStudyContext(ctx, 'U2 在 1.2 V 档怎么稳压？').summaryText).toContain('【聚焦】U2\n');
+    expect(resolveStudyContext(ctx, '11.2V 能用吗？').summaryText).not.toContain('【聚焦】U4');
+    expect(answerOfflineQuestion('U99 在 1.2 V 档能用吗？', ctx)).toContain('未列出 U99');
+  });
+
   it('resolves and answers dedicated advanced composite schematic questions offline', () => {
     const compCtx = {
       section: 'composite' as const,

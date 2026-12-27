@@ -352,8 +352,8 @@ export const COMPOSITE_CIRCUITS: CompositeCircuit[] = [
     title: 'ATE 可编程防倒灌供电 + 显式方向 IO 通道合图（借鉴 Glasgow / Bus Pirate 5）',
     subtitle: '工业测试治具与多电压域板间互联经典：DAC 动态调压 LDO + 高边电流采样 + I_off 防倒灌缓冲',
     summary:
-      '面对不同电压域的待测板（DUT），测试口既要能动态调压供电并防止 DUT 带电倒灌，又要让数字 IO 自动跟随 DUT 电压变化、插错顶牛也不烧芯片。本合图把 5 个看似独立的模块拧成一条完整的单通道 ATE 接口。',
-    partCount: 19,
+      '面对不同电压域的待测板（DUT），先分析可调供电、反馈和高边电流采样，再核对数字 IO 的供电边界、方向和冲突限流。',
+    partCount: 16,
     combinedCount: 5,
     blindReadStrategy: [
       '先分上下两条平行高速公路：上半条是「可编程电源轨 V_DUT」，下半条是「可调电平数字 IO」。',
@@ -369,16 +369,16 @@ export const COMPOSITE_CIRCUITS: CompositeCircuit[] = [
         refdes: ['U1 (DAC)', 'R3 (R_DAC)'],
         role: '把主控发出的数字指令转为可控偏置电压，经 R3 注入 LDO 反馈节点。',
         principle:
-          '由于 LDO 闭环永远把 FB 节点电位钉死在内部基准，当 DAC 输出升高时，经 R3 注入 FB 的电流增加，LDO 为维持 FB 节点电流平衡（KCL）会自动压低输出 V_DUT；反之 DAC 降低则 V_DUT 升高（反向线性调压）。',
+          '在 LDO 正常闭环范围内，FB 接近内部基准。DAC 输出升高时，经 R3 注入 FB 的电流增加，LDO 压低输出以维持电流平衡。超出调节范围或进入限流后，不能继续套用线性关系。',
       },
       {
         id: 'blk-ldodut',
         tag: '模块 B',
         title: '防倒灌可调 LDO',
-        refdes: ['U2 (TPS731xx)', 'R1', 'R2', 'C1', 'C2'],
-        role: '生成洁净可调的 V_DUT，并在本板断电而 DUT 带电时阻断反向电流。',
+        refdes: ['U2 (TPS731xx)', 'R_EN', 'R1', 'R2', 'C1', 'C2'],
+        role: '生成洁净可调的 V_DUT，默认由 R_EN 下拉封锁防上电冲高，并在本板断电而 DUT 带电时阻断反向电流。',
         principle:
-          '普通线性稳压器内部寄生体二极管会在输出高于输入时把电流倒灌烧毁前级；防倒灌型 LDO 内部采用无寄生态结构或背靠背阻断开关，确保外部带电接入时前级 +5V 纹丝不动。',
+          '先核对 U2 的反向漏电规格和 EN 状态，再检查 J1 经 R_SHUNT、R1、R3 到 DAC 的额外路径。反向电流保护只描述指定条件下的芯片行为。',
         linkedCircuitId: 'ideal-diode-efuse',
       },
       {
@@ -408,7 +408,7 @@ export const COMPOSITE_CIRCUITS: CompositeCircuit[] = [
         refdes: ['R4 (330Ω)', 'D1 (ESD)', 'J1 (DUT)'],
         role: '防止主控与 DUT 同时输出相反电平发生短路烧片，并吸收插拔静电。',
         principle:
-          'R4 把最恶劣的双推挽顶牛故障电流钳死在 U4 绝对最大输出电流以下（借鉴 Bus Pirate 5）；D1 紧贴 J1 焊盘将人体静电就近泄放到地。',
+          'R4 串联限流，在 3.3V 理想冲突下估算 10mA，须核对双方驱动能力。D1 在 J1 旁分流静电瞬态电流。',
         linkedCircuitId: 'esd-tvs-protect',
       },
     ],
@@ -422,8 +422,8 @@ export const COMPOSITE_CIRCUITS: CompositeCircuit[] = [
         highlightBlockIds: ['blk-dac', 'blk-ldodut'],
         steps: [
           'FB 节点接入 R1（上）、R2（下）、R3（DAC）三条支路，且 U2 输入端几乎不吃电流。',
-          'U2 强制维持 FB 电位恒等于内部基准，因此流经 R2 的电流恒定不变。',
-          'DAC 升高向 FB 多送电流，R1 支路就必须少送等量电流，迫使 V_DUT 精准下降；即使 DAC 断电输出高阻，R1/R2 仍保证安全默认电压。',
+          '正常闭环时 FB 约为 1.204V，因此流经 R2 的电流近似恒定。',
+          'DAC 升高使 R3 向 FB 提供更多电流，R1 电流减小，输出下降。若 DAC 为高阻，R1/R2 设定约 2.67V，对低压 DUT 可能过高。',
         ],
       },
       {
@@ -434,8 +434,8 @@ export const COMPOSITE_CIRCUITS: CompositeCircuit[] = [
         pathChain: ['V_DUT', 'U4.VCCB (+ CB 去耦)', 'MCU.DIR 锁向', 'MCU.IO → U4(A→B)', 'R4 限流', 'J1.DUT_IO'],
         highlightBlockIds: ['blk-ldodut', 'blk-shift', 'blk-prot'],
         steps: [
-          '调整 V_DUT 时，U4 的 B 侧逻辑高电平自动同步改变，无需更换硬件或跳线。',
-          '若测试外部自供电 DUT，关闭 U2 使 V_DUT 由外接参考提供，U4 依然能无缝跟踪。',
+          '在 U4 推荐供电范围内（图示 74LVC1T45 为 1.65~5.5V）调整 V_DUT 时，B 侧逻辑高电平同步跟踪；若切至 1.2V 档（低于 LVC 1.65V 下限），须换用 SN74AXC1T45（0.65~3.6V）并复核引脚、DIR 参考域与时序。',
+          '若测试外部自供电 DUT，关闭 U2 使 V_DUT 由外接参考提供（仍须落在 U4 推荐供电范围内），U4 即可跟踪该电平。',
         ],
       },
       {
@@ -443,11 +443,11 @@ export const COMPOSITE_CIRCUITS: CompositeCircuit[] = [
         label: '外部带电倒灌拦截链',
         kind: 'fault',
         summary: '本板断电维修、而外部待测板依然带电时的双道防线。',
-        pathChain: ['DUT 带电接入 J1', '电源侧：U2 反向阻断', '信号侧：U4 I_off 高阻隔离', '本地 +3V3 / +5V 保持归零'],
+        pathChain: ['DUT 带电接入 J1', '核对 U2 反向漏电及反馈支路', '核对 U4 供电隔离与 I_off', '实测本地 +3V3 / +5V 残压'],
         highlightBlockIds: ['blk-ldodut', 'blk-shift', 'blk-prot'],
         steps: [
-          '电源路径被 U2 内部防倒灌结构截断，前级 +5V 不会被顶起。',
-          '信号路径被 U4 的 I_off 特性高阻隔离，本地 MCU 不会出现半上电死机。',
+          '核对 U2 的 EN 与两端电压，检查反向漏电以及 R1、R3 到 DAC 的电流。',
+          '核对 U4 的掉电高阻条件和输入容限，确认本地电源轨没有异常升高。',
         ],
       },
     ],
@@ -467,7 +467,7 @@ export const COMPOSITE_CIRCUITS: CompositeCircuit[] = [
     ],
     debugOrder: [
       '先保持 U2.EN 关断，用万用表验证 DAC 输出随 I2C 指令线性变化。',
-      '使能 U2 空载验证 V_DUT 与 DAC 呈精确反向线性关系，再接假负载核对 U3 电流采样输出。',
+      '断开 DUT，用已知假负载核对在线性调节范围内的 DAC 反向斜率、J1 电压与 U3 电流采样。',
       '做倒灌验证：断开本板电源，向 J1 外部施加工作电压，测本地 +5V 与 +3V3 必须保持归零。',
     ],
   },
@@ -721,23 +721,23 @@ export const COMPOSITE_CIRCUITS: CompositeCircuit[] = [
     subtitle: '工业机柜与高压采集板看图必学：一眼分清 GND1、GND_ISO、PE 三个地域，绝不跨缝误短接',
     summary:
       '真实工业原理图最容易把新人看晕的，就是一条虚线隔离带把整张图劈成完全独立的两套电源和两套地（甚至右侧机壳还有第三套保护地 PE）。本合图把微功率隔离电源、后级稳压 LDO、容耦数字隔离器、半双工 RS485 收发器、失效偏置、120Ω 终端与跨缝 Y 电容完整呈现在一张图上。',
-    partCount: 21,
+    partCount: 19,
     combinedCount: 5,
     blindReadStrategy: [
       '第一眼先画「垂直红线隔离带」：找到横跨左右两半的隔离电源模块 U2、数字隔离器 U1 和跨缝高压电容 C_Y，用一条竖线劈开——左边是原边（GND1），右边是彻底浮地的副边（GND_ISO）！',
       '检查「跨缝禁令」：除 U1、U2、C_Y 这三类安规隔离器件外，绝对不允许任何一根导线、电阻、普通电容或相同网络名跨过红线！',
       '右侧分上下看：下面 U2 + U3 给副边造出干净独立的 VCC_ISO；上面 U1 把原边信号跨缝传给隔离 RS485 收发器 U4（或高速隔离从机），最后经偏置电阻、120Ω 终端跳线与专用防护器件 SM712/PTC 出端子 J1。',
-      '看清右下角第三个地符号 PE（机壳保护地）：浪涌和 ESD 的泄放终点是 PE（或隔离参考），绝不能把 PE 随便短接到原边弱电逻辑地 GND1！',
+      '右下角 SM712 的参考地是 GND_ISO。机壳保护地 PE 是另一网络，本图没有画 PE 的连接，不能据此把它与 GND1 或 GND_ISO 短接。',
     ],
     subBlocks: [
       {
         id: 'blk-isopwr',
         tag: '模块 A',
         title: '隔离 DC-DC + 后级 LDO',
-        refdes: ['U2 (B0505S)', 'U3 (LDO_ISO)', 'C1', 'C2', 'C3'],
+        refdes: ['U2 (B0505S)', 'U3 (LDO_ISO)', 'C1', 'C2', 'C3', 'C_Y'],
         role: '跨隔离带传递能量并在副边生成稳定、低纹波的浮地电源 VCC_ISO。',
         principle:
-          '常见低成本定压隔离模块（如 B0505S）属于非稳压型，空载或轻载时输出电压会显著偏高且纹波较大；在后面补一颗 LDO（U3）既把电压锁稳在安全范围，又滤除开关噪声。',
+          'C1 接原边 5V 与 GND1，C2 接非稳压副边原始轨与 GND_ISO。U3 稳压后 C3 支撑 +3V3_ISO。只有经选型验证的跨域器件（如本图的 C_Y）才可跨隔离带。',
       },
       {
         id: 'blk-isoic',
@@ -746,7 +746,7 @@ export const COMPOSITE_CIRCUITS: CompositeCircuit[] = [
         refdes: ['U1 (ISO7741)', 'C4', 'C5', 'R_S1'],
         role: '在数千伏电气隔离下高速无失真传递数字信号（TX/RX/DE 或 SPI）。',
         principle:
-          '芯片内部通过高频载波调制跨越微米级高压绝缘屏障（电容耦合或磁耦合），两侧完全没有金属导线相连；两侧 VCC 旁必须各自紧贴去耦电容吸收调制瞬态电流。',
+          'U1 通过隔离屏障传递逻辑信号。C4 从 +3V3_PRI 回到 GND1，C5 从 +3V3_ISO 回到 GND_ISO，两个旁路电流回路相互独立。',
         linkedCircuitId: 'digital-isolator-spi',
       },
       {
@@ -763,10 +763,10 @@ export const COMPOSITE_CIRCUITS: CompositeCircuit[] = [
         id: 'blk-term',
         tag: '模块 D',
         title: '120Ω 终端与端口防护',
-        refdes: ['JP1', 'R_TERM (120Ω)', 'PTC1', 'PTC2', 'D_SM712', 'C_Y'],
+        refdes: ['J1', 'JP1', 'R_TERM (120Ω)', 'PTC1', 'PTC2', 'SM712'],
         role: '消除长线特征阻抗反射，抵御外部雷击/浪涌，并为高频共模 EMI 提供回流桥。',
         principle:
-          '120Ω 经跳线帽 JP1 仅在总线物理首尾两端接入；SM712 专用非对称 TVS 匹配 RS485 宽正负共模范围；跨接在 GND1 与 GND_ISO 间的安规电容 C_Y 为高频共模开关噪声提供低阻回流通道以改善 EMI。',
+          'J1 的 A、B 先各接 SM712 保护支路，钳位参考为 GND_ISO；再经 PTC1/PTC2 到达 U4 一侧。JP1 与 120Ω 的 R_TERM 串联成一条跨 A、B 的支路，仅总线物理首尾闭合。',
       },
     ],
     traces: [
@@ -779,7 +779,7 @@ export const COMPOSITE_CIRCUITS: CompositeCircuit[] = [
         highlightBlockIds: ['blk-isopwr'],
         steps: [
           'U2 内部微变压器完成隔离能量搬运，两侧地参考完全解耦。',
-          'U3 将非稳压输出稳定为洁净 +3V3_ISO，消除轻载过压风险。',
+          '核对 C2 上的输入峰值与 U3 耐压、谷值与压差。U3 正常稳压时，C3 两端约为 3.3V。',
         ],
       },
       {

@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { SimulationDiagram } from '../components/diagrams/SimulationDiagram';
 import { POWER_CONTROL_SIMULATIONS } from './simPowerControl';
 import { normalizeValues, scenarioValues, simulationById, simulationText } from './simulations';
 
@@ -57,6 +60,21 @@ describe('Task 2: 新增五套交互式电路仿真数值与边界单测', () =>
     expect(mlcc1117.status).toContain('振荡');
     const tant1117 = model.evaluate(scenarioValues(model, { ldoType: 1, vdo: 1.2, cout: 22, esr: 1.0 }));
     expect(tant1117.alert).toBe(false);
+
+    // Post-step overload (+0.8 A on 0.4 A base -> 1.2 A demand > 0.8 A limit -> 2.2 V) triggers limit alert,
+    // and restoring +0.3 A (0.7 A <= 0.8 A) clears the limit alert
+    const stepOverload = model.evaluate(scenarioValues(model, { iStep: 0.8 }));
+    expect(stepOverload.alert).toBe(true);
+    expect(stepOverload.status).toContain('阶跃后触发限流');
+    expect(stepOverload.metrics[0].value).toContain('2.2 V');
+    expect(stepOverload.metrics[1].value).toContain('1.2 A');
+    expect(stepOverload.metrics[1].value).toContain('0.8 A');
+    expect(stepOverload.metrics[2].value).toContain('66%→44%');
+    expect(stepOverload.status).toContain('热关断风险');
+    expect(stepOverload.status).not.toContain('将继发');
+    const stepRestored = model.evaluate(scenarioValues(model, { iStep: 0.3 }));
+    expect(stepRestored.alert).toBe(false);
+    expect(stepRestored.status).toContain('未限流');
   });
 
   it('3. ADC 采样保持：验证精确两节点建立解析解与 0.5 LSB 边界判定', () => {
@@ -105,6 +123,21 @@ describe('Task 2: 新增五套交互式电路仿真数值与边界单测', () =>
     const revFail = model.evaluate(scenarioValues(model, { vin: -24, orientation: 0, driveMode: 0 }));
     expect(revFail.alert).toBe(true);
     expect(revFail.status).toContain('防反接失效');
+
+    // D-in S-out with VIN=0V, external V_OUT=12V, EN=0 (driveMode=2):
+    // output remains energized at 12V while reverse current is 0 A (blocked) and body diode is reverse-biased
+    const extRevOff = model.evaluate(scenarioValues(model, { vin: 0, vOutExt: 12, driveMode: 2, orientation: 1 }));
+    expect(extRevOff.alert).toBe(false);
+    expect(extRevOff.metrics[3].value).toBe('12 V / 0 A');
+    expect(extRevOff.metrics[2].value).toContain('反偏');
+    expect(extRevOff.metrics[2].value).not.toContain('沟道旁路');
+    expect(extRevOff.status).toContain('反向回流已阻断');
+    expect(extRevOff.status).toContain('12 V 带电');
+
+    // Same external 12V source on D-in S-out when channel is kept ON (driveMode=0) conducts reverse current!
+    const extRevOn = model.evaluate(scenarioValues(model, { vin: 0, vOutExt: 12, driveMode: 0, orientation: 1 }));
+    expect(extRevOn.alert).toBe(true);
+    expect(extRevOn.status).toContain('沟道反向倒灌');
   });
 
   it('5. 多轨电源时序：验证顺上逆下间隔、PG1 漏上拉锁死、跳联锁抢跑、运行欠压与掉电慢泄放', () => {
@@ -135,6 +168,118 @@ describe('Task 2: 新增五套交互式电路仿真数值与边界单测', () =>
     const slowDis = model.evaluate(scenarioValues(model, { fault: 4 }));
     expect(slowDis.alert).toBe(true);
     expect(parseFloat(slowDis.metrics[4].value)).toBeGreaterThan(1.0);
+
+    // Early t_OFF (fault=0, tss=8ms, rc1=15ms, rc2=15ms, tOff=25ms):
+    // Rail 2 reaches 1.8V before 25ms, so incomplete Rail 3 must report early shutdown rather than missing PG1 pull-up
+    const earlyOff = model.evaluate(scenarioValues(model, { fault: 0, tss: 8, rc1: 15, rc2: 15, tOff: 25 }));
+    expect(earlyOff.alert).toBe(true);
+    expect(earlyOff.status).toContain('提前关机');
+    expect(earlyOff.status).not.toContain('EN2 恒为 0');
+    expect(earlyOff.metrics[2].value).toContain('提前关断');
+  });
+
+  it('LDO 指标使用实际目标值，零阶跃在压差区也不产生虚假的波形下冲', () => {
+    const model = simulationById('ldo');
+    const limited = model.evaluate(scenarioValues(model, { voutSet: 1.8, iStep: 0.8 }));
+    expect(limited.metrics[0].value).toBe('1.8 → 1.2 V');
+    expect(limited.metrics[0].detail).toContain('1.8 V');
+    const unchanged = model.evaluate(scenarioValues(model, { vin: 3.5, vdo: 0.5, iStep: 0 }));
+    expect(unchanged.plots[1].series[0].points.every(p => p.y === 3.25)).toBe(true);
+  });
+
+  it('LDO 压差不足时按阻性负载算实出电流，即使名义需求超限也不误报限流', () => {
+    const model = simulationById('ldo');
+    const low = model.evaluate(scenarioValues(model, { vin: 2.5, iStep: 0.8 }));
+    // 阶跃后压差允许 2.15 V，低于限流所需的 0.8 A × 2.75 Ω = 2.2 V。
+    expect(low.alert).toBe(true);
+    expect(low.status).toContain('压差不足');
+    expect(low.status).toContain('0.28 A');
+    expect(low.status).toContain('0.78 A');
+    expect(low.status).not.toMatch(/触发限流|钳在|需\/实/);
+    expect(low.metrics[0].detail).toContain('压差不足');
+    expect(low.metrics[1].value).toBe('需 0.4→1.2 A / 实 0.28→0.78 A');
+    expect(low.metrics[1].detail).toContain('未限流');
+    expect(low.metrics[2].value).toContain('93%→86%');
+    expect(low.metrics[3].value).toBe('33.5 → 49.2 °C');
+    expect(low.labels.iload).toBe('0.28→0.78 A');
+    const wave = low.plots[1].series[0].points;
+    expect(wave[0].y).toBeCloseTo(2.325, 6);
+    expect(wave[wave.length - 1].y).toBeCloseTo(2.15, 6);
+  });
+
+  it('LDO 两个工作点分别判定，可从压差不足转为真正限流', () => {
+    const model = simulationById('ldo');
+    const mixed = model.evaluate(scenarioValues(model, { vin: 2.5, iLoad: 1.1, iStep: 0.3 }));
+    expect(mixed.status).toContain('阶跃前压差不足');
+    expect(mixed.status).toContain('阶跃后触发限流');
+    expect(mixed.status).not.toContain('需/实');
+    expect(mixed.metrics[0].value).toBe('2.15 → 1.89 V');
+    expect(mixed.metrics[1].value).toContain('实 0.72→0.8 A');
+    const sweep = mixed.plots[0].series[0].points;
+    expect(sweep[sweep.length - 1].y).toBeCloseTo(2.4, 6);
+
+    const stepDrop = model.evaluate(scenarioValues(model, { vin: 3.5 }));
+    expect(stepDrop.status).toContain('阶跃前稳压');
+    expect(stepDrop.status).toContain('阶跃后压差不足');
+    expect(stepDrop.metrics[1].tone).toBe('warn');
+  });
+
+  it('LDO 需求恰等于门限时仍可稳压，超过门限且压差充足时才压低输出', () => {
+    const model = simulationById('ldo');
+    const atLimit = model.evaluate(scenarioValues(model, { iStep: 0.4 }));
+    expect(atLimit.metrics[0].value).toBe('3.3 V');
+    expect(atLimit.status).toContain('未限流');
+    const limited = model.evaluate(scenarioValues(model, { iLoad: 1.1 }));
+    expect(limited.status).toContain('阶跃前已限流');
+    expect(limited.status).toContain('阶跃后持续限流');
+    expect(limited.metrics[0].value).toBe('2.4 → 1.89 V');
+    expect(limited.metrics[1].value).toContain('实 0.8→0.8 A');
+  });
+
+  it('PMOS 体二极管状态随实际支路变化，截止原因与栅压一致', () => {
+    const model = simulationById('pmos-highside');
+    const weak = model.evaluate(scenarioValues(model, { vin: 0, vOutExt: 3, orientation: 1, driveMode: 0 }));
+    expect(weak.status).toContain('-1.5 V');
+    expect(weak.status).not.toContain('EN=0');
+    const bypass = model.evaluate(scenarioValues(model, { vin: 12, orientation: 1 }));
+    expect(parseFloat(bypass.metrics[3].value)).toBeGreaterThan(11.3);
+    expect(bypass.metrics[2].value).toContain('旁路');
+    const diode = model.evaluate(scenarioValues(model, { vin: 12, orientation: 1, driveMode: 2 }));
+    expect(diode.metrics[2].value).toContain('正偏');
+  });
+
+  it('PMOS 倒灌曲线扣除回路串阻损耗，源功率守恒', () => {
+    const model = simulationById('pmos-highside');
+    for (const orientation of [0, 1]) {
+      const r = model.evaluate(scenarioValues(model, { vin: 0, vOutExt: 12, orientation, driveMode: orientation ? 0 : 2 }));
+      const wave = r.plots[1].series[0].points;
+      const current = parseFloat(r.metrics[3].value.split(' / ')[1]);
+      expect(current).toBeGreaterThan(10);
+      expect(Math.abs(wave[wave.length - 1].y + current ** 2 * 0.5 - 12 * current)).toBeLessThan(0.1);
+      expect(r.metrics[5].detail).toContain('0.5 Ω');
+    }
+  });
+
+  it('PMOS 两种接法体二极管只指向 S，栅极下拉受 NMOS 控制', () => {
+    const model = simulationById('pmos-highside');
+    for (const orientation of [0, 1]) {
+      const values = scenarioValues(model, { orientation, driveMode: 2 });
+      const svg = renderToStaticMarkup(createElement(SimulationDiagram, { id: model.id, result: model.evaluate(values), values }));
+      expect(svg).toContain(orientation ? 'D → S' : 'S ← D');
+      expect(svg).toContain('EN=0');
+      expect(svg).not.toContain('M266 198 V224');
+    }
+  });
+
+  it('多轨掉电窗口不足时显示残压，不把未观测的逆差写成零', () => {
+    const model = simulationById('power-seq');
+    const slow = model.evaluate(scenarioValues(model, { tauDis: 25, tOff: 50 }));
+    expect(slow.alert).toBe(true);
+    expect(slow.status).toContain('1.8 V');
+    expect(slow.status).not.toContain('安全归零');
+    expect(slow.metrics[4].value).toContain('未观测');
+    const skipped = model.evaluate(scenarioValues(model, { fault: 2 }));
+    expect(skipped.metrics[5].value).toContain('曾拉高');
   });
 
   it('五套模型全部声明适用范围、非晶体管级 SPICE 边界且 AI 上下文可读出实时计算值', () => {

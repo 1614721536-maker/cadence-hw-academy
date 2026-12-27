@@ -26,7 +26,8 @@ import { LESSONS } from '../data/curriculum';
 import { CIRCUIT_BLOCKS } from '../data/circuitBlocks';
 import { COMPOSITE_CIRCUITS } from '../data/compositeCircuits';
 import { SENIOR_TOPICS } from '../data/seniorTopics';
-import { LABS, LAB_GROUP } from '../data/engineeringLabs';
+import { LABS, LAB_GROUP, WORKBENCH_IDS } from '../data/engineeringLabs';
+import { PROJECT_FAULT_CASES } from '../data/projectFaultCases';
 import { SIMULATIONS } from '../data/simulations';
 import { PROJECTS } from '../data/projects';
 import { QUIZ_QUESTIONS } from '../data/quiz';
@@ -86,6 +87,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
       100
   );
 
+  const labStatusMap = progress.projectStepStatus?.[LAB_GROUP] ?? {};
+  const passedLabsCount = LABS.filter((l) => labStatusMap[l.id] === 'guided').length;
+  const passedBenchesCount = WORKBENCH_IDS.filter((id) => labStatusMap[id] === 'guided').length;
+  const passedFaultsCount = PROJECT_FAULT_CASES.filter((c) => progress.faultTraining?.[c.id]?.passed).length;
+  const verifiedCapCount = passedLabsCount + passedBenchesCount + passedFaultsCount;
+  const totalCapCount = LABS.length + WORKBENCH_IDS.length + PROJECT_FAULT_CASES.length;
+
   const navItems: {
     id: NavSection;
     label: string;
@@ -138,7 +146,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       id: 'labs',
       label: '独立工程实训',
       icon: <ClipboardCheck size={17} />,
-      badge: LABS.filter(l => progress.projectStepStatus?.[LAB_GROUP]?.[l.id] === 'guided').length + '/' + LABS.length,
+      badge: `${passedLabsCount + passedBenchesCount}/${LABS.length + WORKBENCH_IDS.length}`,
     },
     {
       id: 'cheatsheet',
@@ -255,13 +263,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
         <div className="sidebar-footer">
           <div
             className="stack-sm sidebar-progress-full"
-            style={{ gap: '6px' }}
-            title={`综合掌握进度 ${overallPercent}%`}
+            style={{ gap: '4px' }}
+            title={`阅读与清单进度 ${overallPercent}% · 独立推导/定位/复验 ${verifiedCapCount}/${totalCapCount}（实训 ${passedLabsCount}/${LABS.length} · 实战台 ${passedBenchesCount}/${WORKBENCH_IDS.length} · 盲测排故 ${passedFaultsCount}/${PROJECT_FAULT_CASES.length}）`}
           >
             <div className="flex-between" style={{ fontSize: '12px' }}>
               <span className="text-muted flex-row" style={{ gap: '5px' }}>
                 <CheckCircle2 size={13} className="text-green" />
-                综合掌握进度
+                阅读·清单进度
               </span>
               <span className="mono" style={{ fontWeight: 700, color: 'var(--accent)' }}>
                 {overallPercent}%
@@ -270,12 +278,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <div className="progress-track">
               <div className="progress-fill" style={{ width: `${overallPercent}%` }} />
             </div>
+            <div className="flex-between" style={{ fontSize: '11.5px', paddingTop: '1px' }}>
+              <span className="text-muted">独立推导·排故</span>
+              <span className="mono" style={{ fontWeight: 700, color: 'var(--green)' }}>
+                {verifiedCapCount}/{totalCapCount}
+              </span>
+            </div>
           </div>
 
           <div
             className="sidebar-collapsed-pct mono"
-            title={`综合掌握进度 ${overallPercent}%`}
-            aria-label={`综合掌握进度 ${overallPercent}%`}
+            title={`阅读与清单进度 ${overallPercent}% · 独立推导·排故 ${verifiedCapCount}/${totalCapCount}`}
+            aria-label={`阅读与清单进度 ${overallPercent}% · 独立推导·排故 ${verifiedCapCount}/${totalCapCount}`}
           >
             {overallPercent}%
           </div>
@@ -307,7 +321,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <span className="sidebar-offline-label">
               {typeof location !== 'undefined' && location.protocol === 'file:' ? '本地单文件' : '支持离线学习'}
             </span>
-            <span>v47</span>
+            <span>v48</span>
           </div>
         </div>
       </aside>

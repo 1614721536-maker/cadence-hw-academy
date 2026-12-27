@@ -14,7 +14,10 @@ import {
 } from 'lucide-react';
 import type { FaultCaseProgress, UserProgress } from '../types';
 import {
+  evaluateFaultDiagnosis,
   faultCasesForProject,
+  isEvidenceProbesMeasured,
+  shuffledPredictOptions,
   type FaultProbePoint,
   type ProjectFaultCase,
 } from '../data/projectFaultCases';
@@ -141,23 +144,25 @@ export const ProjectFaultTrainer: React.FC<ProjectFaultTrainerProps> = ({
   };
 
   const handleToggleEvidence = (evId: string) => {
+    const evItem = activeCase.evidenceItems.find((e) => e.id === evId);
+    if (!evItem) return;
+    if (!isEvidenceProbesMeasured(evItem, revealedSet)) return;
     const cur = saved.selectedEvidence ?? [];
     const next = cur.includes(evId) ? cur.filter((id) => id !== evId) : [...cur, evId];
-    commit({ selectedEvidence: next });
+    commit({ selectedEvidence: next, passed: false });
     setSubmittedOnce(false);
   };
 
-  const requiredEvIds = activeCase.evidenceItems.filter((e) => e.required).map((e) => e.id);
-  const forbiddenEvIds = activeCase.evidenceItems
-    .filter((e) => !e.required && (e.note.includes('错误') || e.note.includes('无关') || e.note.includes('违规') || e.note.includes('误区') || e.note.includes('危险') || e.note.includes('盲区')))
-    .map((e) => e.id);
-
   const selectedEv = saved.selectedEvidence ?? [];
-  const rootOk = saved.selectedRootCause === activeCase.correctRootCause;
-  const repairOk = saved.selectedRepair === activeCase.correctRepair;
-  const missingReqEv = requiredEvIds.filter((id) => !selectedEv.includes(id));
-  const pickedBadEv = forbiddenEvIds.filter((id) => selectedEv.includes(id));
-  const evidenceOk = missingReqEv.length === 0 && pickedBadEv.length === 0;
+  const {
+    rootOk,
+    repairOk,
+    missingReqEv,
+    unmeasuredSelectedEv,
+    pickedBadEv,
+    evidenceOk,
+    passed: passedNow,
+  } = evaluateFaultDiagnosis(activeCase, saved);
   const allComplete =
     saved.selectedRootCause !== undefined &&
     saved.selectedRepair !== undefined &&
@@ -166,10 +171,9 @@ export const ProjectFaultTrainer: React.FC<ProjectFaultTrainerProps> = ({
   const handleSubmitDiagnosis = (e: React.FormEvent) => {
     e.preventDefault();
     setSubmittedOnce(true);
-    const passedNow = rootOk && evidenceOk && repairOk;
     commit({
       attempts: saved.attempts + 1,
-      passed: saved.passed || passedNow,
+      passed: passedNow,
     });
   };
 
@@ -204,7 +208,7 @@ export const ProjectFaultTrainer: React.FC<ProjectFaultTrainerProps> = ({
             `   我的健康基线预测：${predLabel || '未填'}`,
             `   健康基线：${p.normalBaseline}`,
             `   模拟读数：${p.simulatedReading}`,
-            `   工程判读：${p.readingInterpretation}`,
+            ...(saved.passed ? [`   工程判读：${p.readingInterpretation}`] : []),
           ];
         }),
       '',
@@ -259,6 +263,12 @@ export const ProjectFaultTrainer: React.FC<ProjectFaultTrainerProps> = ({
   };
 
   const showFeedback = submittedOnce || saved.passed;
+  // Some explanations compare readings across several probes. Only reveal
+  // the diagnosis once its supporting measurements have actually been made.
+  const enoughForFeedback = activeCase.evidenceItems.every(
+    e => !e.required || isEvidenceProbesMeasured(e, revealedSet)
+  );
+  const allMeasured = activeCase.probes.every(p => revealedSet.has(p.id));
 
   return (
     <div className="fault-trainer stack-md" data-testid="project-fault-trainer">
@@ -425,15 +435,16 @@ export const ProjectFaultTrainer: React.FC<ProjectFaultTrainerProps> = ({
             </div>
             <p style={{ fontSize: '13.5px' }}>{pendingProbe.predictPrompt}</p>
             <div className="stack-sm">
-              {pendingProbe.predictChoices.map((choice, idx) => (
-                <label key={choice} className="fault-radio-option">
+              {shuffledPredictOptions(activeCase.id, pendingProbe).map((opt) => (
+                <label key={opt.origIdx} className="fault-radio-option">
                   <input
                     type="radio"
                     name={`pred-${pendingProbe.id}`}
-                    checked={pendingPrediction === idx}
-                    onChange={() => setPendingPrediction(idx)}
+                    value={opt.origIdx}
+                    checked={pendingPrediction === opt.origIdx}
+                    onChange={() => setPendingPrediction(opt.origIdx)}
                   />
-                  <span>{choice}</span>
+                  <span>{opt.label}</span>
                 </label>
               ))}
             </div>
@@ -471,6 +482,7 @@ export const ProjectFaultTrainer: React.FC<ProjectFaultTrainerProps> = ({
                 const [predIdxStr, ...predParts] = rawPred.split('|');
                 const predIdx = Number(predIdxStr);
                 const predText = predParts.join('|') || rawPred;
+                const hasPrediction = /^\d+$/.test(predIdxStr) && predIdx < probe.predictChoices.length;
                 const predMatched = predIdx === probe.expectedNormalChoice;
                 const meta = VALUE_META[probe.diagnosticValue];
                 return (
@@ -485,10 +497,10 @@ export const ProjectFaultTrainer: React.FC<ProjectFaultTrainerProps> = ({
                     <div className="fault-reading-grid">
                       <div>
                         <span className="text-muted">你的健康预测：</span>
-                        <span>{predText}</span>{' '}
-                        <span className={`badge ${predMatched ? 'badge-green' : 'badge-amber'}`}>
+                        <span>{predText || '旧记录未保存预测'}</span>{' '}
+                        {hasPrediction && <span className={`badge ${predMatched ? 'badge-green' : 'badge-amber'}`}>
                           {predMatched ? '基线判断准确' : '基线有偏差'}
-                        </span>
+                        </span>}
                       </div>
                       <div>
                         <span className="text-muted">健康板基线：</span>
@@ -499,10 +511,10 @@ export const ProjectFaultTrainer: React.FC<ProjectFaultTrainerProps> = ({
                         <strong className="mono">{probe.simulatedReading}</strong>
                       </div>
                     </div>
-                    <p style={{ fontSize: '12.5px', lineHeight: 1.6 }} className="text-muted">
-                      <strong>读数判读：</strong>
+                    {saved.passed && <p style={{ fontSize: '12.5px', lineHeight: 1.6 }} className="text-muted">
+                      <strong>结案复盘　</strong>
                       {probe.readingInterpretation}
-                    </p>
+                    </p>}
                   </article>
                 );
               })}
@@ -541,14 +553,17 @@ export const ProjectFaultTrainer: React.FC<ProjectFaultTrainerProps> = ({
                     name={`root-${activeCase.id}`}
                     checked={saved.selectedRootCause === idx}
                     onChange={() => {
-                      commit({ selectedRootCause: idx });
+                      commit({ selectedRootCause: idx, passed: false });
                       setSubmittedOnce(false);
                     }}
                   />
                   <span>{opt.label}</span>
                 </label>
               ))}
-              {showFeedback && saved.selectedRootCause !== undefined && (
+              {showFeedback && !enoughForFeedback && (
+                <p className="fault-fb err">根因和修复方案暂不判定。请先补测关键节点，再用读数排除其他可能。</p>
+              )}
+              {showFeedback && enoughForFeedback && saved.selectedRootCause !== undefined && (
                 rootOk ? (
                   <div className="fault-fb ok">
                     <CheckCircle2 size={14} /> <strong>根因定位正确：</strong>
@@ -557,7 +572,8 @@ export const ProjectFaultTrainer: React.FC<ProjectFaultTrainerProps> = ({
                 ) : (
                   <div className="fault-fb err">
                     <XCircle size={14} /> <strong>与实测证据矛盾：</strong>
-                    {activeCase.rootCauseOptions[saved.selectedRootCause]?.wrongFeedback}
+                    {allMeasured ? activeCase.rootCauseOptions[saved.selectedRootCause]?.wrongFeedback
+                      : '把所选故障代入已测节点，核对它能否同时解释全部异常和正常读数。测完其他节点后可查看逐项反证。'}
                   </div>
                 )
               )}
@@ -565,33 +581,64 @@ export const ProjectFaultTrainer: React.FC<ProjectFaultTrainerProps> = ({
 
             {/* 2B: Supporting Evidence */}
             <fieldset className="fault-fieldset stack-sm">
-              <legend>2. 勾选支撑该诊断的核心证据（多选，切勿误选错误归因或违规项）</legend>
-              {activeCase.evidenceItems.map((ev) => (
-                <label key={ev.id} className="fault-radio-option">
-                  <input
-                    type="checkbox"
-                    checked={selectedEv.includes(ev.id)}
-                    onChange={() => handleToggleEvidence(ev.id)}
-                  />
-                  <span>{ev.text}</span>
-                </label>
-              ))}
+              <legend>2. 勾选支撑该诊断的核心证据（多选：未测测点不展示具体读数且不可引用；切勿误选错误归因或违规项）</legend>
+              {activeCase.evidenceItems.map((ev) => {
+                const probesDone = isEvidenceProbesMeasured(ev, revealedSet);
+                const locked = !probesDone;
+                const missingProbeLabels = (ev.requiredProbes ?? [])
+                  .filter((pid) => !revealedSet.has(pid))
+                  .map((pid) => activeCase.probes.find((p) => p.id === pid)?.label ?? pid);
+                const displayText = probesDone ? ev.text : ev.unmeasuredLabel ?? ev.text;
+                return (
+                  <label
+                    key={ev.id}
+                    className="fault-radio-option"
+                    style={locked ? { opacity: 0.62, cursor: 'not-allowed' } : undefined}
+                  >
+                    <input
+                      type="checkbox"
+                      disabled={locked}
+                      checked={!locked && selectedEv.includes(ev.id)}
+                      onChange={() => handleToggleEvidence(ev.id)}
+                    />
+                    <span>
+                      {displayText}
+                      {locked && missingProbeLabels.length > 0 && (
+                        <small className="text-muted" style={{ display: 'block', marginTop: '2px' }}>
+                          需先在上方预测并读取：{missingProbeLabels.join('；')}
+                        </small>
+                      )}
+                    </span>
+                  </label>
+                );
+              })}
+              {!showFeedback && pickedBadEv.map(id => {
+                const item = activeCase.evidenceItems.find(e => e.id === id);
+                return item && !item.requiredProbes?.length
+                  ? <div className="fault-fb err" role="alert" key={id}>该项不能作为证据。{item.note}</div>
+                  : null;
+              })}
               {showFeedback && (
                 evidenceOk ? (
                   <div className="fault-fb ok">
                     <CheckCircle2 size={14} /> <strong>证据链闭环严谨：</strong>
-                    所有核心区分证据已勾选，且避开了错误推论与违规操作项。
+                    所有核心区分证据均已取得对应测点的模拟读数并勾选，且避开了错误推论与违规操作项。
                   </div>
                 ) : (
                   <div className="fault-fb err">
                     <XCircle size={14} />{' '}
                     <div>
                       {missingReqEv.length > 0 && (
-                        <div>尚缺 {missingReqEv.length} 条关键支撑证据，请结合已测的高区分读数补齐证据链。</div>
+                        <div>
+                          尚缺 {missingReqEv.length} 条关键支撑证据（含未完成对应测点而尚未解锁的关键读数），请先补测高区分测点并补齐证据链。
+                        </div>
+                      )}
+                      {unmeasuredSelectedEv.length > 0 && (
+                        <div>存在尚未完成对应测点的引用项，请先在上方读取对应节点。</div>
                       )}
                       {pickedBadEv.map((id) => {
                         const item = activeCase.evidenceItems.find((e) => e.id === id);
-                        return item ? <div key={id}>误选项提示：{item.note}</div> : null;
+                        return item ? <div key={id}>误选项拦截：{item.note}</div> : null;
                       })}
                     </div>
                   </div>
@@ -609,14 +656,14 @@ export const ProjectFaultTrainer: React.FC<ProjectFaultTrainerProps> = ({
                     name={`repair-${activeCase.id}`}
                     checked={saved.selectedRepair === idx}
                     onChange={() => {
-                      commit({ selectedRepair: idx });
+                      commit({ selectedRepair: idx, passed: false });
                       setSubmittedOnce(false);
                     }}
                   />
                   <span>{opt.label}</span>
                 </label>
               ))}
-              {showFeedback && saved.selectedRepair !== undefined && (
+              {showFeedback && enoughForFeedback && saved.selectedRepair !== undefined && (
                 repairOk ? (
                   <div className="fault-fb ok">
                     <CheckCircle2 size={14} /> <strong>修复与安全策略合规：</strong>
@@ -640,7 +687,7 @@ export const ProjectFaultTrainer: React.FC<ProjectFaultTrainerProps> = ({
                 {!allComplete
                   ? '请先完成 1、2、3 三项选择后再提交'
                   : saved.passed
-                    ? '本案例已通过并自动保存到本地进度'
+                    ? '本次诊断已通过，结果已保存到本地'
                     : '提交后即时核对，答错会指出矛盾点并可随时重试'}
               </span>
             </div>
@@ -653,7 +700,7 @@ export const ProjectFaultTrainer: React.FC<ProjectFaultTrainerProps> = ({
         <section className="card-elevated stack-sm fault-passed-box" data-testid="fault-post-checks">
           <div className="flex-row" style={{ gap: '6px' }}>
             <CheckCircle2 size={16} className="text-green" />
-            <h4 className="card-title">排故结案 · 修复后必须逐条执行的复验清单</h4>
+            <h4 className="card-title">诊断通过 · 修复后仍需逐条复验</h4>
           </div>
           <ol style={{ paddingLeft: '20px', fontSize: '13.5px', lineHeight: 1.7 }}>
             {activeCase.postRepairChecks.map((item) => (

@@ -44,6 +44,7 @@ import {
 } from '../data/compositePartValues';
 import { buildCompositeQueryTokens, type SvgPartBounds } from '../utils/compositeHighlight';
 import { getCompositePartDeepInfo } from '../utils/compositeTutor';
+import { WORKBENCH_NAV_LABELS } from '../data/engineeringLabs';
 import { COMPOSITE_SOURCES } from '../data/compositeTutorNotes';
 import { CompositeSchematic } from './diagrams/CompositeSchematics';
 import { RichText } from './RichText';
@@ -61,6 +62,19 @@ interface CompositeCircuitsViewProps {
   onAskTutor?: (prompt: string) => void;
   initialTab?: CompositeStudyTab;
 }
+
+// The same refdes can serve a completely different purpose on another sheet.
+const PART_EXERCISES: Partial<Record<CompositeCircuitId, Record<string, string>>> = {
+  'comp-mcu-usbc-powerpath': {
+    R3: 'part-sys02', R10: 'part-sys02', R11: 'part-sys02', Q1: 'sheet-pmos',
+  },
+  'comp-ate-prog-port': {
+    U2: 'sheet-ldo', R_SHUNT: 'part-ate', U3: 'sheet-sense', U4: 'sheet-shift',
+  },
+  'comp-isolated-comm-ch': {
+    R_PU: 'part-rs485', R_PD: 'part-rs485', JP1: 'part-rs485', R_TERM: 'part-rs485',
+  },
+};
 
 const TRACE_BADGE: Record<CompositeFlowTrace['kind'], { label: string; cls: string }> = {
   power: { label: '电源流', cls: 'badge-amber' },
@@ -227,6 +241,7 @@ export const CompositeCircuitsView: React.FC<CompositeCircuitsViewProps> = ({
   const guide = COMPOSITE_DESIGN_GUIDES[active.id];
   const cardValues = COMPOSITE_CARD_VALUES[active.id];
   const singleParts = COMPOSITE_SINGLE_PARTS[active.id];
+  const partExercise = focusedPartRef && PART_EXERCISES[active.id]?.[focusedPartRef];
   const refCondition = COMPOSITE_REF_CONDITIONS[active.id];
 
   const focusedSinglePart = useMemo(
@@ -498,6 +513,10 @@ export const CompositeCircuitsView: React.FC<CompositeCircuitsViewProps> = ({
                   <BookOpen size={14} />
                   <span>练：TPS73101 手册查表</span>
                 </button>
+                <button type="button" className="btn btn-sm" onClick={() => onOpenLab('sheet-shift')}>
+                  <BookOpen size={14} />
+                  <span>练：1.2 V 电平转换查表</span>
+                </button>
                 <button type="button" className="btn btn-sm" onClick={() => onOpenLab('exam-ate')}>
                   <CircuitBoard size={14} />
                   <span>考：高边检流闭卷设计</span>
@@ -710,6 +729,12 @@ export const CompositeCircuitsView: React.FC<CompositeCircuitsViewProps> = ({
                 <div style={{ fontWeight: 700, fontSize: '13px', color: 'var(--accent)' }}>
                   单颗位号深度剖析（与离线/在线 AI 同源）
                 </div>
+                {partExercise && onOpenLab && (
+                  <button type="button" className="btn btn-sm" onClick={() => onOpenLab(partExercise)}>
+                    <BookOpen size={13} />
+                    <span>配套练习 · {WORKBENCH_NAV_LABELS[partExercise]}</span>
+                  </button>
+                )}
                 {onAskTutor && (
                   <button
                     type="button"

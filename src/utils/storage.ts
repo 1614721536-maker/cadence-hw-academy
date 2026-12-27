@@ -8,6 +8,9 @@ import type {
   UserProgress,
 } from '../types';
 
+import { PROJECT_FAULT_CASES, evaluateFaultDiagnosis, isEvidenceProbesMeasured } from '../data/projectFaultCases';
+import { LAB_GROUP, LABS, LAB_ADDITIONS } from '../data/engineeringLabs';
+
 export const STORAGE_KEY = 'cadence-hw-academy:progress:v1';
 export const RESUME_STORAGE_KEY = 'cadence-hw-academy:resume:v1';
 export const ROLLBACK_STORAGE_KEY = 'cadence-hw-academy:rollback:v1';
@@ -241,7 +244,12 @@ export function parseProgressBackup(rawText: string): BackupParseResult {
             error: `备份数据无效：projectStepStatus["${projectId}"]["${stepId}"] 必须为 read、guided 或 solo`,
           };
         }
-        cleanSteps[stepId] = st as StepProgressStatus;
+        // v48 appends new questions to these labs. Keep the old answers
+        // in their original slots, but ask the learner to finish the new ones.
+        const extended = projectId === LAB_GROUP && LAB_ADDITIONS.has(stepId);
+        const questions = extended ? LABS.find(lab => lab.id === stepId)?.checks : undefined;
+        cleanSteps[stepId] = st === 'guided' && questions && (labResponses?.[stepId]?.length ?? 0) < questions.length
+          ? 'read' : st as StepProgressStatus;
       }
       if (Object.keys(cleanSteps).length > 0) {
         projectStepStatus[projectId] = cleanSteps;
@@ -317,13 +325,26 @@ export function parseProgressBackup(rawText: string): BackupParseResult {
         }
         entryUpdatedAt = entry.updatedAt;
       }
+      // Re-evaluate legacy v46/v47 passes before removing unsupported selections.
+      // Dropping an unsafe choice must never convert an old failure into a pass.
+      const fc = PROJECT_FAULT_CASES.find(c => c.id === caseId);
+      const visible = new Set(revealedProbes);
+      const validPass = entry.passed && (!fc || evaluateFaultDiagnosis(fc, {
+        revealedProbes, selectedRootCause, selectedEvidence, selectedRepair,
+      }).passed);
+      if (fc && selectedEvidence) {
+        selectedEvidence = selectedEvidence.filter(id => {
+          const option = fc.evidenceItems.find(e => e.id === id);
+          return !!option && isEvidenceProbesMeasured(option, visible);
+        });
+      }
       faultTraining[caseId] = {
         revealedProbes,
         predictions,
         ...(selectedRootCause !== undefined ? { selectedRootCause } : {}),
         ...(selectedEvidence !== undefined ? { selectedEvidence } : {}),
         ...(selectedRepair !== undefined ? { selectedRepair } : {}),
-        passed: entry.passed,
+        passed: validPass,
         attempts: entry.attempts,
         ...(note !== undefined ? { note } : {}),
         ...(entryUpdatedAt !== undefined ? { updatedAt: entryUpdatedAt } : {}),

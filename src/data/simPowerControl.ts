@@ -218,9 +218,9 @@ const ldoParams: SimulationParam[] = [
   { key: 'vin', label: '输入电压 V_IN', unit: 'V', min: 2.5, max: 24, step: 0.1, initial: 5.0, hint: '压差越大散热越重，压差低于 V_DO 时退出稳压区。' },
   { key: 'voutSet', label: '目标输出 V_OUT(set)', unit: 'V', min: 1.2, max: 12, step: 0.1, initial: 3.3, hint: '固定或反馈分压设定的标称稳压值。' },
   { key: 'vdo', label: '满载压差 V_DO', unit: 'V', min: 0.05, max: 1.5, step: 0.05, initial: 0.35, hint: 'CMOS 低压差常见 0.15~0.35 V；经典 AMS1117 满载可达 1.2~1.3 V。' },
-  { key: 'iLoad', label: '稳态负载 I_LOAD', unit: 'A', min: 0.01, max: 1.5, step: 0.01, initial: 0.4, hint: '同时决定热功耗 P_D=(V_IN−V_OUT)·I 与是否触发限流。' },
-  { key: 'iStep', label: '瞬态阶跃 ΔI_STEP', unit: 'A', min: 0, max: 0.8, step: 0.05, initial: 0.3, hint: 't = 50 µs 突增负载，观察输出电容与 ESR 对下冲和振铃的影响。' },
-  { key: 'iLim', label: '内部限流 I_LIM', unit: 'A', min: 0.2, max: 2.0, step: 0.05, initial: 0.8, hint: '超过 I_LIM 进入恒流限幅，输出电压按负载电阻跌落。' },
+  { key: 'iLoad', label: '稳态负载 I_LOAD', unit: 'A', min: 0.01, max: 1.5, step: 0.01, initial: 0.4, hint: '目标电压下的名义负载电流。按等效电阻计算，输出电压下降时实际电流也会减小。' },
+  { key: 'iStep', label: '瞬态阶跃 ΔI_STEP', unit: 'A', min: 0, max: 0.8, step: 0.05, initial: 0.3, hint: 't = 50 µs 时名义需求增加 ΔI_STEP。观察实际电流变化及输出下冲与振铃。' },
+  { key: 'iLim', label: '内部限流 I_LIM', unit: 'A', min: 0.2, max: 2.0, step: 0.05, initial: 0.8, hint: '若压差不足，实际电流可能达不到 I_LIM。限流起作用时，输出电压为 I_LIM × R_LOAD。' },
   { key: 'thetaJa', label: '封装热阻 θ_JA', unit: '°C/W', min: 25, max: 220, step: 5, initial: 70, hint: 'SOT-23-5 约 180~220 °C/W，SOT-223 铺铜约 60~80 °C/W，TO-252 约 35~50 °C/W。' },
   { key: 'tAmb', label: '环境温度 T_A', unit: '°C', min: 15, max: 85, step: 5, initial: 30, hint: '密闭机箱内部往往比室温高 15~30 °C。' },
   { key: 'cout', label: '输出电容 C_OUT', unit: 'µF', min: 1, max: 100, step: 1, initial: 10, hint: '有效容值过小会加深阶跃下冲并破坏相位裕度。' },
@@ -243,30 +243,32 @@ function evaluateLdo(values: SimulationValues): SimulationResult {
   const classic1117 = Math.round(read('ldoType')) === 1;
 
   const iq = classic1117 ? 0.005 : 0.0001; // 5 mA vs 100 µA
-  const rLoadEq = vSet / Math.max(0.001, iLoad);
 
   const vOutForVin = (vInPt: number, currReq: number) => {
-    const iEff = Math.min(currReq, iLim);
-    const vdoEff = vdoMax * clamp(iEff / Math.max(0.1, iLim), 0.2, 1.0);
+    // The teaching model scales dropout with nominal demand, then solves the resistive load.
+    const rLoadEq = vSet / currReq;
+    const vdoEff = vdoMax * clamp(currReq / iLim, 0.2, 1.0);
     const vMaxPass = Math.max(0, vInPt - vdoEff);
-    const vLimited = currReq > iLim ? iLim * (vSet / currReq) : vSet;
+    const vLimited = iLim * rLoadEq;
+    const vOut = Math.min(vSet, vMaxPass, vLimited);
+    const inDropout = vMaxPass < Math.min(vSet, vLimited) - 1e-9;
+    const inLimit = !inDropout && vLimited < vSet - 1e-9;
+    const iActual = vOut / rLoadEq;
+    const pDiss = (vInPt - vOut) * iActual + vInPt * iq;
     return {
-      vOut: Math.min(vSet, vMaxPass, vLimited),
-      vdoEff,
-      iEff,
-      inDropout: vMaxPass < Math.min(vSet, vLimited) - 1e-4,
-      inLimit: currReq > iLim + 1e-6,
+      vOut, currReq, iActual, inDropout, inLimit,
+      headroom: vInPt - vSet - vdoEff,
+      pDiss,
+      tJ: tAmb + pDiss * thetaJa,
+      eff: vInPt > 0 ? 100 * vOut * iActual / (vInPt * (iActual + iq)) : 0,
     };
   };
 
   const dc = vOutForVin(vin, iLoad);
-  const iActual = dc.inDropout ? dc.vOut / rLoadEq : dc.iEff;
-  const pDiss = Math.max(0, (vin - dc.vOut) * iActual + vin * iq);
-  const tJ = tAmb + pDiss * thetaJa;
-  const eff = vin > 0 && iActual > 0 ? (dc.vOut * iActual) / (vin * (iActual + iq)) * 100 : 0;
-  const headroom = vin - vSet - dc.vdoEff;
-  const thermalWarn = tJ >= 125;
-  const thermalHot = tJ >= 105;
+  const dcStep = vOutForVin(vin, iLoad + iStep);
+  const maxTj = Math.max(dc.tJ, dcStep.tJ);
+  const maxPower = Math.max(dc.pDiss, dcStep.pDiss);
+  const thermalWarn = maxTj >= 125;
 
   // Stability check
   const esrTooLow = classic1117 && esr < 0.25;
@@ -286,8 +288,7 @@ function evaluateLdo(values: SimulationValues): SimulationResult {
   }
 
   // Transient load-step response (t in [0, 300 µs], step at 50 µs)
-  const dcStep = vOutForVin(vin, iLoad + iStep);
-  const effectiveDeltaI = Math.max(0, dcStep.iEff - iActual);
+  const effectiveDeltaI = Math.max(0, dcStep.iActual - dc.iActual);
   const C = coutUf * 1e-6;
   const wn = 2 * Math.PI * (classic1117 ? 32e3 : 55e3) / Math.sqrt(Math.max(0.25, coutUf / 10));
   let zeta = 0.72;
@@ -321,35 +322,66 @@ function evaluateLdo(values: SimulationValues): SimulationResult {
     transPts.push({ x: Number(tUs.toFixed(2)), y: v });
   }
   const droopMv = Math.max(0, (dc.vOut - minTrans) * 1000);
+  const anyLimit = dc.inLimit || dcStep.inLimit;
+  const anyDropout = dc.inDropout || dcStep.inDropout;
+  const vChangedOnStep = Math.abs(dc.vOut - dcStep.vOut) > 1e-3;
+  const efficiency = fmt(dc.eff, 1) + '%→' + fmt(dcStep.eff, 1) + '%';
 
-  const alert = dc.inDropout || dc.inLimit || thermalWarn || unstable;
-  const status = thermalWarn
-    ? '热关断风险：估算结温 T_J = ' + fmt(tJ, 1) + ' °C ≥ 125 °C，须降低压差/电流、改大散热铜皮或换 Buck！'
-    : esrTooLow
-      ? '经典 1117 环路振荡警告：ESR = ' + fmt(esr, 2) + ' Ω 过低（脱离 0.3~3 Ω 稳定窗），输出出现持续自激！'
-      : dc.inDropout
-        ? '压差不足（Dropout 区）：V_IN−V_OUT 低于 V_DO=' + fmt(dc.vdoEff, 2) + ' V，输出跌至 ' + fmt(dc.vOut, 2) + ' V。'
-        : dc.inLimit
-          ? '触发内部限流：需求电流超过 I_LIM=' + fmt(iLim, 2) + ' A，输出被压低至 ' + fmt(dc.vOut, 2) + ' V。'
-          : unstable
-            ? '输出电容参数越界（容值过小或 ESR 过高），阶跃振铃与跌落明显加剧。'
-            : 'LDO 稳定工作：V_OUT=' + fmt(dc.vOut, 2) + ' V，功耗 ' + fmt(pDiss, 3) + ' W，结温 ' + fmt(tJ, 1) + ' °C，效率 ' + fmt(eff, 1) + '%。';
+  const before = dc.inDropout ? '阶跃前压差不足' : dc.inLimit ? '阶跃前已限流' : '阶跃前稳压';
+  const after = dcStep.inDropout ? '阶跃后压差不足'
+    : dcStep.inLimit ? (dc.inLimit ? '阶跃后持续限流' : '阶跃后触发限流') : '阶跃后稳压';
+  const describe = (point: typeof dc) =>
+    '，V_OUT=' + fmt(point.vOut, 2) + ' V（需求 ' + fmt(point.currReq, 2) + ' A，实出 ' + fmt(point.iActual, 2) + ' A）';
+  const limitNote = anyLimit
+    ? '限流时 V_OUT = I_LIM × R_LOAD。'
+    : anyDropout
+      ? '压差不足时 V_OUT 受 V_IN − V_DO 限制，实际电流按 V_OUT / R_LOAD 计算，未限流。'
+      : '两段均稳压，未限流。';
+
+  const alert = anyDropout || anyLimit || thermalWarn || unstable;
+  const status = before + describe(dc) + ' → 50 µs ' + after + describe(dcStep) + '。'
+    + 'I_LIM=' + fmt(iLim, 2) + ' A' + (anyLimit ? '。' : '，未限流。') + '效率 ' + efficiency + '。'
+    + (thermalWarn ? '持续负载下估算稳态结温最高约 ' + fmt(maxTj, 1) + ' °C，存在热关断风险。' : '')
+    + (esrTooLow
+      ? '经典 1117 模型中 ESR 过低，输出持续振荡。'
+      : unstable ? '输出电容过小或 ESR 过高，阶跃振铃加剧。' : '');
 
   return {
     metrics: [
-      { label: '稳态输出 V_OUT', value: fmt(dc.vOut, 3) + ' V', detail: dc.inDropout ? '已进入压差区跟随 V_IN 下跌。' : dc.inLimit ? '处于恒流限幅塌陷态。' : '稳态锁定目标电压。', tone: dc.inDropout || dc.inLimit ? 'warn' : 'good' },
-      { label: '压差余量', value: fmt(headroom, 2) + ' V', detail: 'V_IN − V_SET − V_DO(eff)；小于 0 V 即跌出稳压区。', tone: headroom < 0.15 ? 'warn' : 'good' },
-      { label: '线性耗散 P_D / 效率', value: fmt(pDiss, 3) + ' W / ' + fmt(eff, 1) + '%', detail: 'P_D=(V_IN−V_OUT)·I + V_IN·I_Q；高压差下绝大部分能量转为热量。', tone: pDiss > 1.0 ? 'warn' : undefined },
-      { label: '估算结温 T_J', value: fmt(tJ, 1) + ' °C', detail: 'T_A + P_D × θ_JA（红线 125 °C，工程建议 < 105 °C）。', tone: thermalHot ? 'warn' : 'good' },
-      { label: '阶跃最大下冲', value: fmt(droopMv, 1) + ' mV', detail: 't=50 µs 突增 ΔI_STEP=' + fmt(iStep, 2) + ' A 时输出跌落幅度。', tone: droopMv > vSet * 60 ? 'warn' : undefined },
+      {
+        label: '阶跃前 / 后稳态 V_OUT',
+        value: vChangedOnStep ? fmt(dc.vOut, 2) + ' → ' + fmt(dcStep.vOut, 2) + ' V' : fmt(dc.vOut, 3) + ' V',
+        detail: '目标 ' + fmt(vSet, 2) + ' V。' + before + '，' + after + '。'
+          + '相对目标的压差余量 ' + fmt(dc.headroom, 2) + '→' + fmt(dcStep.headroom, 2) + ' V。',
+        tone: anyDropout || anyLimit ? 'warn' : 'good',
+      },
+      {
+        label: '需求 / 实际电流 (前→后)',
+        value: '需 ' + fmt(iLoad, 2) + '→' + fmt(dcStep.currReq, 2) + ' A / 实 ' + fmt(dc.iActual, 2) + '→' + fmt(dcStep.iActual, 2) + ' A',
+        detail: 'I_LIM=' + fmt(iLim, 2) + ' A。' + limitNote,
+        tone: anyLimit || Math.min(dc.headroom, dcStep.headroom) < 0.15 ? 'warn' : 'good',
+      },
+      {
+        label: '线性耗散 P_D / 效率 (前→后)',
+        value: fmt(dc.pDiss, 3) + '→' + fmt(dcStep.pDiss, 3) + ' W / ' + efficiency,
+        detail: '按实出电流计算。P_D=(V_IN−V_OUT)·I_OUT + V_IN·I_Q，效率为输出功率与输入功率之比。',
+        tone: maxPower > 1.0 ? 'warn' : undefined,
+      },
+      {
+        label: '估算稳态结温 T_J (前→后)',
+        value: fmt(dc.tJ, 1) + ' → ' + fmt(dcStep.tJ, 1) + ' °C',
+        detail: '分别按持续负载估算 T_A + P_D × θ_JA。125 °C 为教学警戒线，实际保护阈值请查数据手册。',
+        tone: maxTj >= 105 ? 'warn' : 'good',
+      },
+      { label: '50 µs 阶跃最大下冲', value: fmt(droopMv, 1) + ' mV', detail: 't=50 µs 突增 ΔI_STEP=' + fmt(iStep, 2) + ' A 时输出最低点相对阶跃前的跌落。', tone: droopMv > vSet * 60 || anyLimit ? 'warn' : undefined },
       { label: '环路稳定判定', value: unstable ? '不稳定/欠阻尼' : '稳定 (ζ≈' + fmt(zeta, 2) + ')', detail: classic1117 ? '1117 架构要求 ≥10 µF 且 ESR ∈ [0.25, 3.5] Ω。' : 'CMOS 架构兼容低 ESR 陶瓷电容（要求 ≥2.2 µF）。', tone: unstable ? 'warn' : 'good' },
     ],
     plots: [
       {
-        title: 'LDO 直流输入扫描（压差区 → 稳压区）',
+        title: 'LDO 直流输入扫描（阶跃前负载）',
         xLabel: '输入电压 V_IN', xUnit: 'V', yUnit: 'V',
         series: [
-          { label: '实测 V_OUT', color: 'green', points: sweepPts },
+          { label: '计算 V_OUT', color: 'green', points: sweepPts },
           { label: '设定 V_OUT(set)', color: 'blue', points: targetPts },
         ],
       },
@@ -360,18 +392,19 @@ function evaluateLdo(values: SimulationValues): SimulationResult {
       },
     ],
     explanations: [
-      'LDO 是串联线性调整管，输入电流近似等于输出电流，因此压差 (V_IN − V_OUT) 全部化作热量 P_D ≈ (V_IN − V_OUT) × I_LOAD。12 V 直接线性降 3.3 V @ 0.4 A 时耗散高达 3.5 W，绝大多数贴片封装都会热关断。',
-      '压差余量 V_IN − V_SET 必须大于满载最大 V_DO（并扣减前级纹波谷底与电源容差）；锂电 3.7 V 转 3.3 V 绝不能用 V_DO≈1.2 V 的 AMS1117，必须用低压差 CMOS LDO。',
+      '阶跃前后各用一个等效电阻 R_LOAD = V_SET / 名义需求电流。实际输出取目标电压、调整管可提供的电压和限流对应电压三者中的最低值。若 V_IN − V_DO 低于 I_LIM × R_LOAD，电流就达不到限流值。',
+      '串联调整管的耗散约为 (V_IN − V_OUT) × I_OUT。12 V 降至 3.3 V、实出 0.4 A 时约为 3.5 W。需结合封装热阻、铺铜和环境温度评估过热风险。',
+      '压差余量 = V_IN − V_SET − V_DO。设计时用纹波谷底处的最低输入和满载最大压差验算。例如 3.7 V 转 3.3 V 仅有 0.4 V 可用，满载需要 1.2 V 压差的器件无法稳压。',
       '经典 NPN/PNP LDO（如 1117）依赖输出电容的 ESR 零点抵消主极点，误用 0.02 Ω 超低 ESR 陶瓷电容会丧失相位裕度引发持续高频振荡；现代“Ceramic Stable”CMOS LDO 已内部补偿，但仍要求最小有效容值（考虑直流偏压）。',
     ],
     labels: {
       vin: fmt(vin, 1) + ' V',
-      vout: fmt(dc.vOut, 2) + ' V',
-      pd: fmt(pDiss, 2) + ' W',
-      tj: fmt(tJ, 0) + ' °C',
+      vout: vChangedOnStep ? fmt(dc.vOut, 2) + '→' + fmt(dcStep.vOut, 2) + 'V' : fmt(dc.vOut, 2) + ' V',
+      pd: fmt(maxPower, 2) + ' W',
+      tj: fmt(maxTj, 0) + ' °C',
       cout: fmt(coutUf, 0) + ' µF',
       esr: fmt(esr, 2) + ' Ω',
-      iload: fmt(iActual, 2) + ' A',
+      iload: fmt(dc.iActual, 2) + '→' + fmt(dcStep.iActual, 2) + (anyLimit ? 'A(限)' : ' A'),
     },
     status,
     alert,
@@ -588,19 +621,24 @@ function evaluatePmosHighside(values: SimulationValues): SimulationResult {
   const rdsOn = 0.025; // 25 mΩ ohmic region
   const vGsMax = 20.0; // Oxide breakdown limit
   const vfBody = 0.7;
+  const rReturn = 0.5; // Ω, external series resistance in the backfeed loop, outside the PMOS
+  const rBody = 0.15; // Ω, linearized diode slope for backfeed
 
   // Determine source reference node and body diode conduction
-  let backfeed = false;
-  let reverseBlocked = false;
-  let reverseFail = false;
+  let backfeed = false; // Body diode reverse backfeed (S-in D-out with V_OUT_EXT > V_IN + V_F)
+  let reverseBlocked = false; // Negative V_IN blocked by D-in S-out (no external output source)
+  let reverseFail = false; // Negative V_IN shorted to load via body diode in S-in D-out
+  const revExtHigher = orientRev && vOutExt > 0 && vOutExt > Math.max(vin, 0);
 
   // First evaluate static Source potential & body diode polarity
   // Orientation 0 (S=IN, D=OUT, body D->S = OUT->IN):
   //   - Backfeed if vOutExt > vin + vfBody
   //   - Reverse input if vin < -vfBody (0V load drives body D->S into negative input!)
   // Orientation 1 (D=IN, S=OUT, body D->S = IN->OUT):
-  //   - Reverse input if vin < 0 and vOutExt === 0: body reverse biased -> blocked!
-  //   - Normal vin > vfBody: body conducts first lifting S to vin - vfBody, then channel takes over
+  //   - Reverse input if vin < 0 and vOutExt === 0: body reverse biased -> blocked, output 0 V!
+  //   - External output source vOutExt > max(vin, 0): S is held at vOutExt! Body diode D->S is reverse biased,
+  //     so if V_GS=0 (EN=0) reverse current is 0 A (blocked) while output stays LIVE at vOutExt;
+  //     if V_GS < -V_th (channel ON), ohmic channel conducts reverse current from V_OUT back into V_IN!
   if (!orientRev) {
     if (vOutExt > 0 && vOutExt > vin + vfBody) {
       backfeed = true;
@@ -608,7 +646,7 @@ function evaluatePmosHighside(values: SimulationValues): SimulationResult {
       reverseFail = true;
     }
   } else {
-    if (vin <= 0 && vOutExt <= 0) {
+    if (vin < 0 && vOutExt <= 0) {
       reverseBlocked = true;
     }
   }
@@ -658,6 +696,8 @@ function evaluatePmosHighside(values: SimulationValues): SimulationResult {
   let steadyVout = 0;
   let steadyI = 0;
   let steadyPwr = 0;
+  let steadyGch = 0;
+  let steadyBodyOn = false;
   const N = 200;
 
   for (let i = 0; i <= N; i++) {
@@ -668,18 +708,35 @@ function evaluatePmosHighside(values: SimulationValues): SimulationResult {
     let vOut = 0;
     let iMos = 0;
     let vDsAbs = 0;
+    let bodyOn = false;
 
     if (reverseBlocked) {
       vOut = 0;
       iMos = 0;
       vDsAbs = Math.abs(vin);
     } else if (backfeed) {
-      // Output external source backfeeds input through body diode (or open channel)
-      const rBack = gCh > 0 ? 1 / (gCh + 1 / 0.15) : 0.15;
-      const drop = gCh > 1 / 0.2 ? (vOutExt - vin) / (1 + 1 / (gCh * 1)) : vfBody;
+      // Channel and body diode share V_DS. Only the package drop contributes to P_MOS.
+      const delta = vOutExt - vin;
+      const channelOnlyDrop = delta / (1 + rReturn * gCh);
+      bodyOn = channelOnlyDrop > vfBody;
+      vDsAbs = bodyOn
+        ? (delta + rReturn * vfBody / rBody) / (1 + rReturn * (gCh + 1 / rBody))
+        : channelOnlyDrop;
       vOut = vOutExt;
-      iMos = Math.max(0, (vOutExt - Math.max(vin, 0) - Math.min(vfBody, drop)) / Math.max(0.5, rBack + 0.5));
-      vDsAbs = Math.max(0, vOutExt - vin);
+      iMos = (delta - vDsAbs) / rReturn;
+    } else if (revExtHigher) {
+      // D-in S-out with external output source higher than VIN:
+      // S = VOUT is held at vOutExt; body diode D(VIN)->S(VOUT) is reverse-biased!
+      // Reverse current flows ONLY if V_GS < -V_th opens the ohmic channel.
+      vOut = vOutExt;
+      if (gCh > 0) {
+        const rCh = 1 / gCh;
+        iMos = (vOutExt - vin) / (rCh + rReturn);
+        vDsAbs = iMos * rCh;
+      } else {
+        iMos = 0;
+        vDsAbs = vOutExt - vin;
+      }
     } else if (reverseFail) {
       // S-in D-out with negative VIN: body diode conducts from GND load into negative VIN!
       vOut = Math.min(0, vin + vfBody);
@@ -687,10 +744,10 @@ function evaluatePmosHighside(values: SimulationValues): SimulationResult {
       vDsAbs = vfBody;
     } else if (!orientRev) {
       // Normal high-side switch (S=VIN, D=VOUT)
-      if (gCh > 0) {
+      if (gCh > 0 && vin > vOutExt) {
         const rCh = 1 / gCh;
         iMos = vin / (rLoad + rCh);
-        vOut = iMos * rLoad;
+        vOut = Math.max(vOutExt, iMos * rLoad);
         vDsAbs = Math.abs(vin - vOut);
       } else {
         vOut = vOutExt;
@@ -698,18 +755,26 @@ function evaluatePmosHighside(values: SimulationValues): SimulationResult {
         vDsAbs = Math.abs(vin - vOut);
       }
     } else {
-      // Reverse-protection orientation (D=VIN, S=VOUT): body conducts in parallel with channel
-      const iBody = Math.max(0, (vin - vfBody) / rLoad);
-      const rCh = gCh > 0 ? 1 / gCh : 1e9;
-      const iCh = vin / (rLoad + rCh);
-      if (iCh >= iBody) {
-        iMos = iCh;
-        vOut = iCh * rLoad;
-        vDsAbs = Math.abs(vin - vOut);
+      // Reverse-protection orientation (D=VIN, S=VOUT) with vin >= 0 and vin >= vOutExt
+      if (vin <= 0 && vOutExt <= 0) {
+        vOut = 0;
+        iMos = 0;
+        vDsAbs = 0;
       } else {
-        iMos = iBody;
-        vOut = Math.max(0, vin - vfBody);
-        vDsAbs = vfBody;
+        const vBodyOut = Math.max(vOutExt, vin - vfBody);
+        const iBody = vin > vOutExt + vfBody ? vBodyOut / rLoad : 0;
+        const rCh = gCh > 0 ? 1 / gCh : 1e9;
+        const iCh = gCh > 0 && vin > vOutExt ? vin / (rLoad + rCh) : 0;
+        if (iCh >= iBody && gCh > 0) {
+          iMos = iCh;
+          vOut = Math.max(vOutExt, iCh * rLoad);
+          vDsAbs = Math.abs(vin - vOut);
+        } else {
+          iMos = iBody;
+          bodyOn = iBody > 0;
+          vOut = vBodyOut;
+          vDsAbs = iBody > 0 ? vfBody : Math.abs(vin - vOut);
+        }
       }
     }
 
@@ -719,6 +784,8 @@ function evaluatePmosHighside(values: SimulationValues): SimulationResult {
       steadyVout = vOut;
       steadyI = iMos;
       steadyPwr = pMos;
+      steadyGch = gCh;
+      steadyBodyOn = bodyOn;
     }
     const x = Number(tMs.toFixed(3));
     vgsPts.push({ x, y: vgs });
@@ -728,53 +795,97 @@ function evaluatePmosHighside(values: SimulationValues): SimulationResult {
   }
 
   const absVgsSteady = Math.abs(vGsSteady);
+  const channelBackfeed = (revExtHigher || backfeed) && steadyGch > 0;
+  const backfeedPath = steadyBodyOn ? (channelBackfeed ? '沟道和体二极管' : '体二极管 D→S') : '沟道';
+  const extEnergizedBlocked = revExtHigher && steadyGch === 0;
+  const forwardBodyCantOff = orientRev && !revExtHigher && driveMode === 2 && vin > vfBody;
+  const outEnergized = Math.abs(steadyVout) > 0.05;
+
   const regionLabel = reverseBlocked
     ? '反接阻断（体二极管反偏，沟道截止）'
     : backfeed
-      ? '体二极管反向倒灌（失控！）'
-      : reverseFail
-        ? '反接直通失效（接法错，体二极管导通！）'
-        : driveMode === 2
-          ? '截止关断（V_GS=0 V）'
-          : absVgsSteady >= vOhmic
-            ? '欧姆区低阻导通'
-            : absVgsSteady > vTh
-              ? '未充分增强（高阻过渡发热区）'
-              : '未开启（仅体二极管或截止）';
+      ? backfeedPath + '反向倒灌'
+      : channelBackfeed
+        ? '沟道导通反向倒灌（体管虽反偏但沟道双向导通！）'
+        : extEnergizedBlocked
+          ? '截止关断（反向电流已阻断，输出由外源带电）'
+          : reverseFail
+            ? '反接直通失效（接法错，体二极管导通！）'
+            : forwardBodyCantOff
+              ? '沟道关断但体二极管直通（D进S出无法关断正向电！）'
+              : driveMode === 2
+                ? '截止关断（V_GS=0 V）'
+                : absVgsSteady >= vOhmic
+                  ? '欧姆区低阻导通'
+                  : absVgsSteady > vTh
+                    ? '未充分增强（高阻过渡发热区）'
+                    : '未开启（无偏置截止或仅体二极管）';
 
   const bodyState = backfeed
-    ? 'D→S 正偏倒灌入电源（单管无法阻断）'
+    ? steadyBodyOn ? 'D→S 正偏倒灌入电源（单管无法阻断）' : '沟道旁路，D→S 压差未达 0.7 V'
     : reverseFail
       ? 'D→S 正偏导通（反接保护彻底失效）'
       : reverseBlocked
         ? 'D→S 反偏阻断（成功防反接）'
-        : orientRev && absVgsSteady < vOhmic && vin > vfBody
-          ? 'D→S 持续承担主电流（约 0.7 V 发热！）'
-          : orientRev
-            ? '上电预充后被低阻沟道旁路'
-            : '正常反偏截止';
+        : revExtHigher
+          ? 'D→S 反偏截止（V_OUT > V_IN，体二极管不导通）'
+          : orientRev && vin <= vfBody
+            ? '无正向偏置截止（V_IN ≤ 0.7 V，体二极管未导通）'
+            : orientRev && steadyBodyOn
+              ? 'D→S 正偏持续导通（约 0.7 V 压降发热，未被沟道旁路！）'
+              : orientRev
+                ? steadyI > 0 ? '沟道旁路，D→S 压差未达 0.7 V' : 'D→S 未达正向压降，体二极管截止'
+                : '正常反偏截止';
 
-  const alert = oxideOverstress || gpioBackfeedTrap || backfeed || reverseFail || (driveMode !== 2 && !reverseBlocked && absVgsSteady < vOhmic);
+  const currentFlowNote = backfeed || channelBackfeed
+    ? '输出端带电 ' + fmt(steadyVout, 2) + ' V，反向倒灌 ' + fmt(steadyI, 2) + ' A 流向输入端！'
+    : extEnergizedBlocked
+      ? '输出端由外部源维持 ' + fmt(steadyVout, 2) + ' V 带电；反向回流 0.00 A 已阻断。'
+      : reverseFail
+        ? '输出端被拉至 ' + fmt(steadyVout, 2) + ' V，反接电流 ' + fmt(steadyI, 2) + ' A 灌入负输入！'
+        : steadyI > 1e-3
+          ? '输出端带电 ' + fmt(steadyVout, 2) + ' V，正向电流 ' + fmt(steadyI, 2) + ' A 流向负载。'
+          : outEnergized
+            ? '输出端带电 ' + fmt(steadyVout, 2) + ' V，经 PMOS 电流 0.00 A。'
+            : '输出端 0.00 V 不带电，经 PMOS 电流 0.00 A。';
+
+  const alert =
+    oxideOverstress ||
+    gpioBackfeedTrap ||
+    backfeed ||
+    channelBackfeed ||
+    reverseFail ||
+    forwardBodyCantOff ||
+    (driveMode !== 2 && !reverseBlocked && !revExtHigher && !(orientRev && vin <= 0) && absVgsSteady < vOhmic);
+
   const status = oxideOverstress
     ? '栅氧击穿风险：|V_GS|=' + fmt(absVgsSteady, 1) + ' V 超出 ±20 V 极限（请加 10~12 V 稳压管或重算分压）！'
     : gpioBackfeedTrap
-      ? '3.3 V GPIO 直连陷阱：源极在 ' + fmt(vSRef, 1) + ' V，GPIO 即使输出 3.3 V 仍有 V_GS=' + fmt(vGsSteady, 1) + ' V 关不断且高压倒灌 MCU！'
+      ? '3.3 V GPIO 直连陷阱：源极 S 在 ' + fmt(vSRef, 1) + ' V，GPIO 即使输出 3.3 V 仍有 V_GS=' + fmt(vGsSteady, 1) + ' V 关不断（' + currentFlowNote + '）且高压倒灌 MCU！'
       : backfeed
-        ? '输出倒灌警告：外部 V_OUT=' + fmt(vOutExt, 1) + ' V 高于 V_IN，电流经体二极管 D→S 反向灌回电源（需改背靠背双 PMOS）！'
-        : reverseFail
-          ? '防反接失效：S 进 D 出接法在反接 V_IN=' + fmt(vin, 1) + ' V 时经体二极管直通负载（防反接须用 D 进 S 出）！'
-          : reverseBlocked
-            ? '防反接成功：D 进 S 出接法下体二极管反偏、V_GS=0 V，后级安全维持 0 V。'
-            : '稳态 ' + regionLabel + '：V_GS=' + fmt(vGsSteady, 2) + ' V，V_OUT=' + fmt(steadyVout, 2) + ' V，稳态损耗 ' + fmt(steadyPwr, 3) + ' W。';
+        ? '输出倒灌警告：S 进 D 出下外部 V_OUT=' + fmt(vOutExt, 1) + ' V 高于 V_IN，电流经' + backfeedPath + '反向灌回输入端（' + currentFlowNote + ' 需改背靠背双 PMOS）！'
+        : channelBackfeed
+          ? '沟道反向倒灌警告：D 进 S 出虽使体二极管 D→S 反偏，但驱动仍保持 V_GS=' + fmt(vGsSteady, 1) + ' V 开启欧姆沟道，外部源 ' + fmt(vOutExt, 1) + ' V 经沟道反向倒灌 ' + fmt(steadyI, 2) + ' A 回输入端（理想二极管控制器须在 V_OUT>V_IN 时立刻撤栅压）！'
+          : extEnergizedBlocked
+            ? '反向回流已阻断（注意输出端仍带电）。D 进 S 出，' + (driveMode === 2 ? 'EN=0，上拉跟随右侧源极 S，' : '') + 'V_GS=' + fmt(vGsSteady, 2) + ' V，沟道截止且体二极管 D→S 反偏，反向电流 0.00 A。输出母线仍由外部源维持 ' + fmt(steadyVout, 2) + ' V 带电！'
+            : forwardBodyCantOff
+              ? '无法关断正向供电：D 进 S 出在 EN=0（V_GS=0 V）时沟道虽关，但正向电流仍经体二极管 D→S 流向负载（V_OUT=' + fmt(steadyVout, 2) + ' V，发热 ' + fmt(steadyPwr, 2) + ' W）！'
+              : reverseFail
+                ? '防反接失效：S 进 D 出接法在反接 V_IN=' + fmt(vin, 1) + ' V 时经体二极管直通负载（防反接须用 D 进 S 出）！'
+                : reverseBlocked
+                  ? '防反接成功：D 进 S 出接法下体二极管反偏、V_GS=0 V，反向电流 0.00 A，后级安全维持 0 V 不带电。'
+                  : '稳态 ' + regionLabel + '：V_GS=' + fmt(vGsSteady, 2) + ' V，' + currentFlowNote + ' 稳态损耗 ' + fmt(steadyPwr, 3) + ' W。';
 
   return {
     metrics: [
-      { label: '源极参考 V_GS', value: fmt(vGsSteady, 2) + ' V', detail: 'V_GS = V_G − V_S（PMOS 需负 V_GS 才导通，|V_GS|≤20 V）。', tone: oxideOverstress || gpioBackfeedTrap ? 'warn' : 'good' },
-      { label: '沟道工作区', value: regionLabel, detail: '完全开关需进入低阻欧姆区（非 MOSFET 恒流饱和区）。', tone: alert ? 'warn' : 'good' },
-      { label: '体二极管状态', value: bodyState, detail: '所有分立 PMOS 体二极管均由漏极 D 指向源极 S。', tone: backfeed || reverseFail ? 'warn' : 'good' },
-      { label: '稳态输出 / 电流', value: fmt(steadyVout, 2) + ' V / ' + fmt(steadyI, 2) + ' A', detail: '欧姆区压降仅 I×25 mΩ；体二极管导通压降约 0.7 V。' },
+      { label: '源极参考 V_GS', value: fmt(vGsSteady, 2) + ' V', detail: 'V_S=' + fmt(vSRef, 2) + ' V（随接法跟随源极），V_GS = V_G − V_S。', tone: oxideOverstress || gpioBackfeedTrap ? 'warn' : 'good' },
+      { label: '沟道工作区', value: regionLabel, detail: '完全开关需进入低阻欧姆区；沟道开启后可双向导通电流。', tone: alert ? 'warn' : 'good' },
+      { label: '体二极管状态', value: bodyState, detail: '所有分立 PMOS 体二极管均由漏极 D 指向源极 S。', tone: backfeed || reverseFail || forwardBodyCantOff ? 'warn' : 'good' },
+      { label: '稳态输出 / 电流', value: fmt(steadyVout, 2) + ' V / ' + fmt(steadyI, 2) + ' A', detail: currentFlowNote, tone: backfeed || channelBackfeed || reverseFail ? 'warn' : undefined },
       { label: '栅极常数 τ_G', value: fmt(tauS * 1000, 2) + ' ms', detail: '(R_PU∥R_G)×C_GS；决定开通缓启动时间。' },
-      { label: '过渡峰值 / 稳态损耗', value: fmt(peakPwr, 2) + ' W / ' + fmt(steadyPwr, 3) + ' W', detail: '缓启动越慢，过渡期高 V_DS·I_D 脉冲能量越大，须核对 SOA。', tone: peakPwr > 15 || steadyPwr > 1.0 ? 'warn' : undefined },
+      { label: '过渡峰值 / 稳态损耗', value: fmt(peakPwr, 2) + ' W / ' + fmt(steadyPwr, 3) + ' W', detail: backfeed || channelBackfeed
+        ? '仅计 PMOS 损耗。假设倒灌回路外部串阻 ' + rReturn + ' Ω，另耗散 ' + fmt(steadyI ** 2 * rReturn, 2) + ' W。'
+        : '缓启动越慢，过渡期高 V_DS·I_D 脉冲能量越大，须核对 SOA。', tone: peakPwr > 15 || steadyPwr > 1.0 ? 'warn' : undefined },
     ],
     plots: [
       {
@@ -854,7 +965,11 @@ function evaluatePowerSeq(values: SimulationValues): SimulationResult {
   let pg1 = false, pg2 = false, pg3 = false;
 
   let tReady1 = NaN, tReady2 = NaN, tReady3 = NaN;
+  let peakV1 = 0, peakV2 = 0, peakV3 = 0;
+  let peakEn2 = 0, peakEn3 = 0;
   let maxOffReverseDelta = 0;
+  let observedLowCore = false;
+  let sysPgWasHigh = false;
   let orderViolation = false;
   let uvTriggered = false;
 
@@ -878,6 +993,7 @@ function evaluatePowerSeq(values: SimulationValues): SimulationResult {
     pg1 = pg1 ? v1 >= v1Set * pgFall : v1 >= v1Set * pgRise;
     pg2 = pg2 ? v2 >= v2Set * pgFall : v2 >= v2Set * pgRise;
     pg3 = pg3 ? v3 >= v3Set * pgFall : v3 >= v3Set * pgRise;
+    if (pg1 && pg2 && pg3) sysPgWasHigh = true;
 
     if (pg1 && Number.isNaN(tReady1)) tReady1 = t;
     if (pg2 && Number.isNaN(tReady2)) tReady2 = t;
@@ -923,11 +1039,17 @@ function evaluatePowerSeq(values: SimulationValues): SimulationResult {
       v3 = Math.max(0, v3 - (v3 / tauDis3) * dt);
     }
 
+    if (v1 > peakV1) peakV1 = v1;
+    if (v2 > peakV2) peakV2 = v2;
+    if (v3 > peakV3) peakV3 = v3;
+    if (en2 > peakEn2) peakEn2 = en2;
+    if (en3 > peakEn3) peakEn3 = en3;
+
     // Check sequencing violations
     if (t < tOff && v3 > v3Set * 0.5 && v1 < v1Set * 0.85) orderViolation = true;
-    if (t >= tOff) {
-      const revDelta = v3 - v1;
-      if (revDelta > maxOffReverseDelta && v1 < v1Set * 0.3) maxOffReverseDelta = revDelta;
+    if (t >= tOff && v1 < v1Set * 0.3) {
+      observedLowCore = true;
+      maxOffReverseDelta = Math.max(maxOffReverseDelta, v3 - v1);
     }
 
     if (i % 2 === 0) {
@@ -944,27 +1066,40 @@ function evaluatePowerSeq(values: SimulationValues): SimulationResult {
   const dt12 = Number.isFinite(tReady1) && Number.isFinite(tReady2) ? tReady2 - tReady1 : NaN;
   const dt23 = Number.isFinite(tReady2) && Number.isFinite(tReady3) ? tReady3 - tReady2 : NaN;
   const offBackfeedWarn = maxOffReverseDelta > 1.0;
-  const lockedDown = Number.isNaN(tReady2) || Number.isNaN(tReady3);
+  // 1% denotes the plotting window's settling criterion, not a real device's safe restart threshold.
+  const residual = Math.max(v1 / v1Set, v2 / v2Set, v3 / v3Set) > 0.01;
+  const residualText = fmt(tTotal, 0) + ' ms 窗口末三轨残压分别为 ' + [v1, v2, v3].map(v => fmt(v, 2) + ' V').join(' / ') + '。';
+  const sysPgHigh = pg1 && pg2 && pg3;
+  const pg1PullupMissing = fault === 1;
+  const incompleteStartup = !pg1PullupMissing && (Number.isNaN(tReady1) || Number.isNaN(tReady2) || Number.isNaN(tReady3));
 
-  const alert = lockedDown || orderViolation || uvTriggered || offBackfeedWarn;
-  const status = fault === 1 || lockedDown
-    ? '级联锁死（模拟 PGOOD1 上拉缺失）：EN2 恒为 0 V，Rail 2 与 Rail 3 全部无法上电，SYS_PG=0！'
-    : orderViolation
-      ? '上电时序违例：跳过联锁后轻载 Rail 3 早于重载 Rail 1 达标，存在跨轨寄生二极管倒灌闩锁风险！'
-      : uvTriggered
-        ? '运行中欠压联动：t=22 ms Rail 2 跌落触发 PGOOD2 拉低，级联迅速关断 Rail 3 与 SYS_PG 保护后级。'
-        : offBackfeedWarn
-          ? '掉电倒灌风险（模拟 Rail 3 慢泄放）：Rail 1 已归零但 Rail 3 仍滞留 ' + fmt(maxOffReverseDelta, 2) + ' V，须加主动泄放开关！'
-          : '顺上逆下时序正常：Rail1→2 间隔 ' + fmt(dt12, 2) + ' ms，Rail2→3 间隔 ' + fmt(dt23, 2) + ' ms，掉电安全归零。';
+  const r1ReadyText = Number.isFinite(tReady1) ? fmt(tReady1, 1) + ' ms' : '未达标(峰 ' + fmt(peakV1, 2) + 'V)';
+  const r2ReadyText = Number.isFinite(tReady2) ? fmt(tReady2, 1) + ' ms' : '未达标(EN2峰 ' + fmt(peakEn2, 2) + 'V)';
+  const r3ReadyText = Number.isFinite(tReady3) ? fmt(tReady3, 1) + ' ms' : '未达标(EN3峰 ' + fmt(peakEn3, 2) + 'V)';
+
+  const alert = pg1PullupMissing || incompleteStartup || orderViolation || uvTriggered || offBackfeedWarn || residual;
+  const status = pg1PullupMissing
+    ? '级联锁死（模拟 PGOOD1 上拉缺失）：Rail 1 已于 ' + r1ReadyText + ' 达标，但开漏 PGOOD1 无上拉使 EN2 恒为 0.00 V，Rail 2 / Rail 3 无法启动，SYS_PG=0！'
+    : incompleteStartup
+      ? '提前关机未跑完级联（t_OFF=' + fmt(tOff, 0) + ' ms 早于全轨达标）：Rail 1 ' + r1ReadyText + '、Rail 2 ' + r2ReadyText + '、Rail 3 ' + r3ReadyText + '（非上拉缺失，EN2 峰值已达 ' + fmt(peakEn2, 2) + ' V；请推迟 t_OFF 或减小 t_SS/RC 延时）！'
+      : orderViolation
+        ? '上电时序违例：跳过联锁后轻载 Rail 3 早于重载 Rail 1 达标，存在跨轨寄生二极管倒灌闩锁风险！'
+        : uvTriggered
+          ? '运行中欠压联动：t=22 ms Rail 2 跌落触发 PGOOD2 拉低，级联迅速关断 Rail 3 与 SYS_PG 保护后级。'
+          : offBackfeedWarn
+            ? '掉电倒灌风险。Rail 1 低于标称值 30% 后，最大逆差 V3−V1 达 ' + fmt(maxOffReverseDelta, 2) + ' V。' + residualText
+            : residual
+              ? '掉电观测未完成。' + residualText + '至少一轨仍高于标称值的 1%，请延长观测并核对芯片允许的重上电残压。'
+              : '顺上逆下时序正常：R1 ' + r1ReadyText + ' → R2 ' + r2ReadyText + '（+' + fmt(dt12, 2) + ' ms）→ R3 ' + r3ReadyText + '（+' + fmt(dt23, 2) + ' ms），窗口末三轨均已降至标称值的 1% 以内。';
 
   return {
     metrics: [
-      { label: 'Rail 1→2 达标间隔', value: Number.isFinite(dt12) ? fmt(dt12, 2) + ' ms' : '未就绪', detail: '含 RC1 充电至 1.2 V 延时 + Rail 2 软启动。', tone: !Number.isFinite(dt12) || dt12 <= 0 ? 'warn' : 'good' },
-      { label: 'Rail 2→3 达标间隔', value: Number.isFinite(dt23) ? fmt(dt23, 2) + ' ms' : '未就绪', detail: '含 RC2 充电至 1.2 V 延时 + Rail 3 软启动。', tone: !Number.isFinite(dt23) || dt23 <= 0 ? 'warn' : 'good' },
-      { label: '上电顺序判定', value: lockedDown ? '链条锁死' : orderViolation ? '次序倒置!' : '1 → 2 → 3 达标', detail: '内核轨须早于辅助与 I/O 轨达标，禁止 I/O 抢跑。', tone: lockedDown || orderViolation ? 'warn' : 'good' },
-      { label: '全轨总就绪时刻', value: Number.isFinite(tReady3) ? fmt(tReady3, 2) + ' ms' : '未完成', detail: '系统复位芯片释放时间必须晚于此值。' },
-      { label: '掉电最大逆差 (V3−V1)', value: fmt(maxOffReverseDelta, 2) + ' V', detail: '当 Rail 1 跌至 30% 以下时 Rail 3 残留压差，建议 < 1.0 V。', tone: offBackfeedWarn ? 'warn' : 'good' },
-      { label: 'SYS_PG 状态', value: alert ? '异常 / 保护拉低' : '全部达标拉高', detail: '仅三轨全部满足 PGOOD 门限时释放系统复位。', tone: alert ? 'warn' : 'good' },
+      { label: 'Rail 1→2 达标间隔', value: Number.isFinite(dt12) ? fmt(dt12, 2) + ' ms' : '未就绪', detail: 'R1: ' + r1ReadyText + ' → R2: ' + r2ReadyText + '（含 RC1 充电至 1.2 V + 软启动）。', tone: !Number.isFinite(dt12) || dt12 <= 0 ? 'warn' : 'good' },
+      { label: 'Rail 2→3 达标间隔', value: Number.isFinite(dt23) ? fmt(dt23, 2) + ' ms' : '未就绪', detail: 'R2: ' + r2ReadyText + ' → R3: ' + r3ReadyText + '（含 RC2 充电至 1.2 V + 软启动）。', tone: !Number.isFinite(dt23) || dt23 <= 0 ? 'warn' : 'good' },
+      { label: '上电顺序判定', value: pg1PullupMissing ? '链条锁死 (EN2=0V)' : incompleteStartup ? '提前关断未完成' : orderViolation ? '次序倒置!' : '1 → 2 → 3 达标', detail: pg1PullupMissing ? '证据：Rail 1 达标而 EN2 全程 0 V。' : incompleteStartup ? '证据：EN2 已充电爬升，因 t_OFF 过早中断后续级联。' : '内核轨须早于辅助与 I/O 轨达标，禁止 I/O 抢跑。', tone: pg1PullupMissing || incompleteStartup || orderViolation ? 'warn' : 'good' },
+      { label: '各轨达标时刻 (R1/2/3)', value: Number.isFinite(tReady3) ? fmt(tReady1, 1) + ' / ' + fmt(tReady2, 1) + ' / ' + fmt(tReady3, 1) + ' ms' : r1ReadyText + ' · ' + r2ReadyText + ' · ' + r3ReadyText, detail: '系统复位释放须晚于各轨全部达标的时刻，并满足芯片要求的复位延时。', tone: Number.isFinite(tReady3) ? undefined : 'warn' },
+      { label: '掉电最大逆差 (V3−V1)', value: observedLowCore ? fmt(maxOffReverseDelta, 2) + ' V' : '未观测到判定区间', detail: '仅统计 Rail 1 低于标称值 30% 后的正逆差。' + residualText, tone: offBackfeedWarn || residual ? 'warn' : 'good' },
+      { label: 'SYS_PG 状态', value: sysPgHigh ? '窗口末仍为高' : sysPgWasHigh ? '曾拉高，窗口末为低' : '全程为低', detail: 'SYS_PG 反映三轨是否同时达标，不能单凭它判断上电次序或掉电残压。', tone: !sysPgWasHigh || sysPgHigh ? 'warn' : 'good' },
     ],
     plots: [
       {
@@ -998,7 +1133,7 @@ function evaluatePowerSeq(values: SimulationValues): SimulationResult {
       v3: fmt(v3Set, 1) + ' V',
       rc1: fault === 1 ? 'PG1漏上拉!' : 'τ=' + fmt(rc1, 1) + ' ms',
       rc2: 'τ=' + fmt(rc2, 1) + ' ms',
-      pg: alert ? '异常/封锁' : 'SYS_PG OK',
+      pg: sysPgHigh ? 'PG 高' : sysPgWasHigh ? 'PG 曾高' : 'PG 恒低',
     },
     status,
     alert,
@@ -1044,17 +1179,17 @@ export const POWER_CONTROL_SIMULATIONS: SimulationModel[] = [
     lessonIds: ['s0-3'],
     parameters: ldoParams,
     presets: [
-      { label: '5V→3.3V CMOS 稳健态', values: {}, note: '现代陶瓷稳定 CMOS LDO，压差与结温均留足安全裕量。' },
+      { label: '5V→3.3V CMOS 稳压', values: {}, note: '阶跃前后均稳压。持续带载 0.7 A 时估算结温约 113 °C，需核对散热余量。' },
       { label: '经典 1117 误用 MLCC 振荡（模拟）', values: { ldoType: 1, vdo: 1.2, cout: 22, esr: 0.02 }, note: '模拟 AMS1117 换用 20 mΩ 超低 ESR 陶瓷电容跌出稳定窗引发持续自激。' },
-      { label: '12V→3.3V 高压差过热（模拟）', values: { vin: 12, voutSet: 3.3, iLoad: 0.4, thetaJa: 70 }, note: '高压差线性降压耗散 3.5 W，结温突破 270 °C 触发热关断。' },
+      { label: '12V→3.3V 高压差过热（模拟）', values: { vin: 12, voutSet: 3.3, iLoad: 0.4, thetaJa: 70 }, note: '仅阶跃前就耗散约 3.5 W。忽略保护估算的稳态结温超过 270 °C，有热关断风险。' },
       { label: '锂电 3.5V 压差不足（Dropout）', values: { vin: 3.5, voutSet: 3.3, vdo: 0.5, iLoad: 0.4 }, note: '输入低于 V_SET + V_DO，调整管全开仍无法稳住 3.3 V。' },
       { label: '过载触及内部限流', values: { iLoad: 1.1, iLim: 0.8 }, note: '需求 1.1 A 超出 0.8 A 限流门限，输出按等效负载阻值塌陷。' },
     ],
-    scope: '稳态压差/热阻集总模型结合二阶线性负载阶跃近似，揭示压差、热耗、限流与 ESR 稳定窗机理；实际 PSRR、热关断迟滞与真实极点分布请查阅具体 LDO 数据手册。',
+    scope: '等效阻性负载与二阶阶跃近似。按名义需求电流与限流值之比估算 V_DO，取满载压差的 20%～100%。结温为持续负载的稳态估算，未模拟热关断动作。实际 PSRR、保护阈值和环路稳定性请查器件数据手册。',
     formula: [
-      'V_OUT = min(V_SET , V_IN − V_DO(I) , I_LIM × R_LOAD)',
+      'V_OUT = min(V_SET , max(0, V_IN − V_DO) , I_LIM × R_LOAD)，I_OUT = V_OUT / R_LOAD',
       'P_D = (V_IN − V_OUT) × I_OUT + V_IN × I_Q',
-      'T_J = T_A + P_D × θ_JA < T_J(max) (典型 125 °C)',
+      'T_J = T_A + P_D × θ_JA（教学警戒线 125 °C）',
       'ESR 零点 f_z = 1 / (2π · ESR · C_OUT)',
     ],
     benchCheck: '核对散热片 TAB 电气归属后限流上电，依次核查输入最低谷底、输出直流精度、满载红外壳温，并用短地弹簧 AC 耦合在轻载和重载下确认无周期振荡。',
@@ -1105,7 +1240,7 @@ export const POWER_CONTROL_SIMULATIONS: SimulationModel[] = [
       { label: 'D进S出正确防反接（−24V）', values: { vin: -24, orientation: 1, driveMode: 0 }, note: '倒置接法反接 −24 V 时体二极管反偏、V_GS=0，后级安全归零。' },
       { label: '漏装稳压管栅氧超压（模拟）', values: { vin: 24, rPull: 180, rDrive: 20, vZener: 0 }, note: '分压达 −21.6 V 超出 ±20 V 栅氧极限。' },
     ],
-    scope: '源极参考分段沟道电导 + 理想 0.7 V 体二极管教学模型（显式区分欧姆区低阻导通与未充分增强过渡区）；真实开关米勒平台与单脉冲 SOA 请查具体 PMOS 数据手册。',
+    scope: '源极参考分段沟道电导与 0.7 V 体二极管教学模型。外源倒灌时假设回路外部串阻 0.5 Ω、体二极管斜率电阻 0.15 Ω，PMOS 功耗不含外部串阻。实际电流取决于回路阻抗和电源限流，米勒平台与单脉冲 SOA 请查具体器件数据手册。',
     formula: [
       'V_GS = V_G − V_S （PMOS 导通须 V_GS < −V_th，低阻开关须充分增强进入欧姆区）',
       'τ_G = (R_PU ∥ R_G) × C_GS ； 稳态钳位 |V_GS| = min(V_Z , V_S · R_PU / (R_PU + R_G))',

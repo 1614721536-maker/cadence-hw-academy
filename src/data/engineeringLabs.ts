@@ -325,6 +325,13 @@ export const LABS: Lab[] = [
   ...ATE_DIGITAL_LABS,
 ];
 
+// Existing answers stay in their original positions. A v47 pass needs the extra checks.
+export const LAB_ADDITIONS = new Map([
+  ['ate-dps-sense', '单侧感测线开路'],
+  ['ate-4q-pmu', '第二象限功耗'],
+  ['ate-digital-vector', '保持时间和波形格式'],
+]);
+
 export const labById = (id?: string) => LABS.find(lab => lab.id === id) ?? LABS[0];
 
 export const WORKBENCH_NAV_LABELS: Record<string, string> = {

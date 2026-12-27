@@ -21,6 +21,9 @@ export interface FaultEvidenceItem {
   id: string;
   text: string;
   required: boolean;
+  forbidden?: boolean;
+  requiredProbes?: string[];
+  unmeasuredLabel?: string;
   note: string;
 }
 
@@ -126,7 +129,7 @@ export const PROJECT_FAULT_CASES: ProjectFaultCase[] = [
         predictChoices: ['约 3.30 V', '约 5.00 V', '约 1.20 V'],
         expectedNormalChoice: 0,
         normalBaseline: '3.31 V（反面正常时也应 3.31 V）',
-        simulatedReading: '反面插入时 0.00 V（属原边失电的下游连带表现）',
+        simulatedReading: '反面插入时 0.00 V',
         diagnosticValue: 'low',
         readingInterpretation: '原边入口 VBUS 都未建立时去查副边电源属于低价值下游测点，不能定位入口故障根因。',
       },
@@ -141,10 +144,39 @@ export const PROJECT_FAULT_CASES: ProjectFaultCase[] = [
     rootCauseExplanation:
       'C-to-C 线内部仅有一根 CC 芯线随插头翻转切换接入母座 A5(CC1) 或 B5(CC2)。R_CC2 开路使 B 面缺少 5.1 kΩ 下拉，Source 端判定未接入受电设备而保持 VBUS=0 V。',
     evidenceItems: [
-      { id: 'e1', text: 'TP1 正面插接 5.00 V、翻转 180° 后跌为 0.00 V（上游未开放 VBUS）', required: true, note: '明确区分“未得电”与“有电不枚举”。' },
-      { id: 'e2', text: '断电测 CC1 对地 5.11 kΩ 正常，而 CC2 对地呈 OL 开路', required: true, note: '直接锁定 B 面配置通道 Rd 支路开路。' },
-      { id: 'e3', text: 'F1 冷态导通 0.28 Ω 与 D± 二极管档正常，排除共用保险丝与 ESD 击穿', required: false, note: '有价值的辅助排除证据，非强制必选但逻辑严谨。' },
-      { id: 'e4', text: '反面插接时副边 VDD2 测得 0.00 V 证明隔离电源 U3 损坏', required: false, note: '错误归因！原边 VBUS=0 V 时副边必然为 0 V，不能证明 U3 损坏。' },
+      {
+        id: 'e1',
+        text: 'TP1 正面插接 5.00 V、翻转 180° 后跌为 0.00 V（上游未开放 VBUS）',
+        required: true,
+        requiredProbes: ['tp1-both'],
+        unmeasuredLabel: 'TP1 (VBUS_RAW) 正反两面插接直流电压对比（需先测该点才展示读数并勾选）',
+        note: '明确区分“未得电”与“有电不枚举”。',
+      },
+      {
+        id: 'e2',
+        text: '断电测 CC1 对地 5.11 kΩ 正常，而 CC2 对地呈 OL 开路',
+        required: true,
+        requiredProbes: ['cc1-cc2-res'],
+        unmeasuredLabel: 'J1.A5 (CC1) 与 J1.B5 (CC2) 断电对地阻值实测（需先测该点才展示读数并勾选）',
+        note: '直接锁定 B 面配置通道 Rd 支路开路。',
+      },
+      {
+        id: 'e3',
+        text: 'F1 冷态导通 0.28 Ω 与 D± 二极管档正常，排除共用保险丝与 ESD 击穿',
+        required: false,
+        requiredProbes: ['f1-cont', 'dp-dn-diode'],
+        unmeasuredLabel: 'F1 冷态导通与 D+/D− 二极管压降排除记录（需先测这两点才展示读数）',
+        note: '有价值的辅助排除证据，非强制必选但逻辑严谨。',
+      },
+      {
+        id: 'e4',
+        text: '反面插接时副边 VDD2 测得 0.00 V 证明隔离电源 U3 损坏',
+        required: false,
+        forbidden: true,
+        requiredProbes: ['vdd2-iso'],
+        unmeasuredLabel: '仅凭反面插接时副边无供电就断定隔离电源 U3 损坏',
+        note: '错误归因！原边 VBUS=0 V 时副边必然为 0 V，不能证明 U3 损坏。',
+      },
     ],
     repairOptions: [
       { label: '直接用飞线把 CC1 与 CC2 短接共用 R_CC1，省去 B 面电阻', wrongFeedback: '违背 USB-C 规范！两根 CC 误并会导致带 E-Marker 线缆被误判为调试附件或拒绝供电，必须各用独立 5.1 kΩ！' },
@@ -250,10 +282,39 @@ export const PROJECT_FAULT_CASES: ProjectFaultCase[] = [
     rootCauseExplanation:
       'CP2102N 依赖 VBUS 检测脚（TP3）识别 USB 主机接入；R_TOP 开路使 TP3 被 47.5 kΩ 下臂稳拉至 0.00 V，芯片保持未连接挂起态不启用 D+ 内部上拉，主机自然完全不枚举。',
     evidenceItems: [
-      { id: 'e1', text: 'TP1 = 5.00 V、TP2 = 4.94 V、VDD = 3.31 V、RSTb = 3.30 V（芯片已正常上电复位）', required: true, note: '排除供电与复位链路故障。' },
-      { id: 'e2', text: '上电测 TP3 = 0.00 V（远低于正常分压 3.41 V）', required: true, note: '揭示 VBUS 插入检测支路失灵。' },
-      { id: 'e3', text: '断电测 TP1↔TP3 为 OL 开路，而 TP3↔GND_USB 为正常 47.4 kΩ', required: true, note: '彻底区分“上臂开路”与“下臂/引脚对地短路”。' },
-      { id: 'e4', text: '副边 5V_ISO = 5.06 V 提示隔离器芯片损坏', required: false, note: '无关推理，5V_ISO 正常且不影响原边 USB 枚举。' },
+      {
+        id: 'e1',
+        text: 'TP1 = 5.00 V、TP2 = 4.94 V、VDD = 3.31 V、RSTb = 3.30 V（芯片已正常上电复位）',
+        required: true,
+        requiredProbes: ['tp1-tp2', 'vdd-rstb'],
+        unmeasuredLabel: 'TP1/TP2 入口供电与 U1.VDD/RSTb 复位电平核查（需先测这两组点才展示读数）',
+        note: '排除供电与复位链路故障。',
+      },
+      {
+        id: 'e2',
+        text: '上电测 TP3 = 0.00 V（远低于正常分压 3.41 V）',
+        required: true,
+        requiredProbes: ['tp3-vbus'],
+        unmeasuredLabel: 'TP3 (VBUS_SENSE 分压中点) 上电直流读数（需先测该点才展示读数）',
+        note: '揭示 VBUS 插入检测支路失灵。',
+      },
+      {
+        id: 'e3',
+        text: '断电测 TP1↔TP3 为 OL 开路，而 TP3↔GND_USB 为正常 47.4 kΩ',
+        required: true,
+        requiredProbes: ['divider-res'],
+        unmeasuredLabel: '断电测 TP1↔TP3 与 TP3↔GND_USB 上下臂阻值（需先测该点才展示读数）',
+        note: '彻底区分“上臂开路”与“下臂/引脚对地短路”。',
+      },
+      {
+        id: 'e4',
+        text: '副边 5V_ISO = 5.06 V 提示隔离器芯片损坏',
+        required: false,
+        forbidden: true,
+        requiredProbes: ['v5-iso'],
+        unmeasuredLabel: '用副边 5V_ISO 供电读数推断原边 USB 无法枚举是隔离器损坏',
+        note: '无关推理，5V_ISO 正常且不影响原边 USB 枚举。',
+      },
     ],
     repairOptions: [
       { label: '用 0 Ω 电阻直接把 TP1 短接到 TP3 绕过分压网络', wrongFeedback: '危险违规！TP3 直连 5 V 超过 CP2102N VBUS 脚绝对最大额定值（VIO + 2.5 V 在掉电态等边界有击穿风险，手册明确要求 22.1k/47.5k 分压）！' },
@@ -344,7 +405,7 @@ export const PROJECT_FAULT_CASES: ProjectFaultCase[] = [
         predictChoices: ['与 3V3_ISO 脚导通（<0.5 Ω），与 5V_ISO 脚断开（OL）', '三脚全部短接在一起', '中脚与两侧均断开 OL'],
         expectedNormalChoice: 0,
         normalBaseline: '中脚↔3V3_ISO = 0.05 Ω，中脚↔5V_ISO = OL',
-        simulatedReading: '中脚↔3V3_ISO = OL；中脚↔5V_ISO = OL（跳帽缺失/接触不良！）',
+        simulatedReading: '中脚↔3V3_ISO = OL；中脚↔5V_ISO = OL',
         diagnosticValue: 'high',
         readingInterpretation: '彻底闭环确认：JP1 未插跳帽（或跳帽内部弹片失效），导致两路副边电源都未送进 U2.VDD2！',
       },
@@ -359,10 +420,37 @@ export const PROJECT_FAULT_CASES: ProjectFaultCase[] = [
     rootCauseExplanation:
       '数字隔离器 ADuM1201 的副边解码与输出级完全依赖 VDD2 供电；3V3_ISO 与 5V_ISO 虽已正常建立，但 JP1 未将中脚 VCC_IO 接通任一轨，导致 VDD2 = 0.00 V、整条副边收发静默。',
     evidenceItems: [
-      { id: 'e1', text: '对 GND_ISO 测得 5V_ISO = 5.06 V、3V3_ISO = 3.31 V 均正常', required: true, note: '证明隔离供电与 LDO 均工作正常。' },
-      { id: 'e2', text: 'U2.VDD2 (VCC_IO) 实测 0.00 V，且断电测 JP1 中脚与两侧电源脚均呈 OL', required: true, note: '直接定界在 JP1 电平选择跳线断路。' },
-      { id: 'e3', text: '原边 TXD_PRI 可抓到正常 115200 bit/s 波形且 R_TX/R_RX 约 100 Ω 完好', required: false, note: '有力排除原边发数与排针串阻故障。' },
-      { id: 'e4', text: '把原边 3V3_USB 直接飞线连到副边 VDD2 即可判断隔离器好坏', required: false, note: '严重违背隔离原则！跨隔离带连线会彻底摧毁电气隔离。' },
+      {
+        id: 'e1',
+        text: '对 GND_ISO 测得 5V_ISO = 5.06 V、3V3_ISO = 3.31 V 均正常',
+        required: true,
+        requiredProbes: ['iso-rails'],
+        unmeasuredLabel: '副边 5V_ISO 与 3V3_ISO 对 GND_ISO 供电核查（需先测该点才展示读数）',
+        note: '证明隔离供电与 LDO 均工作正常。',
+      },
+      {
+        id: 'e2',
+        text: 'U2.VDD2 (VCC_IO) 实测 0.00 V，且断电测 JP1 中脚与两侧电源脚均呈 OL',
+        required: true,
+        requiredProbes: ['vdd2-pin', 'jp1-cont'],
+        unmeasuredLabel: '隔离器副边 U2.VDD2 供电与 JP1 三针跳线断电通断核查（需先测这两点才展示读数）',
+        note: '直接定界在 JP1 电平选择跳线断路。',
+      },
+      {
+        id: 'e3',
+        text: '原边 TXD_PRI 可抓到正常 115200 bit/s 波形且 R_TX/R_RX 约 100 Ω 完好',
+        required: false,
+        requiredProbes: ['txd-pri-wave', 'rtx-rrx'],
+        unmeasuredLabel: '原边 TXD_PRI 发数波形与副边串阻 R_TX/R_RX 阻值核查（需先测这两点才展示读数）',
+        note: '有力排除原边发数与排针串阻故障。',
+      },
+      {
+        id: 'e4',
+        text: '把原边 3V3_USB 直接飞线连到副边 VDD2 即可判断隔离器好坏',
+        required: false,
+        forbidden: true,
+        note: '严重违背隔离原则！跨隔离带连线会彻底摧毁电气隔离。',
+      },
     ],
     repairOptions: [
       { label: '不断电直接插上跳帽把 3V3_ISO、VCC_IO、5V_ISO 三脚全部短接提高余量', wrongFeedback: '严重错误！同时短接 3V3_ISO 与 5V_ISO 会引发两电源轨对冲烧毁 U4 LDO！且换档前须断电放电。' },
@@ -444,7 +532,7 @@ export const PROJECT_FAULT_CASES: ProjectFaultCase[] = [
         predictChoices: ['约 0.1 µF 低 ESR 陶瓷自举电容（不可对地连接）', '一颗 0.1 µF 接向 GND_PWR 的滤波电容', '100 kΩ 电阻'],
         expectedNormalChoice: 0,
         normalBaseline: '约 100 nF 有效容值，焊盘导通良好',
-        simulatedReading: '电桥测量仅 < 5 pF（一端虚焊开路，电容未真正接入 BOOT↔PH 回路！）',
+        simulatedReading: '电桥测量仅 < 5 pF',
         diagnosticValue: 'high',
         readingInterpretation: '实锤落地！BOOT 与 PH 间自举电容虚焊开路，仅靠芯片内部寄生电容微弱耦合，空载勉强维持，一加载 0.6 A 高边管即失驱动进入高阻发热区。',
       },
@@ -472,10 +560,37 @@ export const PROJECT_FAULT_CASES: ProjectFaultCase[] = [
     rootCauseExplanation:
       '高边 NMOS 的源极随开关节点 PH 浮升至接近 24 V，必须依赖 BOOT↔PH 间的 0.1 µF 自举电容提供高于 PH 约 5~6 V 的栅极驱动；C_BST 开路后高边管在带载时无法进入低阻欧姆区，产生巨大 V_DS 压降与剧烈发热。',
     evidenceItems: [
-      { id: 'e1', text: '空载 4.98 V 正常、仅 0.6 A 轻中载即跌至 3.15 V 且 U1 迅速发烫（且 24V_BUS = 23.85 V 未塌陷）', required: true, note: '锁定问题在 U1 内部高边导通损耗而非上游供电或反馈静态比例。' },
-      { id: 'e2', text: '加载时模拟差分读数 V(BOOT−PH) 跌破 2.2 V，PH 高电平拖尾仅 17.5 V', required: true, note: '证明高边 NMOS 栅源驱动严重不足，未能进入低阻欧姆区。' },
-      { id: 'e3', text: '断电测 BOOT↔PH 间容值 < 5 pF（虚焊开路），同时 D_FW 与反馈阻值均完好', required: true, note: '无源复测直接钉死故障元件位置。' },
-      { id: 'e4', text: '把台架输入电压从 24 V 调高到 36 V 即可补足高边压降', required: false, note: '危险！TPS54331 绝对最大额定值仅 30 V，加 36 V 会立即击穿芯片！' },
+      {
+        id: 'e1',
+        text: '空载 4.98 V 正常、仅 0.6 A 轻中载即跌至 3.15 V 且 U1 迅速发烫（且 24V_BUS = 23.85 V 未塌陷）',
+        required: true,
+        requiredProbes: ['vin-24v'],
+        unmeasuredLabel: '加载 0.6 A 时 U1.VIN (24V_BUS) 与 EN 供电稳定性核查（需先测该点才展示读数）',
+        note: '锁定问题在 U1 内部高边导通损耗而非上游供电或反馈静态比例。',
+      },
+      {
+        id: 'e2',
+        text: '加载时模拟差分读数 V(BOOT−PH) 跌破 2.2 V，PH 高电平拖尾仅 17.5 V',
+        required: true,
+        requiredProbes: ['boot-ph'],
+        unmeasuredLabel: 'U1.BOOT 相对 U1.PH 浮动驱动压差记录（需先测该点才展示读数）',
+        note: '证明高边 NMOS 栅源驱动严重不足，未能进入低阻欧姆区。',
+      },
+      {
+        id: 'e3',
+        text: '断电测 BOOT↔PH 间容值 < 5 pF（虚焊开路），同时 D_FW 与反馈阻值均完好',
+        required: true,
+        requiredProbes: ['cbst-inspect', 'dfw-diode', 'fb-check'],
+        unmeasuredLabel: '断电核查 BOOT↔PH 自举电容、续流管 D_FW 与反馈分压阻值（需先测这三点才展示读数）',
+        note: '无源复测直接钉死故障元件位置。',
+      },
+      {
+        id: 'e4',
+        text: '把台架输入电压从 24 V 调高到 36 V 即可补足高边压降',
+        required: false,
+        forbidden: true,
+        note: '危险！TPS54331 绝对最大额定值仅 30 V，36 V 已超过绝对最大额定值，有损坏风险，禁止这样测试。',
+      },
     ],
     repairOptions: [
       { label: '把自举电容改接到 U1.BOOT 与 GND_PWR 之间增强滤波', wrongFeedback: '致命原理错误！自举电容一端必须接随 PH 浮动的节点，接地后彻底丧失浮升能力。' },
@@ -553,7 +668,7 @@ export const PROJECT_FAULT_CASES: ProjectFaultCase[] = [
         predictChoices: ['约 33 Ω（22–33 Ω 范围）', '约 12.1 kΩ', '开路 OL'],
         expectedNormalChoice: 0,
         normalBaseline: '33.0 Ω',
-        simulatedReading: 'OL（电阻本体裂纹/开路 > 20 MΩ！）',
+        simulatedReading: 'OL（> 20 MΩ）',
         diagnosticValue: 'high',
         readingInterpretation: '实锤定位：33 Ω 串联阻尼电阻开路，切断了 50 MHz 参考时钟通道。',
       },
@@ -581,10 +696,37 @@ export const PROJECT_FAULT_CASES: ProjectFaultCase[] = [
     rootCauseExplanation:
       'LAN8720A 的管理口 MDIO 仅靠 MCU 输出的 MDC 时钟即可工作，因此读 ID 正常并不代表 50 MHz RMII 主时钟到达！R_CLK 开路使 PHY 失去 50 MHz 参考时钟，物理层与 RMII 均无法建链。',
     evidenceItems: [
-      { id: 'e1', text: 'VDDCR = 1.21 V 且 MDIO 读 ID 正常，证明 PHY 核心供电与管理口完好', required: true, note: '缩小排查范围至高速时钟与 MDI 模拟链路。' },
-      { id: 'e2', text: '10X 探头测时钟源输出有 50.00 MHz 方波，而串阻后端 U4.REF_CLK 为 0.00 V 直线', required: true, note: '跨器件前后对比直接框死断路点。' },
-      { id: 'e3', text: '断电测源端串阻 R_CLK 呈 OL 开路，同时 R_PHYBIAS (12.11 kΩ) 与 R_MDI (49.9 Ω ×4) 均正常', required: true, note: '无源测量锁定元凶并排除其他常见百兆不建链原因。' },
-      { id: 'e4', text: 'MDIO 能读到芯片 ID 说明 PHY 50 MHz 主时钟一定工作正常', required: false, note: '经典误区！MDIO 使用独立低速 MDC 时钟，与 50 MHz REF_CLK 互相独立。' },
+      {
+        id: 'e1',
+        text: 'VDDCR = 1.21 V 且 MDIO 读 ID 正常，证明 PHY 核心供电与管理口完好',
+        required: true,
+        requiredProbes: ['phy-vddcr'],
+        unmeasuredLabel: 'LAN8720A 内部核压脚 VDDCR 与 3V3_SYS 供电核查（需先测该点才展示读数）',
+        note: '缩小排查范围至高速时钟与 MDI 模拟链路。',
+      },
+      {
+        id: 'e2',
+        text: '10X 探头测时钟源输出有 50.00 MHz 方波，而串阻后端 U4.REF_CLK 为 0.00 V 直线',
+        required: true,
+        requiredProbes: ['refclk-ends'],
+        unmeasuredLabel: '50 MHz 时钟源出口与 U4.REF_CLK 接收端波形对比（需先测该点才展示读数）',
+        note: '跨器件前后对比直接框死断路点。',
+      },
+      {
+        id: 'e3',
+        text: '断电测源端串阻 R_CLK 呈 OL 开路，同时 R_PHYBIAS (12.11 kΩ) 与 R_MDI (49.9 Ω ×4) 均正常',
+        required: true,
+        requiredProbes: ['rclk-ohm', 'rbias-res', 'rmdi-res'],
+        unmeasuredLabel: '断电核查源端串阻 R_CLK、RBIAS 偏置与 MDI 端接阻值（需先测这三点才展示读数）',
+        note: '无源测量锁定元凶并排除其他常见百兆不建链原因。',
+      },
+      {
+        id: 'e4',
+        text: 'MDIO 能读到芯片 ID 说明 PHY 50 MHz 主时钟一定工作正常',
+        required: false,
+        forbidden: true,
+        note: '经典误区！MDIO 使用独立低速 MDC 时钟，与 50 MHz REF_CLK 互相独立。',
+      },
     ],
     repairOptions: [
       { label: '直接用锡珠把串阻焊盘短接成 0 Ω，越低阻力信号越好', wrongFeedback: '不规范！50 MHz 高速时钟直连 0 Ω 失去源端阻尼匹配，极易在接收端产生剧烈过冲与回勾导致丢包或 EMI 超标。' },
@@ -649,7 +791,7 @@ export const PROJECT_FAULT_CASES: ProjectFaultCase[] = [
         predictChoices: ['约 10 kΩ（确保复位高阻期可靠拉低接收）', '0 Ω 硬接地（永远不许发送）', '开路 OL（靠悬空自动判断）'],
         expectedNormalChoice: 0,
         normalBaseline: '10.0 kΩ',
-        simulatedReading: 'OL（> 5 MΩ，下拉焊盘空焊漏贴！）',
+        simulatedReading: 'OL（> 5 MΩ）',
         diagnosticValue: 'high',
         readingInterpretation: '实锤定界：10 kΩ 下拉电阻漏贴，叠加收发器输入内部微弱上拉/浮空感应使 DE 长期被抬高至逻辑 1！',
       },
@@ -690,10 +832,37 @@ export const PROJECT_FAULT_CASES: ProjectFaultCase[] = [
     rootCauseExplanation:
       '半双工 RS485 同一时刻只允许一个节点拉高 DE 发送；R_DE 10 kΩ 下拉漏装后，MCU 复位或高阻态期间 DE/RE 被浮空抬升至逻辑高，ADM2483 持续强驱 A−B = +3.80 V 霸占整条共享总线，导致全网瘫痪。',
     evidenceItems: [
-      { id: 'e1', text: '本板独立上电空闲态测得 V_AB = +3.80 V 强驱动输出（未释放总线）', required: true, note: '一眼区分“霸占总线强驱”与“TVS 对地短路拉死”。' },
-      { id: 'e2', text: '原边 U5.DE/RE 复位与空闲期实测 2.85–3.15 V 高电平，且断电对地呈 OL 漏装下拉', required: true, note: '精准定位根因至 R_DE 下拉缺失。' },
-      { id: 'e3', text: 'D_SM712 与 PTC_485 断电检查完好，排除防雷保护件击穿', required: false, note: '严谨的排除项证据。' },
-      { id: 'e4', text: '把 GND 与 GND_485 短接在一起以降低 DE 浮空电平', required: false, note: '严重违规！跨接两地彻底摧毁工业 RS485 隔离屏障。' },
+      {
+        id: 'e1',
+        text: '本板独立上电空闲态测得 V_AB = +3.80 V 强驱动输出（未释放总线）',
+        required: true,
+        requiredProbes: ['bus-vab-idle'],
+        unmeasuredLabel: '拔离总线仅本板上电空闲态副边 A−B 差分电压核查（需先测该点才展示读数）',
+        note: '一眼区分“霸占总线强驱”与“TVS 对地短路拉死”。',
+      },
+      {
+        id: 'e2',
+        text: '原边 U5.DE/RE 复位与空闲期实测 2.85–3.15 V 高电平，且断电对地呈 OL 漏装下拉',
+        required: true,
+        requiredProbes: ['de-re-pin', 'rde-res'],
+        unmeasuredLabel: '原边 U5.DE/RE 方向控制脚电平与断电对地阻值核查（需先测这两点才展示读数）',
+        note: '精准定位根因至 R_DE 下拉缺失。',
+      },
+      {
+        id: 'e3',
+        text: 'D_SM712 与 PTC_485 断电检查完好，排除防雷保护件击穿',
+        required: false,
+        requiredProbes: ['sm712-diode'],
+        unmeasuredLabel: '总线保护管 D_SM712 与 PTC_485 断电通断核查（需先测该点才展示读数）',
+        note: '严谨的排除项证据。',
+      },
+      {
+        id: 'e4',
+        text: '把 GND 与 GND_485 短接在一起以降低 DE 浮空电平',
+        required: false,
+        forbidden: true,
+        note: '严重违规！跨接两地彻底摧毁工业 RS485 隔离屏障。',
+      },
     ],
     repairOptions: [
       { label: '在总线上加装两颗 100 Ω 强偏置电阻压制本板输出', wrongFeedback: '治标不治本且过重加载总线，本板发射级依然在硬顶总线发热冲突！' },
@@ -762,7 +931,7 @@ export const PROJECT_FAULT_CASES: ProjectFaultCase[] = [
         predictChoices: ['约 33 Ω（匹配 50 Ω 传输线消除反射）', '0 Ω 跨接电阻', '4.7 kΩ 上拉'],
         expectedNormalChoice: 0,
         normalBaseline: '33.0 Ω',
-        simulatedReading: '0.04 Ω（BOM/贴片错料，误贴成 0 Ω 电阻！）',
+        simulatedReading: '0.04 Ω',
         diagnosticValue: 'high',
         readingInterpretation: '根因锁定！33 Ω 源端匹配电阻错贴为 0 Ω，约 55 mm 长的 50 Ω 配置时钟线末端开路全反射叠加，诱发严重回勾导致位流移位 CRC 失败。',
       },
@@ -803,10 +972,37 @@ export const PROJECT_FAULT_CASES: ProjectFaultCase[] = [
     rootCauseExplanation:
       '高速 FPGA 配置时钟驱动边沿极陡（< 1 ns），失去 33 Ω 源端串联匹配后，50 Ω 传输线发生剧烈反射并在 Flash 接收端形成跨越逻辑门槛的非单调回勾，触发双时钟采样移位并引发 CRC_ERROR。',
     evidenceItems: [
-      { id: 'e1', text: 'CONFIG STATUS 报 MODE=001、INIT_B 中途拉低、CRC_ERROR=1、DONE=0（排除了模式错误与空白镜像）', required: true, note: '明确问题出在传输过程中的位流采样错位。' },
-      { id: 'e2', text: 'Flash 端 U4.CLK 实测出现 4.4 V 过冲及 1.5 V 逻辑门槛附近的非单调回勾台阶', required: true, note: '高速信号完整性铁证。' },
-      { id: 'e3', text: '断电复测 U3.CCLK 源端串阻实为 0.04 Ω 错料（设计要求 33 Ω）', required: true, note: '无源复测钉死 SMT 贴片错料根因。' },
-      { id: 'e4', text: '只需把 Flash 芯片换成更低速的旧批次即可忽略时钟回勾', required: false, note: '错误！时钟过冲与非单调回勾由发送端边沿速度与未匹配走线决定，换 Flash 无法消除反射！' },
+      {
+        id: 'e1',
+        text: 'CONFIG STATUS 报 MODE=001、INIT_B 中途拉低、CRC_ERROR=1、DONE=0（排除了模式错误与空白镜像）',
+        required: true,
+        requiredProbes: ['cfg-status'],
+        unmeasuredLabel: 'JTAG 读取 FPGA CONFIG STATUS 寄存器及 MODE[2:0] 记录（需先读取该项才展示结果）',
+        note: '明确问题出在传输过程中的位流采样错位。',
+      },
+      {
+        id: 'e2',
+        text: 'Flash 端 U4.CLK 实测出现 4.4 V 过冲及 1.5 V 逻辑门槛附近的非单调回勾台阶',
+        required: true,
+        requiredProbes: ['cclk-flash-end'],
+        unmeasuredLabel: 'Flash 接收端 (U4.CLK) 上电配置时钟边沿波形核查（需先测该点才展示读数）',
+        note: '高速信号完整性铁证。',
+      },
+      {
+        id: 'e3',
+        text: '断电复测 U3.CCLK 源端串阻实为 0.04 Ω 错料（设计要求 33 Ω）',
+        required: true,
+        requiredProbes: ['rcclk-res'],
+        unmeasuredLabel: '断电核查 FPGA CCLK 输出串联匹配电阻阻值（需先测该点才展示读数）',
+        note: '无源复测钉死 SMT 贴片错料根因。',
+      },
+      {
+        id: 'e4',
+        text: '只需把 Flash 芯片换成更低速的旧批次即可忽略时钟回勾',
+        required: false,
+        forbidden: true,
+        note: '错误！时钟过冲与非单调回勾由发送端边沿速度与未匹配走线决定，换 Flash 无法消除反射！',
+      },
     ],
     repairOptions: [
       { label: '在 Vivado 比特流设置里关闭 CRC 校验强行让 DONE 拉高', wrongFeedback: '极度危险！关闭 CRC 只会让错位损坏的逻辑强行加载进 FPGA，可能引起 IO 冲突或误动作烧板！' },
@@ -871,7 +1067,7 @@ export const PROJECT_FAULT_CASES: ProjectFaultCase[] = [
         predictChoices: ['断电无输入时：正常常闭输出闭合、常开输出开路；可配合丝印核对型号与通断真值表', '9 路无论通断输入都必须全开路', '直接永久拆除异常路 0 Ω 电阻即可开机'],
         expectedNormalChoice: 0,
         normalBaseline: '无 LED 电流时：Ch1~Ch5 (1-Form-B) 输出低阻闭合；Ch6~Ch9 (1-Form-A) 输出高阻开路',
-        simulatedReading: '无源复核发现：Ch4（设计为常闭支路）无输入时输出竟呈高阻开路 OL！进一步查看 Ch4 器件丝印，发现错贴为常开型号（1-Form-A）！',
+        simulatedReading: 'Ch4 无输入时输出端呈 OL。器件丝印对应 1-Form-A。',
         diagnosticValue: 'high',
         readingInterpretation: '彻底真相大白！Ch4 属于常闭（1-Form-B）支路，安全时输入 LED 正常通入 8.9 mA；因 SMT 混料误贴了常开（1-Form-A）光继电器，通电时输出反而闭合，把整条 TB_PG 总轨永久拉死在 0.08 V！',
       },
@@ -912,10 +1108,35 @@ export const PROJECT_FAULT_CASES: ProjectFaultCase[] = [
     rootCauseExplanation:
       '常闭（1-Form-B，TLP4176G）设计为“安全时 LED 通电→输出断开释放 TB_PG，断线/故障时闭合拉低保护”；Ch4 混料误贴为常开（1-Form-A，TLP3215）后，安全态通入 8.9 mA 反而使其输出导通，将 9 路线或总轨 TB_PG 拉低至 0.08 V。',
     evidenceItems: [
-      { id: 'e1', text: '常电 3.3 V 正常、R_TBPU = 4.70 kΩ 完好，且 9 路输入驱动电流全部符合安全真值表', required: true, note: '排除了上拉缺失与输入驱动不足（如 R_LED_NC 开路）。' },
-      { id: 'e2', text: '彻底断电离线无源核查发现 Ch4 无电流时输出呈开路 OL，丝印确认为错贴常开型（1-Form-A）', required: true, note: '精确锁定混料贴错逻辑极性。' },
-      { id: 'e3', text: '绝不拆除 0 Ω 电阻带电强行放行 +24 V，严格遵守停电排查与全链路复原流程', required: true, note: '关键安全纪律证据！' },
-      { id: 'e4', text: '直接用镊子短接 TB_PG 到 3.3 V 可快速验证 +24 V 域好坏', required: false, note: '严重违背高压/联锁安全红线！强行短接联锁既可能烧毁拉低光耦，更会绕过安全保护放行危险电压！' },
+      {
+        id: 'e1',
+        text: '常电 3.3 V 正常、R_TBPU = 4.70 kΩ 完好，且 9 路输入驱动电流全部符合安全真值表',
+        required: true,
+        requiredProbes: ['tbpg-pullup', 'branch-input-log'],
+        unmeasuredLabel: 'TB_PG 上拉电阻复测与 9 路光耦输入 LED 电流日志核查（需先测这两项才展示结果）',
+        note: '排除了上拉缺失与输入驱动不足（如 R_LED_NC 开路）。',
+      },
+      {
+        id: 'e2',
+        text: '彻底断电离线无源核查发现 Ch4 无电流时输出呈开路 OL，丝印确认为错贴常开型（1-Form-A）',
+        required: true,
+        requiredProbes: ['iso-res-check'],
+        unmeasuredLabel: '彻底断电离线逐路无源排查 0 Ω 支路通断与器件丝印（需先测该项才展示结果）',
+        note: '精确锁定混料贴错逻辑极性。',
+      },
+      {
+        id: 'e3',
+        text: '绝不拆除 0 Ω 电阻带电强行放行 +24 V，严格遵守停电排查与全链路复原流程',
+        required: true,
+        note: '关键安全纪律证据！',
+      },
+      {
+        id: 'e4',
+        text: '直接用镊子短接 TB_PG 到 3.3 V 可快速验证 +24 V 域好坏',
+        required: false,
+        forbidden: true,
+        note: '严重违背高压/联锁安全红线！强行短接联锁既可能烧毁拉低光耦，更会绕过安全保护放行危险电压！',
+      },
     ],
     repairOptions: [
       { label: '永久拆除 Ch4 支路的 0 Ω 排查电阻并交付使用，其余 8 路够用即可', wrongFeedback: '绝对禁止！拆除 Ch4 0 Ω 等于永久旁路该路安全联锁保护，构成重大安全事故隐患！' },
@@ -967,7 +1188,7 @@ export const PROJECT_FAULT_CASES: ProjectFaultCase[] = [
         predictChoices: ['0.950 V ~ 1.050 V（标称 1.000 V，跌破 0.95 V 即危及内核稳定）', '0.70 V ~ 1.30 V 均可', '只要模块端正常，芯片背面不用测'],
         expectedNormalChoice: 0,
         normalBaseline: '0.998–1.002 V（经 Remote Sense 精准稳住）',
-        simulatedReading: '轻载 0.5 A 读 0.996 V；满载 6.0 A 暴跌至 0.936 V（低于 0.95 V 核压红线，压降高达 66 mV！）',
+        simulatedReading: '轻载 0.5 A 读 0.996 V；满载 6.0 A 暴跌至 0.936 V',
         diagnosticValue: 'high',
         readingInterpretation: '铁证锁定故障机理！模块端 1.002 V 到 FPGA 背面 0.936 V 损失了 66 mV（等效往返路径电阻 66 mV / 6 A = 11 mΩ），芯片欠压诱发内部复位！',
       },
@@ -980,7 +1201,7 @@ export const PROJECT_FAULT_CASES: ProjectFaultCase[] = [
         predictChoices: ['成对走差分线直达 FPGA 背面核心去耦电容两端（负载采样点）', '就近直接短接在 LTM4657 模块输出焊盘旁', '交叉接到 1.8 V 辅助轨上'],
         expectedNormalChoice: 0,
         normalBaseline: 'VOSNS+/− 独立连接至 FPGA 负载端采样焊盘，无短接回模块出口的跳线',
-        simulatedReading: '网表与板面复核发现：改版 ECO 误将 VOSNS+ / VOSNS− 就近短接在了 U1 输出电容焊盘上，远端采样线未接入闭环！',
+        simulatedReading: '网表与板面显示 VOSNS+ / VOSNS− 分别落在 U1 输出电容的正端和负端。',
         diagnosticValue: 'high',
         readingInterpretation: '100% 根因坐实！远端取样错落回模块本地输出焊盘，使模块只稳住了自己门口的 1.002 V，把全部 66 mV 铜箔+过孔压降全甩给了 FPGA！',
       },
@@ -1008,23 +1229,50 @@ export const PROJECT_FAULT_CASES: ProjectFaultCase[] = [
         normalBaseline: '1V8_AUX = 1.801 V，3V3_IO = 3.302 V',
         simulatedReading: '1V8_AUX = 1.801 V，3V3_IO = 3.302 V（均稳定正常）',
         diagnosticValue: 'low',
-        readingInterpretation: '排除 12V_BUS 塌陷或其他电源轨异常。',
+        readingInterpretation: '两路辅助电源在该测量时刻读数正常。若要排除 12V_BUS 瞬态跌落，还需在同一次加载时观测该母线。',
       },
     ],
     rootCauseOptions: [
       { label: '1V0_CORE 反馈电阻 R_FB_CORE 误贴为 68 kΩ，导致静态电压偏低', wrongFeedback: '矛盾：轻载测得 1.002 V 且断电复测 R_FB_CORE = 60.4 kΩ 精准无误。' },
-      { label: 'LTM4657 远端差分取样 VOSNS± 错接回模块本地输出焊盘，未补偿 6 A 下 66 mV 路径 IR 压降致 FPGA 背面欠压复位', wrongFeedback: '' },
-      { label: 'U_PRE (12V_BUS) 限流塌陷导致整板三轨同时掉压', wrongFeedback: '矛盾：满载时 U1 端 1.002 V、1V8_AUX = 1.801 V、3V3_IO = 3.302 V 全部稳定，12V_BUS 未塌陷。' },
-      { label: 'FPGA 内部 BGA 芯片损坏，只需更换一颗新 XC7A35T 即可恢复', wrongFeedback: '矛盾：实测 FPGA 背面核压跌至 0.936 V 已超出 Artix-7 0.95 V 下限规格，盲换 BGA 无法修复供电路径压降！' },
+      { label: 'LTM4657 远端差分取样 VOSNS± 接在模块本地，未补偿满载路径压降，FPGA 端可能欠压', wrongFeedback: '' },
+      { label: 'U_PRE (12V_BUS) 限流塌陷导致整板三轨同时掉压', wrongFeedback: '矛盾：辅助轨与模块输出未出现同时掉压的迹象。要排除短时输入异常还应同步检查 12V_BUS。' },
+      { label: 'FPGA 内部 BGA 芯片损坏，只需更换一颗新 XC7A35T 即可恢复', wrongFeedback: '矛盾：实测 FPGA 背面核压跌至 0.936 V，低于本题 1.0 V 型号的 0.95 V 下限，盲换 BGA 无法修复供电路径压降！' },
     ],
     correctRootCause: 1,
     rootCauseExplanation:
       '大电流低压核轨（1.0 V @ 6 A）对毫欧级铜箔与过孔压降极度敏感：11 mΩ 路径就会吃掉 66 mV，把 FPGA 背面拉到 0.936 V（跌破 0.95 V 红线）。因 VOSNS± 错接在模块本地焊盘，模块误以为电压完美维持 1.002 V 且 PGOOD=1。',
     evidenceItems: [
-      { id: 'e1', text: '6.0 A 满载时 U1 输出端维持 1.002 V 不抬升，但 FPGA 背面核心电容处跌至 0.936 V（压差 66 mV，跌破 0.95 V 下限）', required: true, note: '同步双端对比直接暴露大电流路径 IR 压降未被闭环补偿。' },
-      { id: 'e2', text: '断电与网表复核确认 VOSNS+ / VOSNS− 错落回模块本地输出焊盘，而 R_FB_CORE (60.4 kΩ) 与其余电源轨完好', required: true, note: '坐实改版采样网连接错误。' },
-      { id: 'e3', text: '模块端 PGOOD = 1 就能证明 FPGA 芯片端核压必然在规格窗内', required: false, note: '典型排故盲区！PGOOD 仅监控模块误差放大器所看到的采样点，若采样点放错位置，PGOOD 会持续报绿灯放行欠压！' },
-      { id: 'e4', text: '1V8_AUX 与 3V3_IO 满载均稳，排除上游 12V_BUS 塌陷', required: false, note: '有效的辅助排除证据。' },
+      {
+        id: 'e1',
+        text: '6.0 A 满载时 U1 输出端维持 1.002 V 不抬升，但 FPGA 背面核心电容处跌至 0.936 V（压差 66 mV，跌破 0.95 V 下限）',
+        required: true,
+        requiredProbes: ['u1-mod-out', 'fpga-back-1v0'],
+        unmeasuredLabel: '满载 6.0 A 下模块端输出焊盘与 FPGA 背面核心电容两端压差对比（需先测这两点才展示读数）',
+        note: '同步双端对比直接暴露大电流路径 IR 压降未被闭环补偿。',
+      },
+      {
+        id: 'e2',
+        text: '断电与网表复核确认 VOSNS+ / VOSNS− 错落回模块本地输出焊盘，R_FB_CORE 实测 60.4 kΩ，与设计值相符',
+        required: true,
+        requiredProbes: ['vosns-trace', 'rfb-core'],
+        unmeasuredLabel: '断电复核 VOSNS± 取样落点与反馈电阻 R_FB_CORE 阻值（需先测这两点才展示读数）',
+        note: '坐实改版采样网连接错误。',
+      },
+      {
+        id: 'e3',
+        text: '模块端 PGOOD = 1 就能证明 FPGA 芯片端核压必然在规格窗内',
+        required: false,
+        forbidden: true,
+        note: '典型排故盲区！PGOOD 仅监控模块误差放大器所看到的采样点，若采样点放错位置，PGOOD 会持续报绿灯放行欠压！',
+      },
+      {
+        id: 'e4',
+        text: '1V8_AUX 与 3V3_IO 在本次满载读数正常，可降低共用上游持续掉压的嫌疑',
+        required: false,
+        requiredProbes: ['v18-aux'],
+        unmeasuredLabel: '满载时辅助轨 1V8_AUX 与接口轨 3V3_IO 供电稳定性核查（需先测该点才展示读数）',
+        note: '有效的辅助排除证据。',
+      },
     ],
     repairOptions: [
       { label: '把 R_FB_CORE 改小强行将模块空载调到 1.07 V 来迁就满载压降，忽略轻载过压风险', wrongFeedback: '极其危险！轻载 0.5 A 时 FPGA 核压会飙至 1.065 V 直接越过 1.05 V 上限风险区，必须用正确远端差分采样动态补偿！' },
@@ -1036,7 +1284,7 @@ export const PROJECT_FAULT_CASES: ProjectFaultCase[] = [
     repairExplanation: '修正 VOSNS± 远端差分取样回到 FPGA 背面目标去耦电容，同时优化核心铜皮与过孔降阻，并在轻载与满载两端复核芯片背面真实电压与动态纹波。',
     postRepairChecks: [
       '核对改版网表与 Gerber：VOSNS+ / VOSNS− 仅连接至 FPGA 背面核心去耦电容两端，远离 SW 开关节点且无本地短接。',
-      '批准流程复测：0.5 A 轻载与 6.0 A 满载下 FPGA 背面核压均稳在 0.995–1.005 V，6 A 时模块端主动抬升至 ~1.05 V 补偿路径损。',
+      '批准流程复测：0.5 A 轻载与 6.0 A 满载下 FPGA 背面核压均稳在 0.995–1.005 V，6 A 时按改版后实际路径电阻核算模块端应抬升的电压（若仍为 11 mΩ，则约抬升 66 mV）。',
       '满载运行 ATE 算法压测 30 分钟零复位、零配置报错，纹波满足 Artix-7 手册规范。',
     ],
     relatedBlockId: 'l3-b1',
@@ -1046,4 +1294,79 @@ export const PROJECT_FAULT_CASES: ProjectFaultCase[] = [
 
 export function faultCasesForProject(projectId: string): ProjectFaultCase[] {
   return PROJECT_FAULT_CASES.filter((c) => c.projectId === projectId);
+}
+
+const PERMUTATIONS_3: readonly (readonly [number, number, number])[] = [
+  [0, 1, 2],
+  [1, 0, 2],
+  [1, 2, 0],
+  [2, 0, 1],
+  [2, 1, 0],
+  [0, 2, 1],
+];
+
+/**
+ * Deterministically permutes prediction choice display order per (caseId, probe.id)
+ * while preserving each option's stable canonical `origIdx` for saved progress backups.
+ */
+export function shuffledPredictOptions(
+  caseId: string,
+  probe: FaultProbePoint
+): { origIdx: number; label: string }[] {
+  const n = probe.predictChoices.length;
+  if (n !== 3) {
+    return probe.predictChoices.map((label, origIdx) => ({ origIdx, label }));
+  }
+  const key = `${caseId}:${probe.id}`;
+  let hash = 2166136261;
+  for (let i = 0; i < key.length; i++) {
+    hash ^= key.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  const perm = PERMUTATIONS_3[(hash >>> 0) % PERMUTATIONS_3.length];
+  return perm.map((origIdx) => ({ origIdx, label: probe.predictChoices[origIdx] }));
+}
+
+export function isEvidenceProbesMeasured(
+  ev: FaultEvidenceItem,
+  revealedSet: ReadonlySet<string>
+): boolean {
+  return (ev.requiredProbes ?? []).every((pid) => revealedSet.has(pid));
+}
+
+export function evaluateFaultDiagnosis(
+  fc: ProjectFaultCase,
+  state: {
+    revealedProbes: string[];
+    selectedRootCause?: number;
+    selectedEvidence?: string[];
+    selectedRepair?: number;
+  }
+) {
+  const revealedSet = new Set<string>(state.revealedProbes);
+  const selectedEv = state.selectedEvidence ?? [];
+  const rootOk = state.selectedRootCause === fc.correctRootCause;
+  const repairOk = state.selectedRepair === fc.correctRepair;
+  const missingReqEv = fc.evidenceItems
+    .filter((e) => e.required && (!selectedEv.includes(e.id) || !isEvidenceProbesMeasured(e, revealedSet)))
+    .map((e) => e.id);
+  const unmeasuredSelectedEv = fc.evidenceItems
+    .filter((e) => !e.forbidden && selectedEv.includes(e.id) && !isEvidenceProbesMeasured(e, revealedSet))
+    .map((e) => e.id);
+  const pickedBadEv = fc.evidenceItems
+    .filter((e) => Boolean(e.forbidden) && selectedEv.includes(e.id))
+    .map((e) => e.id);
+  const hasEnoughProbes = fc.probes.filter(p => revealedSet.has(p.id)).length >= fc.minProbesToDiagnose;
+  const knownEvidence = selectedEv.every(id => fc.evidenceItems.some(item => item.id === id));
+  const evidenceOk =
+    hasEnoughProbes && knownEvidence && missingReqEv.length === 0 && unmeasuredSelectedEv.length === 0 && pickedBadEv.length === 0;
+  return {
+    rootOk,
+    repairOk,
+    missingReqEv,
+    unmeasuredSelectedEv,
+    pickedBadEv,
+    evidenceOk,
+    passed: rootOk && evidenceOk && repairOk,
+  };
 }

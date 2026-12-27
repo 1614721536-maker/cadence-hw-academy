@@ -3,12 +3,18 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../App';
-import { PROJECT_FAULT_CASES, faultCasesForProject } from '../data/projectFaultCases';
+import {
+  PROJECT_FAULT_CASES,
+  evaluateFaultDiagnosis,
+  faultCasesForProject,
+  shuffledPredictOptions,
+} from '../data/projectFaultCases';
 import { answerOfflineQuestion, resolveStudyContext } from '../utils/tutor';
 import {
   createDefaultProgress,
   exportProgressJson,
   loadProgress,
+  saveProgress,
   parseProgressBackup,
 } from '../utils/storage';
 
@@ -18,7 +24,7 @@ let root: Root;
 let el: HTMLDivElement;
 
 function clickButton(text: string) {
-  const btn = [...el.querySelectorAll('button')].find((b) => b.textContent?.includes(text));
+  const btn = [...el.querySelectorAll<HTMLElement>('button, [role="button"]')].find((b) => b.textContent?.includes(text));
   if (!btn) throw new Error(`Missing button containing: ${text}`);
   act(() => btn.click());
 }
@@ -62,6 +68,95 @@ describe('Level 1-3 unknown fault training data integrity and safety boundaries'
     const tbCase = PROJECT_FAULT_CASES.find((c) => c.id === 'l3-f2')!;
     expect(tbCase.safetyWarning).toContain('严禁短接或旁路 TB_PG 联锁');
     expect(tbCase.repairOptions[tbCase.correctRepair].label).toContain('复原全部 0 Ω 电阻');
+  });
+
+  it('verifies missing-evidence, forbidden-option, and full-pass outcomes across all 9 cases and shuffles all 45 prediction choices', () => {
+    expect(PROJECT_FAULT_CASES).toHaveLength(9);
+    const displayPositions = new Set<number>();
+
+    for (const fc of PROJECT_FAULT_CASES) {
+      const allProbeIds = fc.probes.map((p) => p.id);
+      const reqEvIds = fc.evidenceItems.filter((e) => e.required).map((e) => e.id);
+      const forbiddenItems = fc.evidenceItems.filter((e) => e.forbidden);
+      expect(forbiddenItems.length, `${fc.code} must mark at least 1 forbidden evidence item`).toBeGreaterThanOrEqual(1);
+
+      // 1. Missing required evidence or unmeasured required probes -> MUST FAIL
+      const missingEvResult = evaluateFaultDiagnosis(fc, {
+        revealedProbes: allProbeIds,
+        selectedRootCause: fc.correctRootCause,
+        selectedEvidence: reqEvIds.slice(0, -1),
+        selectedRepair: fc.correctRepair,
+      });
+      expect(missingEvResult.passed, `${fc.code} missing evidence`).toBe(false);
+
+      const unmeasuredResult = evaluateFaultDiagnosis(fc, {
+        revealedProbes: [],
+        selectedRootCause: fc.correctRootCause,
+        selectedEvidence: reqEvIds,
+        selectedRepair: fc.correctRepair,
+      });
+      expect(unmeasuredResult.passed, `${fc.code} unmeasured probes`).toBe(false);
+
+      // 2. Including ANY forbidden evidence item alongside all valid answers -> MUST FAIL
+      for (const bad of forbiddenItems) {
+        const withForbidden = evaluateFaultDiagnosis(fc, {
+          revealedProbes: allProbeIds,
+          selectedRootCause: fc.correctRootCause,
+          selectedEvidence: [...reqEvIds, bad.id],
+          selectedRepair: fc.correctRepair,
+        });
+        expect(withForbidden.passed, `${fc.code} with forbidden ${bad.id}`).toBe(false);
+        expect(withForbidden.pickedBadEv).toContain(bad.id);
+      }
+
+      // 3. Complete measured probes + required evidence + valid root cause & repair -> MUST PASS
+      const fullPass = evaluateFaultDiagnosis(fc, {
+        revealedProbes: allProbeIds,
+        selectedRootCause: fc.correctRootCause,
+        selectedEvidence: reqEvIds,
+        selectedRepair: fc.correctRepair,
+      });
+      expect(fullPass.passed, `${fc.code} full pass`).toBe(true);
+
+      // 4. Shuffled prediction choices distribute expectedNormalChoice across indices 0, 1, 2
+      for (const probe of fc.probes) {
+        const opts = shuffledPredictOptions(fc.id, probe);
+        expect(opts).toHaveLength(probe.predictChoices.length);
+        const pos = opts.findIndex((o) => o.origIdx === probe.expectedNormalChoice);
+        expect(pos).toBeGreaterThanOrEqual(0);
+        displayPositions.add(pos);
+      }
+    }
+
+    expect([...displayPositions].sort()).toEqual([0, 1, 2]);
+  });
+
+  it('rechecks older saved passes and keeps valid measurements and notes for correction', () => {
+    for (const fc of PROJECT_FAULT_CASES) {
+      const good = {
+        selectedRootCause: fc.correctRootCause, selectedRepair: fc.correctRepair,
+        revealedProbes: fc.probes.map(p => p.id), predictions: {}, passed: true,
+        attempts: 3, note: '保留的测板记录', selectedEvidence: fc.evidenceItems.filter(e => e.required).map(e => e.id),
+      };
+      const parse = (data: typeof good) => {
+        const result = parseProgressBackup(exportProgressJson({
+          ...createDefaultProgress(), faultTraining: { [fc.id]: data },
+        }));
+        if (!result.ok) throw new Error(result.error);
+        return result.data.faultTraining![fc.id];
+      };
+      expect(parse(good).passed).toBe(true);
+      const unsafe = parse({ ...good, selectedEvidence: [...good.selectedEvidence, fc.evidenceItems.find(e => e.forbidden)!.id] });
+      expect(unsafe.passed).toBe(false);
+      expect(unsafe.note).toBe(good.note);
+      for (const pid of fc.evidenceItems.filter(e => e.required).flatMap(e => e.requiredProbes ?? [])) {
+        expect(fc.probes.some(p => p.id === pid)).toBe(true);
+        const incomplete = parse({ ...good, revealedProbes: good.revealedProbes.filter(id => id !== pid) });
+        expect(incomplete.passed, fc.code + ' 仍缺 ' + pid).toBe(false);
+        expect(incomplete.selectedEvidence?.some(id =>
+          fc.evidenceItems.find(e => e.id === id)?.requiredProbes?.includes(pid))).toBe(false);
+      }
+    }
   });
 
   it('validates faultTraining persistence and rejects malformed backups while keeping legacy backups valid', () => {
@@ -117,6 +212,22 @@ describe('ProjectFaultTrainer interactive workflow (predict -> reveal -> diagnos
     vi.restoreAllMocks();
   });
 
+  it('does not mark a missing historic prediction as a wrong baseline', () => {
+    saveProgress({
+      ...createDefaultProgress(),
+      faultTraining: {
+        'l1-f1': { revealedProbes: ['cc1-cc2-res'], predictions: {}, passed: false, attempts: 0 },
+      },
+    });
+    act(() => root.render(<App key="reload" />));
+    clickButton('4 级实战工坊');
+    clickButton('Level 1');
+    clickButton('未知故障排故');
+    const readings = el.querySelector('[data-testid="revealed-readings-list"]')?.textContent;
+    expect(readings).toContain('旧记录未保存预测');
+    expect(readings).not.toMatch(/基线有偏差|基线判断准确/);
+  });
+
   it('keeps Level 0 ProbePractice intact and runs full Level 1 unknown fault workflow without initial leak', async () => {
     // Navigate to Projects
     clickButton('4 级实战工坊');
@@ -125,11 +236,7 @@ describe('ProjectFaultTrainer interactive workflow (predict -> reveal -> diagnos
     expect(el.textContent).toContain('按住 SW1');
 
     // Switch to Level 1
-    const l1Card = [...el.querySelectorAll('[role="button"]')].find((node) =>
-      node.textContent?.includes('Level 1')
-    ) as HTMLElement;
-    expect(l1Card).toBeTruthy();
-    act(() => l1Card.click());
+    clickButton('Level 1');
 
     // Enter unknown fault training tab
     clickButton('未知故障排故 (0/3)');
@@ -218,6 +325,67 @@ describe('ProjectFaultTrainer interactive workflow (predict -> reveal -> diagnos
     clickButton('重做本案例');
     expect(loadProgress().faultTraining?.['l1-f1']).toBeUndefined();
     expect(el.querySelector('[data-testid="revealed-readings-list"]')).toBeNull();
+
+    // Switch to L1-C: verify unmeasured readings are hidden/locked AND e4 cross-isolation wire fails grading
+    clickButton('L1-C');
+    for (const pid of ['txd-pri-wave', 'rtx-rrx']) {
+      act(() => el.querySelector<HTMLButtonElement>(`[data-testid="probe-btn-${pid}"]`)!.click());
+      act(() =>
+        el.querySelectorAll<HTMLInputElement>('[data-testid="fault-predict-box"] input[type="radio"]')[0].click()
+      );
+      clickButton('提交预测并读取模拟值');
+    }
+    const l1cForm = el.querySelector('[data-testid="fault-diagnosis-form"]')!;
+    // Unmeasured iso-rails (5.06 V) and vdd2-pin (0.00 V) readings must NOT be shown yet
+    expect(l1cForm.textContent).not.toContain('5.06 V');
+    expect(l1cForm.textContent).not.toContain('实测 0.00 V');
+    const l1cChecksBefore = l1cForm.querySelectorAll<HTMLInputElement>('input[type="checkbox"]');
+    expect(l1cChecksBefore[0].disabled).toBe(true);
+    expect(l1cChecksBefore[1].disabled).toBe(true);
+
+    const pick = (selector: string, index: number) =>
+      act(() => l1cForm.querySelectorAll<HTMLInputElement>(selector)[index].click());
+    pick('input[name="root-l1-f3"]', 1);
+    pick('input[type="checkbox"]', 2);
+    pick('input[name="repair-l1-f3"]', 3);
+    clickButton('提交诊断与修复方案');
+    expect(l1cForm.textContent).not.toContain('5.06 V');
+    expect(l1cForm.textContent).not.toContain('3.31 V，U3');
+    expect(l1cForm.textContent).toContain('先补测');
+    pick('input[type="checkbox"]', 2);
+
+    // Measure remaining 3 probes -> unlocks e1 & e2
+    for (const pid of ['iso-rails', 'vdd2-pin', 'jp1-cont']) {
+      act(() => el.querySelector<HTMLButtonElement>(`[data-testid="probe-btn-${pid}"]`)!.click());
+      act(() =>
+        el.querySelectorAll<HTMLInputElement>('[data-testid="fault-predict-box"] input[type="radio"]')[0].click()
+      );
+      clickButton('提交预测并读取模拟值');
+    }
+    const l1cRoots = l1cForm.querySelectorAll<HTMLInputElement>('input[name="root-l1-f3"]');
+    const l1cChecks = l1cForm.querySelectorAll<HTMLInputElement>('input[type="checkbox"]');
+    const l1cRepairs = l1cForm.querySelectorAll<HTMLInputElement>('input[name="repair-l1-f3"]');
+    act(() => l1cRoots[0].click());
+    act(() => l1cChecks[0].click()); // e1
+    act(() => l1cChecks[1].click()); // e2
+    act(() => l1cChecks[3].click()); // e4 FORBIDDEN cross-isolation wire!
+    act(() => l1cRepairs[3].click());
+    clickButton('提交诊断与修复方案');
+    expect(loadProgress().faultTraining?.['l1-f3']?.passed).toBe(false);
+    expect(l1cForm.textContent).toContain('严重违背隔离原则');
+
+    // Uncheck forbidden e4 -> now passes!
+    act(() => l1cChecks[3].click());
+    clickButton('提交诊断与修复方案');
+    expect(loadProgress().faultTraining?.['l1-f3']?.passed).toBe(true);
+    // Do not let a previous pass mask a later unsafe diagnosis.
+    act(() => l1cChecks[3].click());
+    expect(el.querySelector('[data-testid="fault-post-checks"]')).toBeNull();
+    expect(el.textContent).toContain('本级已通过 0 / 3 案');
+    clickButton('提交诊断与修复方案');
+    expect(loadProgress().faultTraining?.['l1-f3']?.passed).toBe(false);
+    expect(l1cForm.textContent).not.toContain('已通过排故验收');
+    expect(l1cForm.textContent).toContain('严重违背隔离原则');
   });
 
   it('keeps AI tutor context & offline coaching leak-free during unknown fault practice and covers new ATE digital topics', () => {

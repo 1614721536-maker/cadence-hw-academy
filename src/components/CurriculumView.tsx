@@ -673,7 +673,7 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
               onClick={() => onToggleComplete(lesson.id)}
             >
               <CheckCircle2 size={15} />
-              <span>{isCompleted ? '本节已打卡掌握' : '学完打卡并标记掌握'}</span>
+              <span>{isCompleted ? '本节已阅读打卡' : '读完打卡（实战能力另计）'}</span>
             </button>
 
             <button

@@ -6,6 +6,51 @@ import { compositeTutorParts, compositeTutorReply as reply, compositeTutorContex
 const askAll = '请讲清整张图的工作原理，按工况说明回路怎么切换，再逐个讲每个器件的作用、取值、删掉的后果和测法。';
 
 describe('composite tutor', () => {
+  it('tracks the remaining pull-downs when the USB sense divider opens', () => {
+    for (const [ref, reading] of [['R10', 'PA9≈0V'], ['R11', '栅压和 PA9 均约 1.0V']]) {
+      const q = ref + ' 开路，拔掉 USB 后会怎样？';
+      for (const result of [reply(q, sheets[1]), context(sheets[1], q)]) {
+        expect(result).toContain(reading);
+        expect(result).not.toContain('拔线后浮空');
+      }
+    }
+  });
+  it('distinguishes ATE rail enable, current limits and translation range', () => {
+    expect(reply('U2.EN 下拉电阻在哪里？', sheets[2])).toContain('R_EN ·');
+    expect(reply('U2 怎样限流', sheets[2])).toContain('典型 360');
+    expect(context(sheets[2], 'C2 短路')).toContain('I_SC 典型 200mA');
+    expect(reply('1.2V 档 U4 怎么选', sheets[2])).toContain('SN74AXC1T45');
+  });
+  it('answers by the part number printed in a schematic and respects explicit refdes', () => {
+    for (const [comp, question, ref] of [
+      [sheets[1], 'ao3401a 从哪边供电？', 'Q1'],
+      [sheets[2], 'TPS73101 的 1.2V 档能用吗？', 'U2'],
+      [sheets[2], 'INA180A3 增益？', 'U3'],
+      [sheets[5], 'ISO7741 怎么去耦？', 'U1'],
+      [sheets[5], 'SN65HVD72 的偏置', 'U4'],
+      [sheets[2], 'TPS73101 旁边的 C1', 'C1'],
+    ] as const) {
+      expect(context(comp, question)).toContain('【聚焦】' + ref + '\n');
+      expect(reply(question, comp)).toContain(ref + ' ·');
+    }
+    expect(context(sheets[1], 'AO3401AB 能替换吗？')).not.toContain('【聚焦】Q1');
+  });
+  it('identifies all five isolated link capacitors, both returns and TVS placement', () => {
+    for (const [i, rail] of ['+5V_PRI', '+5V_ISO_RAW', '+3V3_ISO', 'VCC1', 'VCC2'].entries()) {
+      const q = 'C' + (i + 1) + ' 的作用？';
+      for (const result of [reply(q, sheets[5]), context(sheets[5], q)]) {
+        expect(result).toContain('C' + (i + 1) + ' ·');
+        expect(result).toContain(rail);
+        expect(result).not.toContain('未列出');
+      }
+    }
+    for (const result of [reply('SM712 的作用？', sheets[5]), context(sheets[5], 'SM712')]) {
+      expect(result).toContain('Pin3 接 GND_ISO');
+      expect(result).toContain('J1 → SM712 并联支路 → PTC1/PTC2');
+      expect(result).toContain('600W');
+      expect(result).not.toMatch(/泄放至机壳|400W|免于烧毁/);
+    }
+  });
   it.each(sheets)('$code explains all visible parts including the tail and combined footprints', sheet => {
     const answer = reply(askAll, sheet)!;
     const prompt = context(sheet, askAll);

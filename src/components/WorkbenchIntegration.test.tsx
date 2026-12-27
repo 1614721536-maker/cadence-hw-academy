@@ -50,6 +50,32 @@ describe('v47 interactive workbenches end-to-end integration', () => {
     vi.restoreAllMocks();
   });
 
+  it('opens the 1.2 V translator exercise from the SYS-03 schematic', () => {
+    clickButton('进阶整图与设计');
+    clickButton('SYS-03');
+    clickButton('1.2 V 电平转换查表');
+    expect(el.textContent).toContain('LVC 与 AXC · 核对电平转换替代料');
+    expect(el.textContent).toContain('SN74AXC1T45DBVR');
+    clickButton('对照 SYS-03 整图');
+    expect(el.textContent).toContain('1.2 V 电平转换查表');
+  });
+
+  it('links the selected part to the right exercise on its own sheet', () => {
+    clickButton('进阶整图与设计');
+    for (const [sheet, ref, title] of [
+      ['SYS-02', 'R3', '拔掉 USB，栅压会降到多少'],
+      ['SYS-03', 'U3', 'INA180A3 · 检流通道换料复核'],
+      ['SYS-06', 'JP1', 'RS-485 空闲偏置'],
+    ]) {
+      clickButton(sheet);
+      const pill = [...el.querySelectorAll<HTMLButtonElement>('.composite-part-pill')].find(b => b.textContent === ref)!;
+      act(() => pill.click());
+      clickButton('配套练习');
+      expect(el.textContent).toContain(title);
+      clickButton('对照 ' + sheet + ' 整图');
+    }
+  });
+
   it('wires PartBench, DatasheetLab, and DesignExam through Dashboard, SearchModal, Tutor preview, and JSON backup round-trip', () => {
     // 1. Launch PartBench from Dashboard quick button
     clickButton('逐件拆改实验 · 5 组');
