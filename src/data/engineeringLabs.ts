@@ -3,6 +3,7 @@ import { ATE_DESIGN_LABS } from './ateDesignLabs';
 import { ATE_DIGITAL_LABS } from './ateDigitalLabs';
 import { PART_EXPERIMENTS } from './partBench';
 import { SHEET_TASKS } from './datasheetLab';
+import { differentialById } from './differentialLab';
 import { DESIGN_EXAMS } from './designExam';
 
 export interface LabQuestion {
@@ -362,11 +363,14 @@ export function isWorkbenchTaskId(id?: string): id is string {
 }
 
 export function resolveLabTaskId(id?: string): string {
+  if (id && differentialById(id)) return id;
   if (isWorkbenchTaskId(id)) return id;
   return labById(id).id;
 }
 
 export function describeLabTask(id?: string): { id: string; title: string; badge: string; detail: string } {
+  const dual = differentialById(id);
+  if (dual) return { id: dual.id, title: dual.title, badge: '接着上次学 · 同症状排故', detail: '选择一次测量，预测两种读数，再核对归因。' };
   const partExp = PART_EXPERIMENTS.find(item => item.id === id);
   if (partExp) {
     return {

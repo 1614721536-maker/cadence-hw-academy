@@ -449,6 +449,7 @@ export interface FaultCaseProgress {
   selectedRootCause?: number;
   selectedEvidence?: string[];
   selectedRepair?: number;
+  verification?: string[];
   passed: boolean;
   attempts: number;
   note?: string;

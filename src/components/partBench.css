@@ -1,5 +1,7 @@
 .pb, .pb-setup, .pb-review { display: grid; gap: 14px; min-width: 0; align-content: start; }
 .pb { line-height: 1.7; overflow-wrap: anywhere; }
+.pb-pick { display:flex; align-items:center; flex-wrap:wrap; gap:10px; font-size:13px; color:var(--muted); }
+.pb-pick select { min-width:0; max-width:100%; color:var(--text); background:var(--panel); border:1px solid var(--border-strong); border-radius:var(--radius-sm); padding:8px; font-size:16px; }
 .pb h3 { font-size: 15px; margin: 0; }
 .pb .btn { white-space: normal; min-height: 38px; }
 .pb button:focus-visible, .pb input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -7,6 +9,9 @@
 .pb-scope { border-left: 3px solid var(--border-strong); padding-left: 12px; }
 .pb-station, .pb-probes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr)); gap: 18px; }
 .pb-station > * { min-width: 0; }
+.pb-probes { grid-template-columns:repeat(2, minmax(0,1fr)); }
+.pb-setup summary { cursor:pointer; color:var(--accent); font-size:13px; }
+@media(max-width:720px) { .pb-probes { grid-template-columns:1fr; } }
 .pb-circuit {
   background: radial-gradient(var(--border) 1px, transparent 1px) 0 0 / 14px 14px, var(--bg);
   border-radius: var(--radius-md); position: relative; margin: 10px auto;

@@ -58,7 +58,7 @@ interface CompositeCircuitsViewProps {
   onToggleMastered?: (id: CompositeCircuitId) => void;
   onOpenUnitCircuit: (id: CircuitBlockId) => void;
   onBackToUnitCircuits?: () => void;
-  onOpenLab?: (id: string) => void;
+  onOpenLab?: (id: string, ref?: string) => void;
   onAskTutor?: (prompt: string) => void;
   initialTab?: CompositeStudyTab;
 }
@@ -730,7 +730,7 @@ export const CompositeCircuitsView: React.FC<CompositeCircuitsViewProps> = ({
                   单颗位号深度剖析（与离线/在线 AI 同源）
                 </div>
                 {partExercise && onOpenLab && (
-                  <button type="button" className="btn btn-sm" onClick={() => onOpenLab(partExercise)}>
+                  <button type="button" className="btn btn-sm" onClick={() => onOpenLab(partExercise, focusedPartRef)}>
                     <BookOpen size={13} />
                     <span>配套练习 · {WORKBENCH_NAV_LABELS[partExercise]}</span>
                   </button>

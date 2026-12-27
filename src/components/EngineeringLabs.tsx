@@ -25,12 +25,15 @@ import { parseOrcadNetlist, auditOrcadDesign, getOrcadRuleStatuses, diffOrcadDes
 import { PartBench } from './PartBench';
 import { DatasheetLab } from './DatasheetLab';
 import { DesignExam } from './DesignExam';
+import { DIFFERENTIAL, comparePassed, differentialById } from '../data/differentialLab';
+import { DifferentialLab } from './DifferentialLab';
+import { masteryKey, retryKey, independentMode } from '../utils/independentProgress';
 import './engineeringLabs.css';
 
 interface Props {
   labId: string;
   progress: UserProgress;
-  onSelect: (id: string) => void;
+  onSelect: (id: string, ref?: string) => void;
   onOpenLesson: (id: string) => void;
   onOpenSimulation?: (id: string) => void;
   onOpenComposite?: (id: CompositeCircuitId) => void;
@@ -188,7 +191,10 @@ export function EngineeringLabs({
   onAnswers,
   onPass,
 }: Props) {
+  const dual = differentialById(labId);
+  const paired = DIFFERENTIAL.find(item => item.related === labId);
   const activeBench = isWorkbenchTaskId(labId);
+  const inTest = independentMode(labId, progress);
   const partTask = PART_EXPERIMENTS.find(item => item.id === labId);
   const sheetTask = SHEET_TASKS.find(item => item.id === labId);
   const examTask = DESIGN_EXAMS.find(item => item.id === labId);
@@ -277,7 +283,7 @@ export function EngineeringLabs({
   return <div className="engineering-labs stack-md">
     <div className="flex-between flex-wrap">
       <div><h1 className="page-title">独立工程实训</h1>
-        <p className="page-subtitle">共 {LABS.length} 组工程自测、{PART_EXPERIMENTS.length} 组逐件拆改实验、{SHEET_TASKS.length} 组原厂手册查表与 {DESIGN_EXAMS.length} 场独立设计考试。</p>
+        <p className="page-subtitle">共 {LABS.length} 组工程自测、{PART_EXPERIMENTS.length} 组逐件拆改实验、{SHEET_TASKS.length} 组原厂手册查表与 {DESIGN_EXAMS.length} 场独立设计考试。另有 {DIFFERENTIAL.length} 组同症状排故。</p>
       </div>
       <div className="flex-row flex-wrap">
         <span className="badge badge-green">已通过 {completed} / {LABS.length} 组自测</span>
@@ -285,8 +291,8 @@ export function EngineeringLabs({
       </div>
     </div>
     <details className="lab-catalog">
-      <summary>切换训练 · 全部 {LABS.length + WORKBENCH_IDS.length} 项
-        <span>当前　{WORKBENCH_NAV_LABELS[labId] ?? lab.phase}</span>
+      <summary>切换训练 · 全部 {LABS.length + WORKBENCH_IDS.length + DIFFERENTIAL.length} 项
+        <span>当前　{dual?.title.split(' · ')[0] ?? WORKBENCH_NAV_LABELS[labId] ?? lab.phase}</span>
       </summary>
     {[{ title: '基础工程与排故实训', labs: LABS.filter(l => !l.designGuide) },
       { title: 'ATE 模拟与系统专项设计', labs: LABS.filter(l => l.designGuide && l.group !== 'ate-digital') },
@@ -294,7 +300,7 @@ export function EngineeringLabs({
       <section className="stack-sm" key={group.title}>
         <h3>{group.title}</h3>
         <nav className="lab-index" aria-label={group.title}>
-          {group.labs.map(l => <button key={l.id} type="button" aria-current={!activeBench && lab === l ? 'step' : undefined} onClick={e => { e.currentTarget.closest('details')?.removeAttribute('open'); onSelect(l.id); }}>
+          {group.labs.map(l => <button key={l.id} type="button" aria-current={!dual && !activeBench && lab === l ? 'step' : undefined} onClick={e => { e.currentTarget.closest('details')?.removeAttribute('open'); onSelect(l.id); }}>
             <span>{status[l.id] === 'guided' ? <CheckCircle2 size={16} aria-label="已通过" /> : String(LABS.indexOf(l) + 1).padStart(2, '0')}</span>{l.phase}
           </button>)}
         </nav>
@@ -328,8 +334,22 @@ export function EngineeringLabs({
         </nav>
       </section>
     ))}
+    <section className="stack-sm">
+      <h3>同症状排故 · 用一次测量区分两种原因</h3>
+      <nav className="lab-index" aria-label="同症状排故">
+        {DIFFERENTIAL.map((item, idx) => <button type="button" key={item.id} aria-current={item.id === labId ? 'step' : undefined}
+          onClick={e => { e.currentTarget.closest('details')?.removeAttribute('open'); onSelect(item.id); }}>
+          <span>{comparePassed(item, progress.labResponses?.[item.id] ?? []) ? <CheckCircle2 size={16} aria-label="已独立通过" /> : 'F' + (idx + 1)}</span>
+          {item.title.split(' · ')[0]}</button>)}
+      </nav>
+    </section>
     </details>
-    {activeBench && activeBenchMeta ? (
+    {dual ? <>
+      <DifferentialLab task={dual} answers={benchAnswers} change={data => onAnswers(labId, data)} onSelect={onSelect} />
+      <div className="flex-row flex-wrap">{DIFFERENTIAL.filter(d => d !== dual).map(d =>
+        <button className="btn btn-sm" key={d.id} onClick={() => onSelect(d.id)}>{d.title.split(' · ')[0]}</button>
+      )}</div>
+    </> : activeBench && activeBenchMeta ? (
       <article className="card stack-md">
         <div className="flex-between flex-wrap">
           <div className="flex-row flex-wrap">
@@ -378,14 +398,14 @@ export function EngineeringLabs({
                 回看课程 {benchLesson.code}
               </button>
             )}
-            {benchAnswers.length > 0 && (
+            {!inTest && benchAnswers.length > 0 && (
               <button
                 type="button"
                 className="btn btn-sm"
                 onClick={() => onAnswers(labId, [])}
               >
                 <RotateCcw size={14} />
-                重置重练
+                重置教学练习
               </button>
             )}
           </div>
@@ -396,6 +416,9 @@ export function EngineeringLabs({
         </div>
         {partTask && (
           <PartBench
+            onOpenPart={onSelect}
+            masteryAnswers={progress.labResponses?.[masteryKey(labId)] ?? []}
+            onMasteryAnswers={a => onAnswers(masteryKey(labId), a)}
             taskId={partTask.id}
             answers={benchAnswers}
             onChange={nextAns => onAnswers(partTask.id, nextAns)}
@@ -403,6 +426,9 @@ export function EngineeringLabs({
             onAsk={prompt => onAskTutor?.(prompt)}
           />
         )}
+        {paired && !inTest && <button type="button" className="btn" onClick={() => onSelect(paired.id)}>
+          同症状排故 · {paired.title}
+        </button>}
         {sheetTask && (
           <DatasheetLab
             taskId={sheetTask.id}
@@ -414,6 +440,8 @@ export function EngineeringLabs({
         )}
         {examTask && (
           <DesignExam
+            retryAnswers={progress.labResponses?.[retryKey(labId)] ?? []}
+            onRetryAnswers={a => onAnswers(retryKey(labId), a)}
             taskId={examTask.id}
             answers={benchAnswers}
             onChange={nextAns => onAnswers(examTask.id, nextAns)}

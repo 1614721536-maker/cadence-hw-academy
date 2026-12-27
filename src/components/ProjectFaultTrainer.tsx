@@ -21,6 +21,8 @@ import {
   type FaultProbePoint,
   type ProjectFaultCase,
 } from '../data/projectFaultCases';
+import { displayChoices, verifiedFault } from '../data/faultRecheck';
+import { FaultRecheck } from './FaultRecheck';
 import './projectFaultTrainer.css';
 
 interface ProjectFaultTrainerProps {
@@ -114,6 +116,8 @@ export const ProjectFaultTrainer: React.FC<ProjectFaultTrainerProps> = ({
 
   const passedCount = cases.filter((c) => progress.faultTraining?.[c.id]?.passed).length;
   const revealedSet = new Set(saved.revealedProbes);
+  const baselineCount = activeCase.probes.filter(p => revealedSet.has(p.id) &&
+    saved.predictions[p.id]?.split('|')[0] === String(p.expectedNormalChoice)).length;
   const pendingProbe = activeCase.probes.find((p) => p.id === pendingProbeId) ?? null;
   const canDiagnose = saved.revealedProbes.length >= activeCase.minProbesToDiagnose;
 
@@ -121,6 +125,7 @@ export const ProjectFaultTrainer: React.FC<ProjectFaultTrainerProps> = ({
     const next: FaultCaseProgress = {
       ...saved,
       ...patch,
+      ...(patch.passed === false ? { verification: undefined } : {}),
       updatedAt: new Date().toISOString(),
     };
     onUpdateFaultCase(activeCase.id, next);
@@ -174,6 +179,7 @@ export const ProjectFaultTrainer: React.FC<ProjectFaultTrainerProps> = ({
     commit({
       attempts: saved.attempts + 1,
       passed: passedNow,
+      verification: passedNow ? saved.verification ?? [String(Math.floor(Math.random() * 4)), '', '', ''] : undefined,
     });
   };
 
@@ -213,7 +219,9 @@ export const ProjectFaultTrainer: React.FC<ProjectFaultTrainerProps> = ({
         }),
       '',
       '三、诊断与修复方案提交',
-      `状态：${saved.passed ? '已通过验收' : '排查中'}（累计提交 ${saved.attempts} 次）`,
+      `状态：${saved.passed ? '已通过验收（诊断练习）' : '排查中'}（累计提交 ${saved.attempts} 次）`,
+      '健康基线预测命中 ' + baselineCount + ' / ' + revealedSet.size + ' 个已测点',
+      '独立复验：' + (verifiedFault(activeCase.id, saved) ? '通过' : '待完成'),
       `所选根因：${
         saved.selectedRootCause !== undefined
           ? activeCase.rootCauseOptions[saved.selectedRootCause]?.label ?? '未选'
@@ -282,7 +290,7 @@ export const ProjectFaultTrainer: React.FC<ProjectFaultTrainerProps> = ({
         </div>
         <div className="flex-row flex-wrap" style={{ gap: '8px' }}>
           <span className="badge badge-green mono">
-            本级已通过 {passedCount} / {cases.length} 案
+            诊断练习 · 本级已通过 {passedCount} / {cases.length} 案
           </span>
           {onAskTutor && (
             <button type="button" className="btn btn-sm" onClick={handleAskTutorLeakFree}>
@@ -324,7 +332,7 @@ export const ProjectFaultTrainer: React.FC<ProjectFaultTrainerProps> = ({
                   }`}
                 >
                   {st?.passed
-                    ? '已通过'
+                    ? verifiedFault(c.id, st) ? '已复验' : '待复验'
                     : (st?.revealedProbes.length ?? 0) > 0
                       ? `已测 ${st?.revealedProbes.length} 点`
                       : '未开始'}
@@ -474,7 +482,7 @@ export const ProjectFaultTrainer: React.FC<ProjectFaultTrainerProps> = ({
         {/* Revealed Simulated Readings Table/Cards */}
         {saved.revealedProbes.length > 0 && (
           <div className="stack-sm" data-testid="revealed-readings-list">
-            <h5 style={{ fontSize: '13.5px', fontWeight: 700 }}>已获取的模拟读数记录</h5>
+            <h5 style={{ fontSize: '13.5px', fontWeight: 700 }}>已获取的模拟读数记录 · 基线预测命中 {baselineCount}/{revealedSet.size}</h5>
             {activeCase.probes
               .filter((p) => revealedSet.has(p.id))
               .map((probe) => {
@@ -531,7 +539,7 @@ export const ProjectFaultTrainer: React.FC<ProjectFaultTrainerProps> = ({
           </h4>
           {saved.attempts > 0 && (
             <span className={`badge ${saved.passed ? 'badge-green' : 'badge-amber'}`}>
-              {saved.passed ? '已通过排故验收' : `已尝试 ${saved.attempts} 次 · 可修正重试`}
+              {saved.passed ? '诊断练习通过' : `已尝试 ${saved.attempts} 次 · 可修正重试`}
             </span>
           )}
         </div>
@@ -546,11 +554,11 @@ export const ProjectFaultTrainer: React.FC<ProjectFaultTrainerProps> = ({
             {/* 2A: Root Cause */}
             <fieldset className="fault-fieldset stack-sm">
               <legend>1. 最可能的物理根因（单选）</legend>
-              {activeCase.rootCauseOptions.map((opt, idx) => (
+              {displayChoices(activeCase.rootCauseOptions, activeCase.id + '-root').map(({ item: opt, index: idx }) => (
                 <label key={opt.label} className="fault-radio-option">
                   <input
                     type="radio"
-                    name={`root-${activeCase.id}`}
+                    name={`root-${activeCase.id}`} value={idx}
                     checked={saved.selectedRootCause === idx}
                     onChange={() => {
                       commit({ selectedRootCause: idx, passed: false });
@@ -582,7 +590,7 @@ export const ProjectFaultTrainer: React.FC<ProjectFaultTrainerProps> = ({
             {/* 2B: Supporting Evidence */}
             <fieldset className="fault-fieldset stack-sm">
               <legend>2. 勾选支撑该诊断的核心证据（多选：未测测点不展示具体读数且不可引用；切勿误选错误归因或违规项）</legend>
-              {activeCase.evidenceItems.map((ev) => {
+              {displayChoices(activeCase.evidenceItems, activeCase.id + '-evidence').map(({ item: ev }) => {
                 const probesDone = isEvidenceProbesMeasured(ev, revealedSet);
                 const locked = !probesDone;
                 const missingProbeLabels = (ev.requiredProbes ?? [])
@@ -596,7 +604,7 @@ export const ProjectFaultTrainer: React.FC<ProjectFaultTrainerProps> = ({
                     style={locked ? { opacity: 0.62, cursor: 'not-allowed' } : undefined}
                   >
                     <input
-                      type="checkbox"
+                      type="checkbox" value={ev.id}
                       disabled={locked}
                       checked={!locked && selectedEv.includes(ev.id)}
                       onChange={() => handleToggleEvidence(ev.id)}
@@ -649,11 +657,11 @@ export const ProjectFaultTrainer: React.FC<ProjectFaultTrainerProps> = ({
             {/* 2C: Repair & Re-verification Plan */}
             <fieldset className="fault-fieldset stack-sm">
               <legend>3. 合规修复措施与复验方案（单选）</legend>
-              {activeCase.repairOptions.map((opt, idx) => (
+              {displayChoices(activeCase.repairOptions, activeCase.id + '-repair').map(({ item: opt, index: idx }) => (
                 <label key={opt.label} className="fault-radio-option">
                   <input
                     type="radio"
-                    name={`repair-${activeCase.id}`}
+                    name={`repair-${activeCase.id}`} value={idx}
                     checked={saved.selectedRepair === idx}
                     onChange={() => {
                       commit({ selectedRepair: idx, passed: false });
@@ -707,6 +715,7 @@ export const ProjectFaultTrainer: React.FC<ProjectFaultTrainerProps> = ({
               <li key={item}>{item}</li>
             ))}
           </ol>
+          <FaultRecheck id={activeCase.id} answers={saved.verification} onChange={verification => commit({ verification })} />
         </section>
       )}
 

@@ -1,3 +1,4 @@
+import { independentProgress } from '../utils/independentProgress';
 import { SIMULATIONS, simulationById } from "../data/simulations";
 import React, { useRef, useState } from 'react';
 import {
@@ -116,7 +117,7 @@ interface DashboardProps {
   onNavigate: (section: NavSection) => void;
   onOpenLesson: (lessonId: string) => void;
   onOpenProject: (projectId: string) => void;
-  onOpenLab?: (labId: string) => void;
+  onOpenLab?: (labId: string, ref?: string) => void;
   onImportProgress: (data: UserProgress) => void;
   onResetProgress: () => void;
 }
@@ -172,6 +173,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
   const passedBenchesCount = WORKBENCH_IDS.filter((id) => labStatusMap[id] === 'guided').length;
   const passedFaultsCount = PROJECT_FAULT_CASES.filter((c) => progress.faultTraining?.[c.id]?.passed).length;
   const verifiedCapCount = passedLabsCount + passedBenchesCount + passedFaultsCount;
+  const independent = independentProgress(progress);
   const totalCapCount = LABS.length + WORKBENCH_IDS.length + PROJECT_FAULT_CASES.length;
 
   const accuracyPct =
@@ -282,6 +284,12 @@ export const Dashboard: React.FC<DashboardProps> = ({
           </button>
           {onOpenLab && (
             <>
+              <button type="button" className="btn" onClick={() => onOpenLab('part-sys02', 'R3')}>
+                <CircuitBoard size={15} className="text-accent" />一颗器件吃透 · 15 颗
+              </button>
+              <button type="button" className="btn" onClick={() => onOpenLab('compare-gate')}>
+                <CircuitBoard size={15} className="text-accent" />同症状排故 · 4 组
+              </button>
               <button type="button" className="btn" onClick={() => onOpenLab('part-sys02')}>
                 <CircuitBoard size={15} className="text-accent" />
                 <span>逐件拆改实验 · 5 组</span>
@@ -455,7 +463,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
 
         <div className="kpi-card">
           <div className="kpi-label">
-            <span>独立推导·定位·复验</span>
+            <span>练习通过</span>
             <ClipboardCheck size={15} className="text-green" />
           </div>
           <div className="kpi-value text-green">
@@ -468,7 +476,9 @@ export const Dashboard: React.FC<DashboardProps> = ({
             />
           </div>
           <div className="kpi-sub">
-            与阅读打卡分列：实训 {passedLabsCount}/{LABS.length} · 拆改/查表/闭卷 {passedBenchesCount}/{WORKBENCH_IDS.length} · 未知排故 {passedFaultsCount}/{PROJECT_FAULT_CASES.length}（错题 {progress.quizHistory.wrongQuestionIds.length} / 笔记 {Object.values(progress.lessonNotes).filter((n) => n.trim().length > 0).length}）
+            <strong className="text-accent">独立复验 {independent.earned}/{independent.total}</strong>
+            <div>{independent.detail}</div>
+            实训 {passedLabsCount}/{LABS.length} · 拆改/查表/闭卷 {passedBenchesCount}/{WORKBENCH_IDS.length} · 未知排故 {passedFaultsCount}/{PROJECT_FAULT_CASES.length}（错题 {progress.quizHistory.wrongQuestionIds.length} / 笔记 {Object.values(progress.lessonNotes).filter((n) => n.trim().length > 0).length}）
           </div>
         </div>
       </div>

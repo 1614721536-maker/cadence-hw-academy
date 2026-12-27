@@ -21,6 +21,7 @@ import { COMPOSITE_CIRCUITS } from '../data/compositeCircuits';
 import { COMPOSITE_DESIGN_GUIDES } from '../data/compositeDesignGuides';
 import { SENIOR_TOPICS } from '../data/seniorTopics';
 import { LABS } from '../data/engineeringLabs';
+import { DIFFERENTIAL } from '../data/differentialLab';
 import { PART_EXPERIMENTS } from '../data/partBench';
 import { SHEET_TASKS } from '../data/datasheetLab';
 import { DESIGN_EXAMS } from '../data/designExam';
@@ -242,6 +243,13 @@ export const SearchModal: React.FC<SearchModalProps> = ({
         haystack: ['独立工程实训', lab.title, lab.phase, lab.task, lab.keywords, guideText, ...lab.steps].join(' ').toLowerCase(),
       });
     }
+    for (const d of DIFFERENTIAL) {
+      const model = d.build(0);
+      items.push({
+        result: { id: 'lab:' + d.id, kind: 'lab', badge: '同症状排故', title: d.title, subtitle: model.symptom, targetId: d.id },
+        haystack: ['同症状排故 一症多因 独立复验', d.title, model.route, model.symptom].join(' ').toLowerCase(),
+      });
+    }
     for (const exp of PART_EXPERIMENTS) {
       items.push({
         result: {
@@ -253,7 +261,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
           targetId: exp.id,
         },
         haystack: [
-          '逐器件拆改实验 拆件 改值 开路 预测',
+          '逐器件拆改实验 一颗器件吃透 独立复验 拆件 改值 开路 预测',
           exp.title,
           exp.subtitle,
           exp.keywords,
@@ -299,7 +307,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
           targetId: exam.id,
         },
         haystack: [
-          '独立设计闭卷考 连线表 选型 容差 器差 验算',
+          '独立设计闭卷考 独立复考 换卷 连线表 选型 容差 器差 验算',
           exam.title,
           exam.subtitle,
           exam.keywords,
@@ -758,7 +766,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
           }}
         >
           <span>
-            共检索 {LESSONS.length} 节课程 · {CIRCUIT_BLOCKS.length} 套核心电路 · {SIMULATIONS.length} 套仿真 · {LABS.length + PART_EXPERIMENTS.length + SHEET_TASKS.length + DESIGN_EXAMS.length} 项实训 · {PROJECT_FAULT_CASES.length} 例排故 · {QUIZ_QUESTIONS.length} 道工程题
+            共检索 {LESSONS.length} 节课程 · {CIRCUIT_BLOCKS.length} 套核心电路 · {SIMULATIONS.length} 套仿真 · {LABS.length + DIFFERENTIAL.length + PART_EXPERIMENTS.length + SHEET_TASKS.length + DESIGN_EXAMS.length} 项实训 · {PROJECT_FAULT_CASES.length} 例排故 · {QUIZ_QUESTIONS.length} 道工程题
           </span>
           <span className="flex-row" style={{ gap: '6px' }}>
             <span className="kbd">↑↓</span>

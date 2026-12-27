@@ -36,6 +36,8 @@ import { CircuitBlocksView } from './components/CircuitBlocksView';
 import { CompositeCircuitsView } from './components/CompositeCircuitsView';
 import { SeniorTopicsView } from './components/SeniorTopicsView';
 import { EngineeringLabs } from './components/EngineeringLabs';
+import { independentMode, masteryKey } from './utils/independentProgress';
+import { openPartMastery, PART_EXPERIMENTS } from './data/partBench';
 import { LAB_GROUP, resolveLabTaskId } from './data/engineeringLabs';
 import { ProjectsLab, type ProjectTab } from './components/ProjectsLab';
 import { PROJECTS } from './data/projects';
@@ -596,11 +598,17 @@ export const App: React.FC = () => {
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, []);
 
-  const handleOpenLab = useCallback((id: string) => {
+  const handleOpenLab = useCallback((id: string, ref?: string) => {
+    if (ref && PART_EXPERIMENTS.find(p => p.id === id)?.parts.some(p => p.ref === ref)) {
+      const key = masteryKey(id);
+      updateProgress(prev => ({ ...prev, labResponses: {
+        ...prev.labResponses, [key]: openPartMastery(id, ref, prev.labResponses?.[key] ?? []),
+      } }));
+    }
     setLabId(resolveLabTaskId(id));
     setActiveSection('labs');
     window.scrollTo({ top: 0, behavior: 'auto' });
-  }, []);
+  }, [updateProgress]);
 
   const handleOpenProject = useCallback((projectId: string, tab?: ProjectTab) => {
     setSelectedProjectId(projectId);
@@ -883,7 +891,12 @@ export const App: React.FC = () => {
         studyContext={{
           section: activeSection,
           labId,
-          ...(activeSection === 'labs' ? { labAnswers: progress.labResponses?.[labId] } : {}),
+          ...(activeSection === 'labs' ? {
+            labAnswers: progress.labResponses?.[labId],
+            independent: independentMode(labId, progress),
+            partGuideRef: progress.labResponses?.[masteryKey(labId)]?.[2] === 'learn'
+              ? progress.labResponses[masteryKey(labId)][1] : undefined,
+          } : {}),
           ...(activeSection === 'simulations' ? { simulationId, simulationValues } : {}),
           lessonId: selectedLessonId,
           circuitBlockId: selectedCircuitBlockId,

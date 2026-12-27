@@ -3,6 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../App';
+import { recheckTask, verifiedFault } from '../data/faultRecheck';
 import {
   PROJECT_FAULT_CASES,
   evaluateFaultDiagnosis,
@@ -270,9 +271,9 @@ describe('ProjectFaultTrainer interactive workflow (predict -> reveal -> diagnos
 
     // Submit WRONG root cause first -> should explain contradiction & allow retry
     const form = el.querySelector('[data-testid="fault-diagnosis-form"]')!;
-    const rootRadios = form.querySelectorAll<HTMLInputElement>('input[name="root-l1-f1"]');
-    const evChecks = form.querySelectorAll<HTMLInputElement>('input[type="checkbox"]');
-    const repairRadios = form.querySelectorAll<HTMLInputElement>('input[name="repair-l1-f1"]');
+    const rootRadios = canonicalInputs(form, 'input[name="root-l1-f1"]');
+    const evChecks = canonicalInputs(form, 'input[type="checkbox"]');
+    const repairRadios = canonicalInputs(form, 'input[name="repair-l1-f1"]');
 
     act(() => rootRadios[0].click()); // wrong (F1)
     act(() => evChecks[0].click());
@@ -293,6 +294,26 @@ describe('ProjectFaultTrainer interactive workflow (predict -> reveal -> diagnos
     expect(el.querySelector('[data-testid="fault-post-checks"]')).not.toBeNull();
     expect(loadProgress().faultTraining?.['l1-f1']?.passed).toBe(true);
     expect(el.textContent).toContain('本级已通过 1 / 3 案');
+
+    const recheck = el.querySelector<HTMLFormElement>('.fault-recheck')!;
+    const answer = (correct: boolean) => {
+      const seed = loadProgress().faultTraining!['l1-f1'].verification![0];
+      const task = recheckTask('l1-f1', Number(seed));
+      const input = recheck.querySelector<HTMLInputElement>('input[inputmode="decimal"]')!;
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, task.expected.toFixed(2));
+        input.dispatchEvent(new Event('input', {bubbles:true}));
+      });
+      act(() => recheck.querySelectorAll<HTMLInputElement>('input[type=radio]')[correct === task.accept ? 0 : 1].click());
+      act(() => recheck.querySelector<HTMLButtonElement>('button')!.click());
+      return seed;
+    };
+    const firstSeed = answer(false);
+    expect(verifiedFault('l1-f1',loadProgress().faultTraining?.['l1-f1'])).toBe(false);
+    clickButton('换数据再验');
+    expect(answer(true)).not.toBe(firstSeed);
+    expect(verifiedFault('l1-f1',loadProgress().faultTraining?.['l1-f1'])).toBe(true);
+    expect(recheck.textContent).toContain('独立复验通过');
 
     // Export auditable review record (without secrets)
     const blobs: Blob[] = [];
@@ -339,12 +360,12 @@ describe('ProjectFaultTrainer interactive workflow (predict -> reveal -> diagnos
     // Unmeasured iso-rails (5.06 V) and vdd2-pin (0.00 V) readings must NOT be shown yet
     expect(l1cForm.textContent).not.toContain('5.06 V');
     expect(l1cForm.textContent).not.toContain('实测 0.00 V');
-    const l1cChecksBefore = l1cForm.querySelectorAll<HTMLInputElement>('input[type="checkbox"]');
+    const l1cChecksBefore = canonicalInputs(l1cForm, 'input[type="checkbox"]');
     expect(l1cChecksBefore[0].disabled).toBe(true);
     expect(l1cChecksBefore[1].disabled).toBe(true);
 
     const pick = (selector: string, index: number) =>
-      act(() => l1cForm.querySelectorAll<HTMLInputElement>(selector)[index].click());
+      act(() => canonicalInputs(l1cForm, selector)[index].click());
     pick('input[name="root-l1-f3"]', 1);
     pick('input[type="checkbox"]', 2);
     pick('input[name="repair-l1-f3"]', 3);
@@ -362,9 +383,9 @@ describe('ProjectFaultTrainer interactive workflow (predict -> reveal -> diagnos
       );
       clickButton('提交预测并读取模拟值');
     }
-    const l1cRoots = l1cForm.querySelectorAll<HTMLInputElement>('input[name="root-l1-f3"]');
-    const l1cChecks = l1cForm.querySelectorAll<HTMLInputElement>('input[type="checkbox"]');
-    const l1cRepairs = l1cForm.querySelectorAll<HTMLInputElement>('input[name="repair-l1-f3"]');
+    const l1cRoots = canonicalInputs(l1cForm, 'input[name="root-l1-f3"]');
+    const l1cChecks = canonicalInputs(l1cForm, 'input[type="checkbox"]');
+    const l1cRepairs = canonicalInputs(l1cForm, 'input[name="repair-l1-f3"]');
     act(() => l1cRoots[0].click());
     act(() => l1cChecks[0].click()); // e1
     act(() => l1cChecks[1].click()); // e2
@@ -428,3 +449,7 @@ describe('ProjectFaultTrainer interactive workflow (predict -> reveal -> diagnos
     expect(q4Reply).toContain('Compliance');
   });
 });
+
+function canonicalInputs(scope: Element, sel: string) {
+  return Array.from(scope.querySelectorAll<HTMLInputElement>(sel)).sort((a,b) => a.value.localeCompare(b.value));
+}

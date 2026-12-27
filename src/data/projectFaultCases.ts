@@ -136,7 +136,7 @@ export const PROJECT_FAULT_CASES: ProjectFaultCase[] = [
     ],
     rootCauseOptions: [
       { label: 'F1 自恢复保险丝冷态开路，导致反面插接时母线断电', wrongFeedback: '矛盾：F1 串联在共用 VBUS 后方，既不会只影响反面，且无源实测 F1 为 0.28 Ω 完好。' },
-      { label: 'B 面配置通道下拉电阻 R_CC2 开路/虚焊，反插时源端未检出 Rd 拒绝开放 VBUS', wrongFeedback: '' },
+      { label: 'R_CC2 开路，反插时源端检测不到下拉', wrongFeedback: '' },
       { label: 'USB_DP/USB_DN 中 B 面引脚漏连，导致桥芯片反插无法枚举', wrongFeedback: '矛盾：若仅是 B 面数据脚漏连，C-to-C 仍能通过 CC2 正常建立 TP1 = 5.00 V，不会出现 TP1 = 0.00 V。' },
       { label: 'USBLC6-2SC6 内部静电管击穿短路，把反面供电拉死', wrongFeedback: '矛盾：USBLC6 击穿短路会同时拉死正反两面，且二极管档测得 D± 均正常 0.64 V。' },
     ],
@@ -180,7 +180,7 @@ export const PROJECT_FAULT_CASES: ProjectFaultCase[] = [
     ],
     repairOptions: [
       { label: '直接用飞线把 CC1 与 CC2 短接共用 R_CC1，省去 B 面电阻', wrongFeedback: '违背 USB-C 规范！两根 CC 误并会导致带 E-Marker 线缆被误判为调试附件或拒绝供电，必须各用独立 5.1 kΩ！' },
-      { label: '补焊或更换 5.1 kΩ 独立电阻 R_CC2，断电复测 CC1/CC2 均约 5.1 kΩ（相互 10.2 kΩ）后双面插拔实测 TP1=5 V 与枚举', wrongFeedback: '' },
+      { label: '恢复 CC2 独立 5.1 kΩ 下拉，双向复测枚举', wrongFeedback: '' },
       { label: '更换 USB-C 入口的 USBLC6-2SC6 并短接 F1 保险丝', wrongFeedback: '针对错误目标且短接 F1 会丧失过流保护安全防线。' },
       { label: '改用 USB-A 转 USB-C 线缆规避问题并按合格板放行', wrongFeedback: 'USB-A 线始终常通 5 V，只能掩盖 R_CC2 开路缺陷，产品遇到标准 C-to-C 主机/充电器仍会彻底失效！' },
     ],
@@ -275,7 +275,7 @@ export const PROJECT_FAULT_CASES: ProjectFaultCase[] = [
     rootCauseOptions: [
       { label: 'CP2102N 复位上拉 R_RST 开路导致芯片卡死在复位态', wrongFeedback: '矛盾：实测 U1.9 RSTb = 3.30 V 已正常释放为高。' },
       { label: '下臂电阻 R_BOT 焊桥对地短路，把 TP3 钳死在 0 V', wrongFeedback: '矛盾：断电测 TP3↔GND_USB = 47.4 kΩ 阻值精准，并不存在对地短路！' },
-      { label: 'VBUS 检测分压上臂 R_TOP (22.1 kΩ) 开路，TP3 被下臂拉低至 0 V 致 U1 不触发枚举', wrongFeedback: '' },
+      { label: '分压上臂 R_TOP 开路，TP3 被下臂拉低', wrongFeedback: '' },
       { label: '副边隔离电源 U3 异常拖垮原边通信', wrongFeedback: '矛盾：实测 5V_ISO = 5.06 V 且 TP2 = 4.94 V、VDD = 3.31 V 全部正常。' },
     ],
     correctRootCause: 2,
@@ -318,7 +318,7 @@ export const PROJECT_FAULT_CASES: ProjectFaultCase[] = [
     ],
     repairOptions: [
       { label: '用 0 Ω 电阻直接把 TP1 短接到 TP3 绕过分压网络', wrongFeedback: '危险违规！TP3 直连 5 V 超过 CP2102N VBUS 脚绝对最大额定值（VIO + 2.5 V 在掉电态等边界有击穿风险，手册明确要求 22.1k/47.5k 分压）！' },
-      { label: '补焊或更换 22.1 kΩ 1% 电阻 R_TOP，复测 TP3 ≈ 3.41 V 并验证主机稳定枚举 COM 口', wrongFeedback: '' },
+      { label: '恢复 22.1 kΩ 上臂，复核 TP3 和枚举', wrongFeedback: '' },
       { label: '更换 CP2102N 主芯片并重烧 USB 固件', wrongFeedback: '芯片供电、稳压、复位均完好，盲换 QFN-24 芯片无法解决外部 R_TOP 开路！' },
       { label: '拆掉下臂 R_BOT 47.5 kΩ 让 TP3 悬空升高', wrongFeedback: '拆掉下臂既无法给开路的上臂通电，还会丧失拔线泄放与分压保护功能。' },
     ],
@@ -411,7 +411,7 @@ export const PROJECT_FAULT_CASES: ProjectFaultCase[] = [
       },
     ],
     rootCauseOptions: [
-      { label: '副边电平选择跳线 JP1 缺失跳帽（或断路），导致 U2.VDD2 失电无副边输出', wrongFeedback: '' },
+      { label: 'JP1 断路，VCC_IO 未向 U2.VDD2 供电', wrongFeedback: '' },
       { label: 'B0505S 隔离电源模块 U3 损坏，副边彻底无 5V_ISO 供电', wrongFeedback: '矛盾：实测 5V_ISO = 5.06 V 且 3V3_ISO = 3.31 V，U3 与 U4 均正常输出！' },
       { label: '排针前串阻 R_TX 开路导致发送信号传不到 J2', wrongFeedback: '矛盾：断电实测 R_TX = 99.8 Ω 完好，且 U2.VDD2 = 0.00 V 是更上游的供电缺失。' },
       { label: 'CP2102N 芯片内部 UART 模块损坏未发出字节', wrongFeedback: '矛盾：发数时原边 TXD_PRI 已抓到清晰的 115200 bit/s 数据脉冲帧。' },
@@ -456,7 +456,7 @@ export const PROJECT_FAULT_CASES: ProjectFaultCase[] = [
       { label: '不断电直接插上跳帽把 3V3_ISO、VCC_IO、5V_ISO 三脚全部短接提高余量', wrongFeedback: '严重错误！同时短接 3V3_ISO 与 5V_ISO 会引发两电源轨对冲烧毁 U4 LDO！且换档前须断电放电。' },
       { label: '将原边 3V3_USB 与 GND_USB 跨接至副边替代隔离供电', wrongFeedback: '绝对禁止！会彻底破坏隔离带绝缘与接地分离。' },
       { label: '更换一颗全新的 ADuM1201 芯片后重新测试', wrongFeedback: '未装 JP1 跳帽时换十颗隔离芯片 VDD2 依然为 0 V。' },
-      { label: '断电放电后在 JP1 的 3V3_ISO 与 VCC_IO 间装好单个可靠跳帽，复测 VDD2 ≈ 3.31 V 后关闭本地回显跑通回环并拆线反证', wrongFeedback: '' },
+      { label: '断电恢复 JP1 的 3.3 V 档，核对副边供电与回环', wrongFeedback: '' },
     ],
     correctRepair: 3,
     repairExplanation: '断电在 JP1 仅装一个跳帽选通默认 3V3_ISO，复测 VDD2 电压后完成有回环线全通、拆回环线无回显双重验证。',
@@ -553,7 +553,7 @@ export const PROJECT_FAULT_CASES: ProjectFaultCase[] = [
     rootCauseOptions: [
       { label: '反馈分压电阻 R_FB_LO 误贴为 20 kΩ，导致稳压目标被错设在 2.89 V', wrongFeedback: '矛盾：若 R_FB_LO 误贴 20 kΩ，空载就不会读出 4.98 V，且断电已测得 10.0 kΩ 正确。' },
       { label: '外部续流肖特基 D_FW 极性反贴导致加载短路', wrongFeedback: '矛盾：D_FW 反贴会在上电瞬间引发大电流触发台架限流，不会空载稳出 4.98 V，且二极管档已确认极性正常。' },
-      { label: '自举电容 C_BST (BOOT↔PH) 虚焊开路，高边 NMOS 无法进入低阻欧姆区而高损耗掉压发烫', wrongFeedback: '' },
+      { label: 'BOOT 与 PH 间的 C_BST 开路，高边驱动不足', wrongFeedback: '' },
       { label: '输出电感 L1 开路彻底断开 5V_SYS 供电路径', wrongFeedback: '矛盾：L1 开路则空载也完全无 4.98 V 输出。' },
     ],
     correctRootCause: 2,
@@ -594,7 +594,7 @@ export const PROJECT_FAULT_CASES: ProjectFaultCase[] = [
     ],
     repairOptions: [
       { label: '把自举电容改接到 U1.BOOT 与 GND_PWR 之间增强滤波', wrongFeedback: '致命原理错误！自举电容一端必须接随 PH 浮动的节点，接地后彻底丧失浮升能力。' },
-      { label: '断电补焊/更换 0.1 µF 耐压合规陶瓷电容于 U1.BOOT 与 U1.PH 焊盘间，限流复测空载与 1.0 A 满载波形及温升', wrongFeedback: '' },
+      { label: '断电恢复 BOOT–PH 间的 0.1 µF，限流复测', wrongFeedback: '' },
       { label: '把输出电容 C_OUT 换成 1000 µF 电解电容拉住 5V_SYS 电压', wrongFeedback: '大输出电容无法修复高边开关驱动缺失，直流加载 0.6 A 依然塌压发烫且破坏环路补偿。' },
       { label: '将 R_FB_HI 调大强行抬高空载输出至 7 V 来抵消带载压降', wrongFeedback: '极其危险！空载 7 V 会直接过压烧毁下游 5 V 器件，且未解决高边管热失控！' },
     ],
@@ -687,7 +687,7 @@ export const PROJECT_FAULT_CASES: ProjectFaultCase[] = [
       },
     ],
     rootCauseOptions: [
-      { label: 'R_CLK (33 Ω) 源端串阻开路，切断 50 MHz REF_CLK 送往 PHY/MAC 致百兆无法建链', wrongFeedback: '' },
+      { label: 'R_CLK 开路，50 MHz 参考时钟未到接收端', wrongFeedback: '' },
       { label: 'R_PHYBIAS (12.1 kΩ) 开路导致 LAN8720A 内部模拟偏置失效', wrongFeedback: '矛盾：断电实测 U4.24 对地 12.11 kΩ 精确达标。' },
       { label: 'R_MDIO (1.5 kΩ) 上拉漏装导致管理接口瘫痪', wrongFeedback: '矛盾：现象已明确说明 MCU 通过 MDIO 可稳定读出 LAN8720A 芯片 ID！' },
       { label: 'HR911105A 集成网变下方误铺铜导致 Link 灯完全不亮', wrongFeedback: '矛盾：未送入 50 MHz 时钟是硬逻辑停摆原因，网变铺铜主要劣化耐压/EMC 与高速丢包，不会让时钟端变成 0 V 死直线。' },
@@ -730,7 +730,7 @@ export const PROJECT_FAULT_CASES: ProjectFaultCase[] = [
     ],
     repairOptions: [
       { label: '直接用锡珠把串阻焊盘短接成 0 Ω，越低阻力信号越好', wrongFeedback: '不规范！50 MHz 高速时钟直连 0 Ω 失去源端阻尼匹配，极易在接收端产生剧烈过冲与回勾导致丢包或 EMI 超标。' },
-      { label: '断电更换 33 Ω 贴片电阻 R_CLK，上电用 10X 短地弹簧复核接收端 50 MHz 波形单调性并执行百兆长包 ping 验证', wrongFeedback: '' },
+      { label: '恢复 33 Ω 源端串阻，复测接收端时钟与长包', wrongFeedback: '' },
       { label: '在软件里把 RMII 强行改写为 MII 模式绕过 50 MHz 时钟', wrongFeedback: '物理引脚按 7 线 RMII 焊接，软件无法在硬件未连 MII 引脚时工作。' },
       { label: '更换 HR911105A 网口插座与全部四颗 49.9 Ω 端接电阻', wrongFeedback: 'MDI 端接四路完好，未修复 R_CLK 开路前换网口完全无效。' },
     ],
@@ -825,7 +825,7 @@ export const PROJECT_FAULT_CASES: ProjectFaultCase[] = [
     rootCauseOptions: [
       { label: '细保护 TVS (D_SM712) 击穿对地短路，将整条总线拉死', wrongFeedback: '矛盾：D_SM712 击穿会把 A/B 钳死至接近 0 V，而非主动驱动出 V_AB = +3.80 V，且断电测得 TVS 完好。' },
       { label: '总线中间节点误插 120 Ω 终端电阻导致差分幅值归零', wrongFeedback: '矛盾：终端跳线处于断开态，且实测本板独立上电就在强驱 +3.80 V。' },
-      { label: '方向控制脚下拉电阻 R_DE (10 kΩ) 漏装，DE/RE 悬空偏高使 U5 长期霸占总线发送态', wrongFeedback: '' },
+      { label: 'R_DE 漏装，复位时收发器持续占用总线', wrongFeedback: '' },
       { label: '隔离电源 5V_485 失电导致 ADM2483 副边不工作', wrongFeedback: '矛盾：副边 A 脚能强驱至 4.35 V，充分说明 5V_485 供电完好！' },
     ],
     correctRootCause: 2,
@@ -866,7 +866,7 @@ export const PROJECT_FAULT_CASES: ProjectFaultCase[] = [
     ],
     repairOptions: [
       { label: '在总线上加装两颗 100 Ω 强偏置电阻压制本板输出', wrongFeedback: '治标不治本且过重加载总线，本板发射级依然在硬顶总线发热冲突！' },
-      { label: '断电补焊 10 kΩ 下拉电阻 R_DE 至 GND，并核查固件发完最后一字节移位寄存器空后立刻拉低 DE，上电复验复位/空闲态释放总线与全网通信', wrongFeedback: '' },
+      { label: '补回 10 kΩ 下拉，检查空闲与帧尾释放', wrongFeedback: '' },
       { label: '把 U5.DE 脚永久短接到 GND 彻底禁止本板发送', wrongFeedback: '本板将丧失发送功能，无法完成双工通信验收。' },
       { label: '拆掉 D_SM712 与 GDT1 以减轻总线负载', wrongFeedback: '保护件完好，拆除防雷器件会丧失工业浪涌防护能力。' },
     ],
@@ -965,7 +965,7 @@ export const PROJECT_FAULT_CASES: ProjectFaultCase[] = [
     rootCauseOptions: [
       { label: 'MODE[2:0] 上下拉画反导致 FPGA 进入 JTAG-Only 模式不读取 Flash', wrongFeedback: '矛盾：STATUS 寄存器已明确读出 MODE=001 主 SPI 模式，且实测已有 CCLK 突发与 CRC_ERROR！' },
       { label: 'DONE 330 Ω 上拉电阻漏贴导致配置完成后无法变高', wrongFeedback: '矛盾：STATUS 寄存器已报 CRC_ERROR=1 且 INIT_B 中途被拉低，配置根本未通过校验，并非 DONE 拉不起。' },
-      { label: 'CCLK 源端匹配电阻 R_CCLK 错贴为 0 Ω，传输线反射引发时钟非单调回勾双沿误采样致 CRC_ERROR', wrongFeedback: '' },
+      { label: 'R_CCLK 错装 0 Ω，反射导致重复采样', wrongFeedback: '' },
       { label: 'QSPI Flash 误贴成 1.8 V 型号或去耦缺失导致供电跌落', wrongFeedback: '矛盾：JTAG 可正常读写校验 Flash，且读取突发期 U4.VCC 稳定 3.30 V、纹波仅 28 mVpp。' },
     ],
     correctRootCause: 2,
@@ -1008,7 +1008,7 @@ export const PROJECT_FAULT_CASES: ProjectFaultCase[] = [
       { label: '在 Vivado 比特流设置里关闭 CRC 校验强行让 DONE 拉高', wrongFeedback: '极度危险！关闭 CRC 只会让错位损坏的逻辑强行加载进 FPGA，可能引起 IO 冲突或误动作烧板！' },
       { label: '在 Flash 端对地并联一颗 1 nF 大电容把过冲全部滤平', wrongFeedback: '错误！1 nF 并联电容会把 50 MHz 配置时钟边沿彻底拉缓失真并超 FPGA 引脚驱动负荷。' },
       { label: '把 DONE 脚直接飞线短接到 3.3 V 电源点亮完成指示灯', wrongFeedback: '荒谬且危险！短接 DONE 只是强行点灯，FPGA 内部根本没有运行用户逻辑且会与开漏引脚短路冲突。' },
-      { label: '断电将错贴的 0 Ω 更换回 33 Ω 源端匹配电阻，复测 U4.CLK 边沿单调无回勾并完成连续 10 次冷启动自加载验证', wrongFeedback: '' },
+      { label: '还原 33 Ω 源端串阻，查边沿及冷启动', wrongFeedback: '' },
     ],
     correctRepair: 3,
     repairExplanation: '恢复 33 Ω 源端串联阻尼电阻（并同步核查该批 SMT 料盘防呆），实测 CCLK 波形单调后做多次冷启验证。',
@@ -1102,7 +1102,7 @@ export const PROJECT_FAULT_CASES: ProjectFaultCase[] = [
       { label: 'TB_PG 总线上拉电阻 R_TBPU 漏装开路，导致总轨无法拉高', wrongFeedback: '矛盾：断电复测 R_TBPU = 4.70 kΩ 且上端 3.30 V 完好。' },
       { label: 'Ch4 支路限流电阻 R_LED_NC 开路，导致常闭光耦 LED 无电流无法断开', wrongFeedback: '矛盾：离线日志已证实 Ch1~Ch5 输入 LED 电流均达 8.9 mA，且无源复核发现 Ch4 无电流时输出竟呈开路（常开逻辑）！' },
       { label: '业务域 31 V 升压模块短路反向拖垮常电域 TB_PG', wrongFeedback: '矛盾：业务 +24 V 域处于封锁未上电状态，且 R_FB31 完好。' },
-      { label: 'Ch4 常闭安全支路混料误贴为常开光继电器（1-Form-A），安全态通电反而闭合拉死 TB_PG', wrongFeedback: '' },
+      { label: 'Ch4 常闭位置误装常开器件，通电后反而拉低联锁', wrongFeedback: '' },
     ],
     correctRootCause: 3,
     rootCauseExplanation:
@@ -1141,7 +1141,7 @@ export const PROJECT_FAULT_CASES: ProjectFaultCase[] = [
     repairOptions: [
       { label: '永久拆除 Ch4 支路的 0 Ω 排查电阻并交付使用，其余 8 路够用即可', wrongFeedback: '绝对禁止！拆除 Ch4 0 Ω 等于永久旁路该路安全联锁保护，构成重大安全事故隐患！' },
       { label: '直接用飞线把 TB_PG 强制短接到 3.3 V 放行业务 +24 V', wrongFeedback: '严禁绕过联锁！强接 3.3 V 会与导通光耦直接短路并彻底丧失整板安全关断能力！' },
-      { label: '彻底断电返修更换为正确常闭型 TLP4176G，复原全部 0 Ω 电阻并核查封装/BOM 防呆，按批准流程离线逐路验证 9 路正常释放与单路故障触发拉低', wrongFeedback: '' },
+      { label: '恢复 Ch4 常闭型号，复原全部 0 Ω 电阻并逐路复验', wrongFeedback: '' },
       { label: '把 Ch4 输入 LED 驱动极性用软件取反，保留错贴的常开器件继续出货', wrongFeedback: '严重安全缺陷！常开件改软件反逻辑会丧失“断线/传感器掉电即自动闭合停机”的失效安全（Fail-Safe）属性！' },
     ],
     correctRepair: 2,
@@ -1234,7 +1234,7 @@ export const PROJECT_FAULT_CASES: ProjectFaultCase[] = [
     ],
     rootCauseOptions: [
       { label: '1V0_CORE 反馈电阻 R_FB_CORE 误贴为 68 kΩ，导致静态电压偏低', wrongFeedback: '矛盾：轻载测得 1.002 V 且断电复测 R_FB_CORE = 60.4 kΩ 精准无误。' },
-      { label: 'LTM4657 远端差分取样 VOSNS± 接在模块本地，未补偿满载路径压降，FPGA 端可能欠压', wrongFeedback: '' },
+      { label: '远端采样误接本地，负载端压降未获补偿', wrongFeedback: '' },
       { label: 'U_PRE (12V_BUS) 限流塌陷导致整板三轨同时掉压', wrongFeedback: '矛盾：辅助轨与模块输出未出现同时掉压的迹象。要排除短时输入异常还应同步检查 12V_BUS。' },
       { label: 'FPGA 内部 BGA 芯片损坏，只需更换一颗新 XC7A35T 即可恢复', wrongFeedback: '矛盾：实测 FPGA 背面核压跌至 0.936 V，低于本题 1.0 V 型号的 0.95 V 下限，盲换 BGA 无法修复供电路径压降！' },
     ],
@@ -1276,7 +1276,7 @@ export const PROJECT_FAULT_CASES: ProjectFaultCase[] = [
     ],
     repairOptions: [
       { label: '把 R_FB_CORE 改小强行将模块空载调到 1.07 V 来迁就满载压降，忽略轻载过压风险', wrongFeedback: '极其危险！轻载 0.5 A 时 FPGA 核压会飙至 1.065 V 直接越过 1.05 V 上限风险区，必须用正确远端差分采样动态补偿！' },
-      { label: '修正 VOSNS± 远端差分采样直连 FPGA 背面电容并优化过孔降阻，复测轻满载核压', wrongFeedback: '' },
+      { label: '恢复负载端差分采样并降阻，核对轻载和满载核压', wrongFeedback: '' },
       { label: '把 1V0_CORE 与 1V8_AUX 两个模块输出直接并联以增大满载驱动电流并减小压降', wrongFeedback: '毁灭性错误！绝不可将不同目标电压的模块并联，会立刻冲突过压烧毁 1.0 V 内核！' },
       { label: '关闭 FPGA 内部欠压监控告警位强行继续跑满载，只要外部模块不报警即可放行', wrongFeedback: '屏蔽监控无法让 0.936 V 下的逻辑时序满足建立时间，仍会随机算错数据甚至死机！' },
     ],

@@ -1,0 +1,14 @@
+.compare-lab { font-size: 14px; line-height: 1.7; overflow-wrap: anywhere; }
+.compare-lab h2 { font-size: 19px; }
+.compare-lab legend, .compare-lab h3 { font-weight: 700; font-size: 15px; }
+.compare-lab fieldset { padding: 0; min-width: 0; border: 0; }
+.compare-lab legend { margin-bottom: 8px; }
+.compare-pair { display:grid; grid-template-columns: repeat(auto-fit, minmax(min(250px,100%),1fr)); gap:10px; }
+.compare-pair > div { background:var(--elevated); border-radius:10px; border:1px solid var(--border); padding:12px; }
+.compare-pair b, .compare-lab strong { color:var(--accent); }
+.compare-lab .btn { align-self:flex-start; min-height:38px; white-space:normal; }
+.compare-lab .lab-input input { min-width:0; flex:1; max-width:200px; }
+.compare-lab .lab-choice { min-height:44px; }
+.compare-lab :disabled { opacity:.86; }
+.compare-lab fieldset:disabled label { cursor:default; }
+.compare-lab .lab-signal-path { border-left:3px solid var(--accent); }

@@ -338,7 +338,15 @@ export function parseProgressBackup(rawText: string): BackupParseResult {
           return !!option && isEvidenceProbesMeasured(option, visible);
         });
       }
+      const verification = entry.verification;
+      if (verification !== undefined && (!Array.isArray(verification) || verification.length !== 4 ||
+          !verification.every(v => typeof v === 'string' && v.length <= 24) ||
+          !/^[0-3]$/.test(verification[0]) || !['yes', 'no', ''].includes(verification[2]) ||
+          !['', 'checked'].includes(verification[3]))) {
+        return { ok: false, error: '排故复验记录格式错误' };
+      }
       faultTraining[caseId] = {
+        ...(validPass && verification ? { verification } : {}),
         revealedProbes,
         predictions,
         ...(selectedRootCause !== undefined ? { selectedRootCause } : {}),

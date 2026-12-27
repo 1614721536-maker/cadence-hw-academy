@@ -10,6 +10,11 @@ import { PartBench } from './PartBench';
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 describe('single-component experiments', () => {
+  it('includes both ±2% endpoints while excluding values beyond either end', () => {
+    const passed = (value: string) => benchState('part-sys02', ['R10', 'open', value, 'seen', '1']).passed;
+    expect(['0.9799999', '0.98', '1.02', '1.0200001'].map(passed)).toEqual([false, true, true, false]);
+  });
+
   it('retains the detector branch when R3 opens, and accounts for both currents', () => {
     const task = 'part-sys02';
     const nominal = benchState(task, []).original.readings;

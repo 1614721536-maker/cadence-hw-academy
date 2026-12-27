@@ -1,9 +1,12 @@
 import { Activity, Bot, RotateCcw } from 'lucide-react';
-import { benchNumber, benchState } from '../data/partBench';
+import { benchNumber, benchState, partMasteryState, PART_EXPERIMENTS } from '../data/partBench';
 import './partBench.css';
 
 interface Props {
   taskId: string;
+  onOpenPart?: (id: string, ref: string) => void;
+  masteryAnswers?: string[];
+  onMasteryAnswers?: (next: string[]) => void;
   answers: string[];
   onChange: (next: string[]) => void;
   onPass: () => void;
@@ -51,6 +54,29 @@ function Connections({ id }: { id: string }) {
   }
 }
 
+function PartMap({ task, selected, replacement, choose }: Pick<ReturnType<typeof benchState>, 'task' | 'selected' | 'replacement'> & {
+  choose: (ref: string) => void;
+}) {
+  return (
+    <div className="pb-circuit">
+      <svg viewBox="0 0 380 264" role="img" aria-label={task.path}>
+        <Connections id={task.id}/>
+      </svg>
+      {task.parts.map(p => {
+        const active = p.ref === selected.ref;
+        const value = active ? replacement : p.nominal;
+        const label = value === null ? '开路' : value + ' ' + p.unit;
+        return <button key={p.ref} type="button" className="pb-chip"
+          style={{ left: p.x / 3.8 + '%', top: p.y / 2.64 + '%' }}
+          aria-pressed={active} aria-label={'选择 ' + p.ref + '，' + label}
+          onClick={() => { if (!active) choose(p.ref); }}>
+          <b>{p.ref}</b><span>{value === null ? '○  ○ 开路' : label}</span>
+        </button>;
+      })}
+    </div>
+  );
+}
+
 function Sweep({ state }: { state: ReturnType<typeof benchState> }) {
   const { task, selected, options, index, replacement } = state;
   const cases = [...[...options].sort((a, b) => a - b), null];
@@ -69,7 +95,7 @@ function Sweep({ state }: { state: ReturnType<typeof benchState> }) {
   </details>;
 }
 
-export function PartBench({ taskId, answers, onChange, onPass, onAsk }: Props) {
+export function PartBench({ taskId, answers, onChange, onPass, onAsk, onOpenPart, masteryAnswers = [], onMasteryAnswers: save }: Props) {
   const b = benchState(taskId, answers);
   const { task, selected, original, changed, replacement, prediction, baseline, revealed, accurate } = b;
   const target = changed.readings[0];
@@ -82,27 +108,85 @@ export function PartBench({ taskId, answers, onChange, onPass, onAsk }: Props) {
     onChange([selected.ref, mode, prediction, 'seen', String(answer)]);
     if (accurate && answer === task.check.correct && !b.passed) onPass();
   };
+  const m = partMasteryState(task, masteryAnswers);
+  const { guide: g, current: p, round: r } = m;
+  if (save && m.view !== 'practice') return <section className="pb" aria-label="一颗器件吃透">
+    <div className="pb-actions">
+      <h3>一颗器件吃透 · 已独立复验 {m.done.length}/{task.parts.length}</h3>
+      <button className="btn" onClick={() => save(m.practice())}>返回自由拆改</button>
+    </div>
+    {onOpenPart && <label className="pb-pick">切换器件
+      <select value={task.id + '/' + p.ref} onChange={e => {
+        const [id,ref] = e.target.value.split('/');
+        onOpenPart(id,ref);
+      }}>
+        {PART_EXPERIMENTS.map(group => <optgroup label={group.title} key={group.id}>
+          {group.parts.map(part => <option key={part.ref} value={group.id + '/' + part.ref}>
+            {group.title.split(' · ')[0]} · {part.ref}　{part.nominal} {part.unit}{group.id === taskId && m.done.includes(part.ref) ? ' ✓' : ''}
+          </option>)}
+        </optgroup>)}
+      </select>
+    </label>}
+    {m.view === 'test' && <div className="pb-settings">{task.parts.map(c => <button className="btn" key={c.ref}
+      aria-pressed={c.ref === p.ref} onClick={() => save(m.learn(c.ref))}>
+      {c.ref}{m.done.includes(c.ref) && ' ✓'}</button>)}</div>}
+    <p className="pb-scope">{task.scope}</p>
+    {m.view === 'test' && r ? <>
+      <h3>独立复验 · {p.ref} 从 {p.nominal} {p.unit} 改为 {r.replacement} {p.unit}</h3>
+      <p>{task.parts.filter(c => c.ref !== p.ref).map(c => c.ref + ' = ' + c.nominal + ' ' + c.unit).join('，')}。其余条件不变。允许误差 ±2%，最小容差为 0.001 对应单位。</p>
+      <details><summary>查看列式提示</summary><p>{r.hint}</p></details>
+      {r.readings.map((v,i) => <div className="pb-entry" key={v.name}>
+        <label style={{flexWrap:'wrap'}}>{v.name}<input disabled={m.submitted} inputMode="decimal" autoComplete="off"
+          value={m.fields[i]} maxLength={14} onChange={e => save(m.edit(i,e.target.value))}/>{v.unit}</label>
+        {m.submitted && <b className={r.marks[i] ? 'pb-good' : 'pb-warn'}>{r.marks[i] ? '正确' : '复核'} · {benchNumber(v.value)} {v.unit}</b>}
+      </div>)}
+      {r.questions.map((q,i) => <div className="pb-review" key={q.question}>
+        <h3>{q.question}</h3>
+        <div className="pb-settings">{q.choices.map((c,j) => <button className="btn" disabled={m.submitted}
+          key={c} aria-pressed={m.fields[i+2] === String(j)} onClick={() => save(m.edit(i+2,String(j)))}>{c}</button>)}</div>
+        {m.submitted && <p className={r.marks[i+2] ? 'pb-good' : 'pb-warn'}>{r.marks[i+2] ? '正确' : '复核'} · {q.why}</p>}
+      </div>)}
+      {m.submitted ? <>
+        <p role="status" className={'pb-result ' + (r.passed ? 'pb-good' : 'pb-warn')}>
+          {r.passed ? '独立复验通过' : '本轮未通过，换一组参数再试'}。{r.why}</p>
+        <button className="btn btn-primary" onClick={() => save(m.begin())}>换参数再测</button>
+      </> : <button className="btn btn-primary" disabled={!r.ready} onClick={() => save(m.submit())}>提交独立复验</button>}
+      <button className="btn" onClick={() => save(m.learn(p.ref))}>回看 {p.ref} 原理</button>
+    </> : <>
+      <div className="pb-station">
+        <div>
+          <h3>在图上点选器件</h3>
+          <PartMap task={task} selected={p} replacement={p.nominal} choose={ref => save(m.learn(ref))}/>
+        </div>
+        <div className="pb-setup">
+          <h3>{p.ref} · {p.nominal} {p.unit}</h3>
+          <div className="pb-math">{g.position}</div>
+          <p>{p.role}</p>
+          <p>{g.basis}</p>
+          <details><summary>展开回路与公式</summary><p>{task.path}</p><p>{task.formula}</p></details>
+        </div>
+      </div>
+      <div className="pb-probes">{[['增大',g.higher],['减小',g.lower],['开路',g.open],['短路',g.short]]
+        .map(([name,desc]) => <p key={name}><b>{name}</b>{desc}</p>)}</div>
+      <h3>如何确认是它的问题</h3>
+      <div className="pb-probes"><p><b>万用表</b>{g.meter}</p><p><b>示波器</b>{g.scope}</p></div>
+      <p><b>换件前检查　</b>{g.swap}</p>
+      <button className="btn" onClick={() => onAsk('请按本页工况讲透 ' + p.ref + '，从电流路径推到读数，再解释改值、开路、短路后如何复测。')}>
+        <Bot size={17}/>请助教讲透 {p.ref}
+      </button>
+      <p className="pb-muted">开路和短路仅作纸面推演。测阻、换件前断开全部电源并确认已放电。</p>
+      <button className="btn btn-primary" onClick={() => save(m.begin())}>{r && !m.submitted ? '继续独立复验' : '换参数独立复验'} · {p.ref}</button>
+    </>}
+  </section>;
   return <section className="pb" aria-label="逐器件拆除与参数变化实验">
+    {save && <div className="pb-actions"><span>自由拆改 · 独立复验 {m.done.length}/{task.parts.length}</span>
+      <button className="btn btn-primary" onClick={() => save(m.learn(selected.ref))}>一颗器件吃透 · {selected.ref}</button></div>}
     <p className="pb-scope">{task.scope}</p>
     <div className="pb-station">
       <div>
         <h3>1　点击图中器件</h3>
-        <div className="pb-circuit">
-          <svg viewBox="0 0 380 264" role="img" aria-label={task.path}>
-            <Connections id={task.id}/>
-          </svg>
-          {task.parts.map(p => {
-            const active = p.ref === selected.ref;
-            const value = active ? replacement : p.nominal;
-            const label = value === null ? '开路' : value + ' ' + p.unit;
-            return <button key={p.ref} type="button" className="pb-chip"
-              style={{ left: p.x / 3.8 + '%', top: p.y / 2.64 + '%' }}
-              aria-pressed={active} aria-label={'选择 ' + p.ref + '，' + label}
-              onClick={() => { if (!active) onChange([p.ref, 'open']); }}>
-              <b>{p.ref}</b><span>{value === null ? '○  ○ 开路' : label}</span>
-            </button>;
-          })}
-        </div>
+        <PartMap task={task} selected={selected} replacement={replacement}
+          choose={ref => onChange([ref,'open'])} />
         <p className="pb-muted">{task.path}</p>
       </div>
       <div className="pb-setup">

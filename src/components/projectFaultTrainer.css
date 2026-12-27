@@ -141,6 +141,11 @@
 .fault-fb svg { flex-shrink: 0; margin-top: 3px; }
 .fault-fb.ok { background: var(--green-soft); }
 .fault-fb.err { background: var(--amber-soft); }
+.fault-recheck { padding-top: 12px; border-top: 1px solid var(--border); font-size: 14px; line-height: 1.65; }
+.fault-recheck .math-prompt { background: var(--panel); padding: 12px; border-radius: 8px; }
+.fault-recheck label { display: flex; align-items: center; gap: 6px; min-height: 40px; }
+.fault-recheck input[inputmode] { width: 9em; min-width: 0; padding: 9px; font-size: 16px; color: var(--text); background: var(--panel); border: 1px solid var(--border-strong); border-radius: 7px; }
+.fault-recheck input[type="radio"] { accent-color: var(--accent); }
 .fault-passed-box {
   border-left: 3px solid var(--green);
 }

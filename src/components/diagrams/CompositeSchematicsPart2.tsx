@@ -376,16 +376,24 @@ export const CompositeSchematicPart2: React.FC<Part2Props> = ({
      * ===================================================================== */
     case 'comp-precision-ccs-eload':
       return (
-        <svg viewBox="0 0 980 380" role="img" aria-label="精密恒流源与电子负载双反馈补偿联合原理图">
-          {/* Module A: Precision REF + DAC Attenuation */}
+        <svg viewBox="0 0 980 476" role="img" aria-label="精密恒流电子负载、独立回读与开集电极过温钳位原理图">
+          {/* Module A: External reference and gain-1 DAC */}
           <g {...gProps('blk-set')}>
-            <ZoneBox show={showZones} x={14} y={24} w={254} h={194} label="A · 精密基准 & DAC 设定衰减" color={SIG} active={isActive('blk-set')} />
-            <g data-schematic-part="U1 / U2">
-              <rect x={28} y={88} width={104} height={68} rx={6} fill={PANEL} stroke={SIG} strokeWidth={1.8} />
-              <text x={80} y={113} textAnchor="middle" fill={SIG} fontSize={9.2} fontFamily="var(--font-mono)" fontWeight={700}>U1/U2 · REF+DAC</text>
-              <text x={80} y={128} textAnchor="middle" fill={MUTED} fontSize={7.8} fontFamily="var(--font-mono)">精密电流设定源</text>
-              <text className="svg-part-val" x={80} y={142} textAnchor="middle" fill={SIG} fontSize={6.8} fontFamily="var(--font-mono)">REF3025 + MCP4725</text>
+            <ZoneBox show={showZones} x={14} y={24} w={254} h={194} label="A · 精密基准与 DAC 设定衰减" color={SIG} active={isActive('blk-set')} />
+            <g data-schematic-part="U1">
+              <rect x={28} y={51} width={104} height={32} rx={4} fill={PANEL} stroke={SIG} strokeWidth={1.6} />
+              <text x={80} y={64} textAnchor="middle" fill={SIG} fontSize={10} fontWeight={700}>U1 · 2.5V 基准</text>
+              <text className="svg-part-val" x={80} y={76} textAnchor="middle" fill={WIRE} fontSize={9}>REF3025 · +5V</text>
             </g>
+            <line x1={80} y1={83} x2={80} y2={102} stroke={SIG} strokeWidth={1.8} />
+            <text x={88} y={96} fill={SIG} fontSize={9}>VREF</text>
+            <g data-schematic-part="U2">
+              <rect x={28} y={102} width={104} height={46} rx={4} fill={PANEL} stroke={SIG} strokeWidth={1.6} />
+              <text x={80} y={119} textAnchor="middle" fill={SIG} fontSize={10} fontWeight={700}>U2 · SPI DAC ×1</text>
+              <text className="svg-part-val" x={80} y={136} textAnchor="middle" fill={WIRE} fontSize={9}>MCP4921 · +5V</text>
+            </g>
+            <text className="svg-part-val" x={28} y={178} fill={SIG} fontSize={10}>满码 V_SET ≈ 0.248V</text>
+
             <line x1={132} y1={124} x2={156} y2={124} stroke={SIG} strokeWidth={1.8} />
             <ResH cx={178} cy={124} refDes="R1" val="90.9k" />
             <line x1={200} y1={124} x2={346} y2={124} stroke={SIG} strokeWidth={1.8} />
@@ -405,6 +413,7 @@ export const CompositeSchematicPart2: React.FC<Part2Props> = ({
           <g {...gProps('blk-loop')}>
             <ZoneBox show={showZones} x={278} y={24} w={316} h={194} label="B · 误差运放 & 双反馈容性补偿 (防自激)" color={GND_COL} active={isActive('blk-loop')} />
             <OpAmpSym x={346} cy={140} plusOnTop={true} label="U3" />
+            <text className="svg-part-val" x={394} y={166} fill={MUTED} fontSize={9}>OPA188 · +12V</text>
             <line x1={408} y1={140} x2={466} y2={140} stroke={SIG} strokeWidth={2} />
             <Dot x={442} y={140} color={GND_COL} />
             <ResH cx={488} cy={140} refDes="R_ISO" val="100Ω" color={WARN} />
@@ -412,7 +421,7 @@ export const CompositeSchematicPart2: React.FC<Part2Props> = ({
             {/* Local HF compensation capacitor C_F */}
             <path d="M 442 140 L 442 78 L 404 78" fill="none" stroke={GND_COL} strokeWidth={1.6} />
             <CapH cx={388} cy={78} refDes="C_F" val="2.2nF C0G" color={GND_COL} />
-            <path d="M 372 78 L 322 78 L 322 156 L 346 156" fill="none" stroke={GND_COL} strokeWidth={1.6} />
+            <path d="M 372 78 H 322 V 119 a 5 5 0 0 1 0 10 V 156 H 346" fill="none" stroke={GND_COL} strokeWidth={1.6} />
             <Dot x={322} y={156} color={GND_COL} />
             {/* Outer DC feedback isolation resistor R_FB */}
             <path d="M 322 156 L 322 194 L 406 194" fill="none" stroke={SIG} strokeWidth={1.6} />
@@ -425,72 +434,105 @@ export const CompositeSchematicPart2: React.FC<Part2Props> = ({
             <ZoneBox show={showZones} x={604} y={24} w={360} h={194} label="C · 线性功率 MOSFET (查 DC SOA) & 端口" color={PWR} active={isActive('blk-pass')} />
             <Dot x={650} y={140} color={SIG} />
             <ResV cx={650} cy={162} refDes="R_GS" val="100k" labelLeft={true} />
-            <line x1={650} y1={184} x2={650} y2={194} stroke={GND_COL} strokeWidth={1.4} />
-            <Gnd x={650} y={194} />
+            <path d="M650 184 V194 H726" fill="none" stroke={WIRE} strokeWidth={1.5} />
+            <Dot x={726} y={194} />
             <NmosSym cx={718} cy={132} refDes="Q1" part="线性 L2" />
-            <path d="M 726 106 L 726 78 L 780 78" fill="none" stroke={PWR} strokeWidth={2.4} />
+            <path d="M726 106 V78 H814" fill="none" stroke={PWR} strokeWidth={2.4} />
             <g data-schematic-part="F1">
-              <rect x={780} y={70} width={34} height={16} rx={3} fill={PANEL} stroke={WARN} strokeWidth={1.6} />
-              <text x={797} y={64} textAnchor="middle" fill={WIRE} fontSize={8} fontFamily="var(--font-mono)" fontWeight={700}>F1</text>
-              <text className="svg-part-val" x={797} y={96} textAnchor="middle" fill={WARN} fontSize={6.8} fontFamily="var(--font-mono)">5A/60V</text>
+              <rect x={814} y={70} width={34} height={16} rx={3} fill={PANEL} stroke={WARN} strokeWidth={1.6} />
+              <text x={831} y={64} textAnchor="middle" fill={WIRE} fontSize={9} fontWeight={700}>F1</text>
+              <text className="svg-part-val" x={831} y={98} textAnchor="middle" fill={WARN} fontSize={9}>5A/60V</text>
             </g>
-            <line x1={814} y1={78} x2={874} y2={78} stroke={PWR} strokeWidth={2.4} />
-            <Dot x={844} y={78} color={WARN} />
-            <line x1={844} y1={78} x2={844} y2={112} stroke={WARN} strokeWidth={1.5} />
-            <DiodeV cx={844} cy={130} kind="tvs" refDes="D1" val="36V" labelLeft={true} color={WARN} />
-            <line x1={844} y1={148} x2={844} y2={194} stroke={GND_COL} strokeWidth={1.5} />
-            <Gnd x={844} y={194} />
+            <line x1={848} y1={78} x2={874} y2={78} stroke={PWR} strokeWidth={2.4} />
+            <Dot x={790} y={78} color={WARN} />
+            <line x1={790} y1={78} x2={790} y2={112} stroke={WARN} strokeWidth={1.5} />
+            <DiodeV cx={790} cy={130} kind="zener" refDes="D1" val="TVS 36V" color={WARN} />
+            <line x1={790} y1={148} x2={790} y2={170} stroke={GND_COL} strokeWidth={1.5} />
+            <Gnd x={790} y={170} label="PGND" />
             <g data-schematic-part="J_DUT">
-              <rect x={874} y={56} width={76} height={82} rx={6} fill={ELEV} stroke={PWR} strokeWidth={2} />
-              <text x={912} y={92} textAnchor="middle" fill={WIRE} fontSize={9.5} fontFamily="var(--font-mono)" fontWeight={700}>J_DUT</text>
-              <text x={912} y={108} textAnchor="middle" fill={PWR} fontSize={8} fontFamily="var(--font-mono)">被测电源+</text>
+              <rect x={874} y={56} width={76} height={94} rx={6} fill={ELEV} stroke={PWR} strokeWidth={2} />
+              <text x={882} y={82} fill={PWR} fontSize={12}>+</text>
+              <text x={912} y={105} textAnchor="middle" fill={WIRE} fontSize={10} fontWeight={700}>J_DUT</text>
+              <text x={882} y={134} fill={GND_COL} fontSize={12}>−</text>
             </g>
-            <line x1={726} y1={158} x2={726} y2={252} stroke={WIRE} strokeWidth={2.4} />
+            <path d="M874 130 H862 V170" fill="none" stroke={GND_COL} strokeWidth={1.8} />
+            <Gnd x={862} y={170} label="PGND" />
+            <line x1={726} y1={158} x2={726} y2={292} stroke={WIRE} strokeWidth={2.4} />
           </g>
 
-          {/* Module D: Low-Side 4-Wire Kelvin Power Sense */}
+
+          {/* Module D: Separate Kelvin taps for current feedback and readback */}
           <g {...gProps('blk-kelvin')}>
-            <ZoneBox show={showZones} x={604} y={228} w={360} h={132} label="D · 四线 Kelvin 无感采样 & ADC 回读" color={WARN} active={isActive('blk-kelvin')} />
-            <Dot x={726} y={252} color={WARN} />
-            <ResV cx={726} cy={274} refDes="R_SENSE" val="100mΩ" labelLeft={true} color={WARN} />
-            <line x1={726} y1={296} x2={726} y2={326} stroke={GND_COL} strokeWidth={2} />
-            <Gnd x={726} y={326} label="PGND" />
-            {/* Kelvin DC feedback back to R_FB */}
-            <path d="M 726 252 L 590 252 L 590 194" fill="none" stroke={SIG} strokeWidth={1.6} />
+            <ZoneBox show={showZones} x={604} y={238} w={360} h={222} label="D · 四线 Kelvin 采样与 3.3V 回读" color={WARN} active={isActive('blk-kelvin')} />
+            <path d="M726 292 H590 V194" fill="none" stroke={SIG} strokeWidth={1.6} />
+            <text x={620} y={284} fill={SIG} fontSize={10}>V_SENSE</text>
+            <Dot x={726} y={292} color={WARN} />
+            <ResV cx={726} cy={314} refDes="R_SENSE" val="100mΩ" labelLeft={true} color={WARN} />
+            <Dot x={726} y={336} color={WARN} />
+            <line x1={726} y1={336} x2={726} y2={354} stroke={GND_COL} strokeWidth={2} />
+            <Gnd x={726} y={354} label="PGND" />
+            <text x={617} y={347} fill={GND_COL} fontSize={9}>设定地取低端</text>
             <g data-schematic-part="U4">
-              <rect x={806} y={262} width={140} height={54} rx={6} fill={PANEL} stroke={SIG} strokeWidth={1.6} />
-              <text x={876} y={283} textAnchor="middle" fill={SIG} fontSize={9} fontFamily="var(--font-mono)" fontWeight={700}>U4 · INA 回读</text>
-              <text x={876} y={298} textAnchor="middle" fill={MUTED} fontSize={7.8} fontFamily="var(--font-mono)">四线 Kelvin → ADC</text>
-              <text className="svg-part-val" x={876} y={310} textAnchor="middle" fill={SIG} fontSize={6.8} fontFamily="var(--font-mono)">INA180A1 (20×)</text>
+              <rect x={776} y={275} width={170} height={78} rx={6} fill={PANEL} stroke={SIG} strokeWidth={1.6} />
+              <text x={784} y={296} fill={SIG} fontSize={10}>IN+</text>
+              <text x={784} y={340} fill={SIG} fontSize={10}>IN−</text>
+              <text x={872} y={296} textAnchor="middle" fill={SIG} fontSize={10} fontWeight={700}>U4 · +3.3V</text>
+              <text className="svg-part-val" x={872} y={317} textAnchor="middle" fill={WIRE} fontSize={10}>INA180A1 ×20</text>
+              <text x={872} y={338} textAnchor="middle" fill={SIG} fontSize={10}>OUT → 3.3V ADC</text>
             </g>
-            <line x1={734} y1={256} x2={806} y2={278} stroke={GND_COL} strokeWidth={1.3} strokeDasharray="3 2" />
-            <line x1={734} y1={292} x2={806} y2={298} stroke={GND_COL} strokeWidth={1.3} strokeDasharray="3 2" />
+            <path d="M726 292 H776 M726 336 H776" fill="none" stroke={GND_COL} strokeWidth={1.5} />
+            <text className="svg-part-val" x={617} y={411} fill={SIG} fontSize={10}>0.10A → 10mV → 0.20V</text>
+            <text className="svg-part-val" x={617} y={430} fill={WARN} fontSize={10}>2.48A 理想需 4.96V，U4 会先饱和</text>
+            <text x={617} y={447} fill={WIRE} fontSize={9.5}>回读削顶不会限制 Q1 电流</text>
           </g>
 
-          {/* Module E: OTP NTC Hysteresis Shutdown */}
+          {/* Module E: LM393 sinks in the cool state. R_H feeds back the loaded output. */}
           <g {...gProps('blk-otp')}>
-            <ZoneBox show={showZones} x={14} y={228} w={580} h={132} label="E · 过温 NTC 迟滞保护 & 硬件关断 (防空载积分饱和)" color={WARN} active={isActive('blk-otp')} labelX={116} />
-            <Vcc x={84} y={256} label="+5V" />
-            <ResV cx={84} cy={278} refDes="R3" val="10k" labelLeft={true} />
-            <ResV cx={84} cy={322} refDes="RT1" val="10k NTC" labelLeft={true} color={WARN} />
-            <Gnd x={84} y={344} />
-            <Dot x={84} y={300} color={WARN} />
-            <line x1={84} y1={300} x2={176} y2={300} stroke={WARN} strokeWidth={1.6} />
+            <ZoneBox show={showZones} x={14} y={238} w={560} h={222} label="E · NTC 过温钳位（未画待机联锁）" color={WARN} active={isActive('blk-otp')} />
+            <Vcc x={80} y={280} label="+5V" />
+            <ResV cx={80} cy={302} refDes="R3" val="10k" labelLeft />
+            <Dot x={80} y={324} color={WARN} />
+            <ResV cx={80} cy={346} refDes="RT1" val="10k NTC" labelLeft color={WARN} />
+            <Gnd x={80} y={368} />
+            <line x1={80} y1={324} x2={258} y2={324} stroke={WARN} strokeWidth={1.6} />
+            <text x={101} y={314} fill={WARN} fontSize={10}>V_NTC · 升温时下降</text>
+            <Vcc x={124} y={357} label="+5V" />
+            <line x1={124} y1={357} x2={144} y2={357} stroke={SIG} strokeWidth={1.5} />
+            <ResH cx={166} cy={357} refDes="R_TOP" val="82k" />
+            <line x1={188} y1={357} x2={258} y2={357} stroke={SIG} strokeWidth={1.6} />
+            <Dot x={205} y={357} color={SIG} />
+            <ResV cx={205} cy={379} refDes="R_BOT" val="10k" labelLeft />
+            <Gnd x={205} y={401} />
+            <text x={213} y={347} fill={SIG} fontSize={10}>V_TH</text>
             <g data-schematic-part="U5">
-              <rect x={176} y={272} width={150} height={54} rx={6} fill={PANEL} stroke={WARN} strokeWidth={1.8} />
-              <text x={251} y={293} textAnchor="middle" fill={WARN} fontSize={9} fontFamily="var(--font-mono)" fontWeight={700}>U5 · 滞回比较器</text>
-              <text x={251} y={308} textAnchor="middle" fill={MUTED} fontSize={7.8} fontFamily="var(--font-mono)">或 MCU_EN 待机封锁</text>
-              <text className="svg-part-val" x={251} y={320} textAnchor="middle" fill={WARN} fontSize={6.8} fontFamily="var(--font-mono)">LM393</text>
+              <rect x={258} y={302} width={106} height={77} rx={6} fill={PANEL} stroke={WARN} strokeWidth={1.7} />
+              <text x={266} y={328} fill={WARN} fontSize={14}>−</text>
+              <text x={266} y={361} fill={SIG} fontSize={14}>+</text>
+              <text x={313} y={322} textAnchor="middle" fill={WIRE} fontSize={10} fontWeight={700}>U5 · LM393</text>
+              <text x={357} y={344} textAnchor="end" fill={WARN} fontSize={10}>开集电极</text>
+              <text x={313} y={367} textAnchor="middle" fill={MUTED} fontSize={9}>比较器</text>
+              <Vcc x={311} y={302} label="+12V" />
+              <Gnd x={311} y={379} />
             </g>
-            <line x1={326} y1={298} x2={446} y2={298} stroke={WARN} strokeWidth={1.8} />
-            <NmosSym cx={472} cy={290} refDes="Q2" part="2N7002" />
-            <line x1={480} y1={316} x2={480} y2={342} stroke={GND_COL} strokeWidth={1.6} />
-            <Gnd x={480} y={342} />
-            {/* Q2 drain pulls Q1.G low AFTER R_ISO to protect U3 */}
-            <path d="M 480 264 L 480 242 L 560 242 L 560 140" fill="none" stroke={WARN} strokeWidth={1.8} />
+            <Vcc x={406} y={296} label="+5V" />
+            <ResV cx={406} cy={318} refDes="R_PU" val="4.7k" color={WARN} />
+            <line x1={364} y1={340} x2={460} y2={340} stroke={WARN} strokeWidth={1.8} />
+            <Dot x={406} y={340} color={WARN} />
+            <text x={416} y={361} fill={WARN} fontSize={9}>Q2.G</text>
+            <path d="M406 340 V423 H332 M288 423 H236 V357" stroke={SIG} fill="none" strokeWidth={1.6} />
+            <ResH cx={310} cy={423} refDes="R_H" val="100k" />
+            <Dot x={236} y={357} color={SIG} />
+            <NmosSym cx={486} cy={332} refDes="Q2" part="2N7002" />
+            <Gnd x={494} y={358} />
+            <path d="M494 306 V266 H560 V199 a 5 5 0 0 1 0 -10 V140" fill="none" stroke={WARN} strokeWidth={1.8} />
             <Dot x={560} y={140} color={WARN} />
-            <text x={552} y={236} textAnchor="end" fill={WARN} fontSize={7.6} fontFamily="var(--font-mono)">拉低 Q1.G (R_ISO 右侧!)</text>
+            <text x={548} y={256} textAnchor="end" fill={WARN} fontSize={9.5}>过温拉低 Q1.G</text>
+            <text x={31} y={440} fill={MUTED} fontSize={9.5}>下臂 RT1 接地</text>
+            <text x={426} y={411} fill={WIRE} fontSize={9.5}>常温 U5 灌电流</text>
+            <text x={426} y={429} fill={WARN} fontSize={9.5}>过温释放，R_PU 上拉</text>
+            <text x={426} y={447} fill={MUTED} fontSize={9.5}>带迟滞，无锁存</text>
           </g>
+
         </svg>
       );
 

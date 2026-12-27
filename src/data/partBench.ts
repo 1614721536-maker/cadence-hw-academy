@@ -1,3 +1,6 @@
+import { PART_GUIDES } from './partGuides';
+import { partRound } from './partRound';
+
 // Single substitutions only. A missing component is an open branch, never a
 // zero-ohm link. Each model uses the engineering units shown on the drawing.
 type Part = {
@@ -6,7 +9,7 @@ type Part = {
 };
 type Reading = { name: string; unit: string; value: number };
 type Result = { readings: Reading[]; reason: string };
-type Experiment = {
+export type Experiment = {
   id: string; title: string; subtitle: string; keywords: string;
   scope: string; path: string; formula: string;
   parts: Part[];
@@ -222,6 +225,12 @@ export function parsePrediction(raw: string): number | null {
   return /^(?:\d+\.?\d*|\.\d+)$/.test(value) && Number.isFinite(Number(value)) ? Number(value) : null;
 }
 
+function withinTolerance(value: number | null, target: number) {
+  // Decimal endpoints such as 1.02 − 1 may round a few ulps above 0.02.
+  const roundoff = Number.EPSILON * Math.max(1, Math.abs(target)) * 4;
+  return value !== null && Math.abs(value - target) <= Math.max(0.001, Math.abs(target) * 0.02) + roundoff;
+}
+
 export function benchState(taskId: string, answers: string[]) {
   const task = PART_EXPERIMENTS.find(t => t.id === taskId) ?? gate;
   const [ref, key, prediction = '', checked, choice] = answers;
@@ -236,7 +245,7 @@ export function benchState(taskId: string, answers: string[]) {
   const predicted = parsePrediction(prediction);
   const revealed = checked === 'seen' && !baseline && predicted !== null;
   const target = changed.readings[0].value;
-  const accurate = revealed && predicted !== null && Math.abs(predicted - target) <= Math.max(0.001, target * 0.02);
+  const accurate = revealed && withinTolerance(predicted, target);
   const passed = accurate && choice === String(task.check.correct);
   const description = selected.ref + ' 从 ' + selected.nominal + ' ' + selected.unit
     + (baseline ? ' 恢复原值' : replacement === null ? ' 改为开路' : ' 改为 ' + replacement + ' ' + selected.unit);
@@ -257,4 +266,92 @@ export function partCoach(taskId: string, answers: string[]): string {
       b.choice ? task.check.reason : '引导学生选择能区分故障的测点，请保留复测题答案。',
     ] : ['请从电流回路和单位入手，引导预测“' + changed.readings[0].name + '”，先不给结果或复测答案。']),
   ].join('\n');
+}
+
+// Three header slots [taskId, ref, view] followed by seven per component:
+// [replacement, intermediate, prediction, diagnosis, probe, submitted, last passing attempt].
+// Never trust an imported "passed" flag. Re-grade the saved attempt against its task and part.
+const width = 7;
+const startOf = (index: number) => 3 + width * index;
+const taskFor = (id: string) => PART_EXPERIMENTS.find(task => task.id === id);
+
+function masteryRecord(task: Experiment, answers: string[]) {
+  return Array.from({ length: startOf(task.parts.length) }, (_, i) =>
+    answers[0] === task.id && typeof answers[i] === 'string' && answers[i].length <= 128 ? answers[i] : '');
+}
+
+function grade(task: Experiment, index: number, attempt: string[]) {
+  const [key, a = '', b = '', diagnosis, probe] = attempt;
+  const round = partRound(task, index, key);
+  if (!round) return null;
+  const numbers = [a, b].map(v => v.length <= 14 ? parsePrediction(v) : null);
+  const choices = [diagnosis, probe];
+  const ready = numbers.every(n => n !== null) && choices.every(v => /^[012]$/.test(v));
+  const marks = [
+    ...round.readings.map((m, i) => withinTolerance(numbers[i], m.value)),
+    ...round.questions.map((q, i) => q.correct === choices[i]),
+  ];
+  return { ...round, marks, ready, passed: ready && marks.every(Boolean) };
+}
+
+export function masteredParts(taskId: string, answers: string[]): string[] {
+  const task = taskFor(taskId);
+  if (!task || !answers.length) return [];
+  const record = masteryRecord(task, answers);
+  return task.parts.filter((part, i) => {
+    const [id, ref, ...attempt] = record[startOf(i) + 6].split('|');
+    return id === taskId && part.ref === ref && attempt.length === 5 && grade(task, i, attempt)?.passed;
+  }).map(part => part.ref);
+}
+
+export function openPartMastery(taskId: string, ref: string, answers: string[]): string[] {
+  const task = taskFor(taskId);
+  if (!task || !task.parts.some(p => p.ref === ref)) return answers;
+  return [taskId, ref, 'learn', ...masteryRecord(task, answers).slice(3)];
+}
+
+export function partMasteryActive(taskId: string, answers: string[]): boolean {
+  return answers[0] === taskId && answers[2] === 'test' && !!taskFor(taskId)?.parts.some(p => p.ref === answers[1]);
+}
+
+export function partMasteryState(task: Experiment, answers: string[]) {
+  const record = masteryRecord(task, answers);
+  const index = task.parts.findIndex(p => p.ref === record[1]);
+  const current = task.parts[Math.max(0, index)];
+  const start = startOf(Math.max(0, index));
+  const guide = PART_GUIDES[task.id][current.ref];
+  const attempt = record.slice(start, start + 5);
+  const round = index < 0 ? null : grade(task, index, attempt);
+  const submitted = !!round?.ready && record[start + 5] === 'seen';
+  const view = index < 0 ? 'practice' : record[2] === 'test' && round ? 'test'
+    : record[2] === 'learn' ? 'learn' : 'practice';
+  const done = masteredParts(task.id, record);
+  const update = (offset: number, ...changes: string[]) => {
+    const next = [...record];
+    next.splice(offset, changes.length, ...changes);
+    return next;
+  };
+  return {
+    view, guide, current, round, submitted, done, fields: attempt.slice(1),
+    learn: (ref: string) => openPartMastery(task.id, ref, record),
+    practice: () => update(2, 'practice'),
+    begin() {
+      if (round && !submitted) return update(2, 'test');
+      // Draw once, only at the start of an attempt. Re-rendering and refreshing keep the same question.
+      const pool = guide.variants.filter(value => value !== round?.replacement);
+      const key = String(pool[Math.floor(Math.random() * pool.length)]);
+      const next = update(start, key, '', '', '', '', '');
+      next.splice(0, 3, task.id, current.ref, 'test');
+      return next;
+    },
+    edit(field: number, value: string) {
+      if (view !== 'test' || submitted || ![0, 1, 2, 3].includes(field)) return record;
+      return update(start + 1 + field, value.slice(0, 14));
+    },
+    submit() {
+      if (view !== 'test' || submitted || !round?.ready) return record;
+      const evidence = round.passed ? [task.id, current.ref, ...attempt].join('|') : record[start + 6];
+      return update(start + 5, 'seen', evidence);
+    },
+  };
 }

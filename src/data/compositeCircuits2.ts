@@ -296,26 +296,28 @@ export const COMPOSITE_CIRCUITS_2: CompositeCircuit[] = [
     domain: '精密恒流源与电子负载',
     difficulty: '工业高频',
     title: '精密可编程恒流源 / 电子负载 + 容性补偿整图（ATE PMU 雏形）',
-    subtitle: '模拟与测试仪器硬核必修：DAC 设定 → 运放+MOSFET 闭环恒流 → R_iso/C_f 防自激 → SOA 线性管与过温切断',
+    subtitle: '低边吸收式电子负载 · 设定、稳流、回读与过温钳位',
     summary:
-      '教科书里的恒流源只有“1 颗运放 + 1 颗 MOS + 1 颗采样电阻”，但你照着焊到实板上 90% 会变成几百 kHz 的高频振荡器，或者几秒钟把普通开关 MOSFET 烤炸！真实 ATE 仪器（PMU）和可编程电子负载必须加入双反馈容性补偿（R_iso + C_f + R_FB）、专为线性区设计的 MOSFET、四线 Kelvin 采样与独立过温硬件关断。',
-    partCount: 21,
+      '先沿 R_FB 找稳流闭环，再看独立的 U4 回读。即使 ADC 已读到顶，Q1 仍可能继续吸收电流。最后沿 RT1、U5、R_PU、Q2 追过温关断，识别图中尚未实现的待机联锁和故障锁存。',
+    partCount: 24,
     combinedCount: 5,
     blindReadStrategy: [
-      '先找中心大三角 U3（误差运放）与右侧功率管 Q1（NMOS）+ 底部采样电阻 R_SENSE：这是恒流闭环的铁三角（V_set 加在 U3 同相端，R_SENSE 压降送回 U3 反相端）。',
-      '盯住 U3 与 Q1 之间那三颗“看似多余”的小元件：输出串联 R_ISO、跨在 U3 输出与反相端之间的 C_F、以及串在反相反馈路径上的 R_FB——一旦看到这三件套，立刻认出这是「运放驱动大容性 MOSFET 栅极的经典双反馈相位补偿」！',
-      '左侧看设定源：精密基准 U1 喂给 DAC（U2），经 R1/R2 衰减与 C1 滤波变成干净低噪声的毫伏/伏级 V_SET。',
-      '右下方看“保命护卫”：紧贴 Q1 散热片的 NTC 热敏电阻 RT1 配滞回比较器 U5，超温时直接导通小 NMOS（Q2）把 Q1 栅极强行拉地关断（经 R_ISO 安全隔离，绝不拉烧 U3！）。',
+      '从 J_DUT 正端沿 F1、Q1、R_SENSE 追到 PGND 和负端。D1 在 F1 后并联钳位。',
+      '找 U3 同相端的 V_SET，再沿 R_FB 追到采样电阻上端。C_F 从 U3 输出回反相端，R_ISO 串到 Q1.G。',
+      'U4 也读 Kelvin 压差，但输出只接 ADC。把电流设定范围和回读线性范围分开计算。',
+      '左下角 RT1 在分压下臂，升温使反相端电压降低。U5 释放输出后靠 R_PU 上拉，Q2 才能把 Q1.G 拉低。',
     ],
+
     subBlocks: [
       {
         id: 'blk-set',
         tag: '模块 A',
         title: '精密基准与 DAC 设定衰减',
-        refdes: ['U1 (REF/TL431)', 'U2 (DAC)', 'R1', 'R2', 'C1'],
-        role: '生成高精度、低温漂、低噪声的目标电流基准电压 V_SET。',
+        refdes: ['U1 (REF3025)', 'U2 (MCP4921)', 'R1', 'R2', 'C1'],
+        role: '以独立的 2.500V 基准和 12 位 DAC 产生电流指令。',
         principle:
-          '由于 R_SENSE 压降通常设计得较小（以减少自身发热与压差），直接用满量程 DAC 调小电流会损失大量分辨率；经精密 R1/R2 衰减后既拉满 DAC 有效位数，又同步按比例压低了 DAC 输出噪声，C1 进一步滤除数模切换毛刺。',
+          'U1 接 U2 的 VREF。MCP4921 用 5V 供电、SPI 控制、增益设为 1。按理想满码计算，V_SET=2.5×4095/4096×10/(90.9+10)≈0.248V。C1 与 R1∥R2 构成约 0.90ms 的低通，阶跃分析要计入设定本身的上升时间。',
+
         linkedCircuitId: 'tl431-reference',
       },
       {
@@ -323,19 +325,21 @@ export const COMPOSITE_CIRCUITS_2: CompositeCircuit[] = [
         tag: '模块 B',
         title: '误差运放与双反馈容性补偿',
         refdes: ['U3 (低失调运放)', 'R_ISO', 'C_F', 'R_FB'],
-        role: '迫使采样电阻压降死死等于 V_SET，并通过频率分裂补偿防止驱动大栅容 MOSFET 时高频自激。',
+        role: '在压差和驱动摆幅足够时，使采样压降跟随设定。',
         principle:
-          '直流与低频时 C_F 近似开路，反馈走 R_FB 经 Q1 形成高精度大闭环（I_OUT = V_SET / R_SENSE，与 Q1 温漂和被测电压无关）；高频时 C_F 近乎短路，把反馈直接本地抄近道拉回 U3 反相端，绕开 Q1 庞大的栅极电容 C_iss 滞后极点，彻底挽救相位裕度消除自激振荡。',
+          '直流时 C_F 近似开路，U3 经 Q1、R_SENSE 和 R_FB 构成负反馈。高频时 C_F 提供本地反馈，R_ISO 隔离栅极电容。补偿效果随工作点和布线变化，需核对环路裕量及阶跃响应。',
+
         linkedCircuitId: 'classab-cap-load-drive',
       },
       {
         id: 'blk-pass',
         tag: '模块 C',
-        title: '线性功率 MOSFET 与 SOA 保护',
+        title: '线性功率 MOSFET 与输入保护',
         refdes: ['Q1 (线性型 NMOS)', 'R_GS', 'D1 (TVS)', 'F1', 'J_DUT'],
-        role: '主动工作在饱和区（线性放大区），像受控可变电阻一样吃掉全部多余压差与功率。',
+        role: 'Q1 吸收功率，R_GS 在失驱时泄放栅电荷，F1 与 D1 处理部分端口故障。',
         principle:
-          '普通超低 R_DS(on) 开关管在直流线性区极易因负温度系数形成局部热点触发热失控（Spirito 效应）瞬间炸裂，即使总功耗远低于标称值！因此必须选用明确标注 DC SOA 曲线宽裕的线性 MOSFET（或用独立运放环路并联多管均流）。',
+          '忽略线损，P_Q1≈(V_DUT−V_SENSE)×I。开关管用于直流线性工作可能出现局部电热失稳（Spirito 效应）。按实际壳温检查 DC SOA，不能仅看耐压和总功率。F1 和 D1 均不能保证 Q1 在线性区安全。',
+
         linkedCircuitId: 'constant-current-source',
       },
       {
@@ -343,85 +347,89 @@ export const COMPOSITE_CIRCUITS_2: CompositeCircuit[] = [
         tag: '模块 D',
         title: '低边四线 Kelvin 功率采样',
         refdes: ['R_SENSE (无感合金)', 'U4 (回读放大器)'],
-        role: '以极低温漂将流过 Q1 的电流转为反馈电压，同时供主控 ADC 独立回读核验。',
+        role: 'R_SENSE 参与稳流。U4 独立回读，不能据其饱和读数判断电流已受限。',
         principle:
-          '功率大电流经 R_SENSE 外侧粗焊盘回流 PGND；反馈电阻 R_FB 与 U4 仅从 R_SENSE 内侧独立 Kelvin 细焊盘取样，剔除焊锡与铜皮毫欧电阻的压降误差与自热漂移。',
+          'R_FB 与 U4 从 R_SENSE 内侧焊盘取样，设定地回低端。稳定闭环下 I≈V_SET/R_SENSE，U4 理想输出≈20×V_SET。满码约 2.48A，理想需 4.96V，3.3V 供电的 U4 先饱和。仅换 50mΩ 会使请求电流翻倍至约 4.96A，回读仍超量程。若要保留 2.48A，可同时将 V_SET 上限减至约 0.124V，或保留 100mΩ 并把回读级改为 10×。',
+
         linkedCircuitId: 'current-sense-highside',
       },
       {
         id: 'blk-otp',
         tag: '模块 E',
         title: '过温 NTC 迟滞保护与硬件关断',
-        refdes: ['RT1 (NTC)', 'R3', 'U5 (滞回比较器)', 'Q2 (拉低管)'],
-        role: '当散热风扇停转或功耗超标导致散热片过热时，不依赖软件强行关断 Q1 保命。',
+        refdes: ['RT1 (NTC)', 'R3', 'R_TOP', 'R_BOT', 'R_H', 'U5 (LM393)', 'R_PU', 'Q2 (拉低管)'],
+        role: '当散热器升温使 V_NTC 低于 V_TH，硬件钳低 Q1 栅极。图中未实现待机联锁或故障锁存。',
         principle:
-          'RT1 紧贴 Q1 散热器安装，温度升高其阻值骤降，分压越过 U5 阈值后比较器翻转打开 Q2，把 Q1 栅极直接拉到地彻底截断电流；因为 U3 输出与 Q1 栅极之间隔着 R_ISO，Q2 拉地时不会把 U3 输出级短路烧毁！',
+          '+5V 经 R3 与下臂 RT1 分压至 U5(−)。U5 用 +12V 供电，R_TOP/R_BOT 给 U5(+) 提供参考，R_H 从输出正反馈。常温时 U5 灌电流，Q2 关断。过温时 LM393 开集电极释放，R_PU 将 Q2.G 上拉，Q2 在 R_ISO 后拉低 Q1.G。冷却时 V_NTC 需升过较高的恢复门限。',
+
         linkedCircuitId: 'hysteresis-comparator',
       },
     ],
     traces: [
       {
         id: 'tr-ccs-dc',
-        label: '直流高精度恒流大闭环',
+        label: '直流稳流闭环与独立回读',
         kind: 'feedback',
-        summary: '被测电源电压大幅波动时，电流为什么依然纹丝不动。',
-        pathChain: ['V_SET → U3(+)', 'U3 抬高/压低 Q1.G', 'I_OUT 流经 Q1 → R_SENSE', 'V_sense 经 R_FB 回到 U3(−)', '虚短锁死 V_sense = V_SET'],
+        summary: 'U3 控制电流，U4 把采样压降放大后送 ADC。',
+        pathChain: ['V_SET → U3(+)', 'U3 经 R_ISO 驱动 Q1.G', 'Q1 → R_SENSE', 'V_SENSE 经 R_FB 回 U3(−)'],
         highlightBlockIds: ['blk-set', 'blk-loop', 'blk-pass', 'blk-kelvin'],
         steps: [
-          '当外部电压升高企图让电流变大时，R_SENSE 压降刚上升微伏级，U3(−) 便高于 U3(+)，U3 立即压低 Q1 栅极增大沟道阻抗把电流摁回原值。',
-          '稳态下 I_OUT = V_SET / R_SENSE，完全独立于 Q1 的个体离散性、温度漂移与外部电压变化。',
+          '若采样电压上升，U3 压低栅压。在闭环稳定、压差足够且保护未动作时，V_SENSE≈V_SET。',
+          '取 V_SET=10mV，100mΩ 对应约 100mA，U4 回读约 0.20V。满码理想回读约 4.96V，实际 U4 受 3.3V 供电限制。',
         ],
       },
       {
         id: 'tr-ccs-ac',
-        label: '高频本地相位补偿闭环',
+        label: '高频本地反馈',
         kind: 'control',
-        summary: 'R_ISO / C_F / R_FB 三件套如何在高频段绕开 Q1 栅容防自激。',
-        pathChain: ['高频噪声/阶跃', 'U3 输出', 'C_F 近乎短路抄近道', 'U3(−)（R_FB 隔离 R_SENSE 侧）', '绕开 R_ISO + C_iss 滞后极点'],
+        summary: 'C_F 在高频为 U3 提供更短的反馈路径。',
+        pathChain: ['U3 输出', 'C_F', 'U3(−)', 'R_FB 隔开低阻采样端'],
         highlightBlockIds: ['blk-loop'],
         steps: [
-          '高于交越频率后，C_F 容抗远小于 R_FB，高频反馈直接由 U3 输出经 C_F 回到 U3(−) 实现超快稳定阻尼。',
-          '注意 R_FB 必须存在：如果没有 R_FB，R_SENSE 极低的对地阻抗会把 C_F 的反馈信号直接短路到地，导致补偿完全失效！',
+          'R_FB×C_F=22µs，对应约 7.2kHz 的 RC 特征频率。环路实际交越还取决于运放、MOSFET 和负载。',
+          'R_FB 短接会削弱本地反馈，开路则切断直流反馈。检查记录中的 V_SET、栅压和采样压降，区分设定滤波与环路振铃。',
         ],
       },
       {
         id: 'tr-otp-shut',
-        label: '过温硬件急停保护链',
+        label: '过温钳位与冷却释放',
         kind: 'fault',
-        summary: '散热片超温时脱离软件直接切断 Q1 栅极。',
-        pathChain: ['Q1 散热器升温', 'RT1 阻值骤降', 'U5 滞回翻转', 'Q2 导通', 'Q1.G 强制拉地（R_ISO 限流护 U3）', 'I_OUT 归零'],
+        summary: 'NTC 在下臂，升温使 U5 反相输入下降。',
+        pathChain: ['RT1 降阻', 'V_NTC < V_TH', 'U5 释放输出', 'R_PU 上拉 Q2.G', 'Q2 拉低 Q1.G', '负载电流下降'],
         highlightBlockIds: ['blk-otp', 'blk-loop', 'blk-pass'],
         steps: [
-          'Q2 直接拉低 Q1.G 使功率管瞬间截止，同时 R_ISO 限制 U3 企图挽回电流时的灌出电流。',
-          '依靠 U5 正反馈滞回，必须等散热器明显冷却回安全温度后才允许重新恢复，避免在临界点反复抖动。',
+          '常温 U5 灌电流，Q2.G 为低。过温时开集电极截止，R_PU 把 Q2.G 拉高。R_H 使 V_TH 升高，形成迟滞。',
+          '冷却后 U5 会再次拉低 Q2.G。若指令未清零，电流可能自动恢复。另设独立锁存、清零和人工复位，切勿把 MCU 推挽输出并到此节点。',
         ],
       },
     ],
+
     interfaceTraps: [
       {
         boundary: '模块 B（U3）↔ 模块 D（R_SENSE）',
-        glueParts: '串联反馈电阻 R_FB（绝不能省！）',
-        whyNeeded: '只有存在 R_FB，高频补偿电容 C_F 才能在 R_FB 与 C_F 的时间常数之上接管 U3(−) 反馈。',
-        ifIgnored: '若省掉 R_FB 把 C_F 接在直连 R_SENSE 的反相端上，毫欧级 R_SENSE 会把 C_F 彻底旁路失效，运放继续疯狂振荡！',
+        glueParts: '串联反馈电阻 R_FB',
+        whyNeeded: 'R_FB 为直流采样提供通路，也隔开低阻的 R_SENSE 与高频反馈节点。',
+        ifIgnored: '短接 R_FB 会削弱 C_F 的作用。若 R_FB 开路，U3 可能饱和，电流失控。',
       },
       {
-        boundary: '模块 A（V_SET）↔ 模块 B（U3 失调 V_OS）',
-        glueParts: 'U3 输入失调电压与零点关断',
-        whyNeeded: '即使 DAC 设为 0V，若 U3 存在正失调电压 V_OS，闭环会强行维持 I_leak = V_OS / R_SENSE 的残余漏电流。',
-        ifIgnored: '错用毫伏级失调的普通运放（如 LM358）配毫欧采样电阻，设定 0A 时实际仍流着几十毫安关不掉！需选微伏级零漂移运放或用 Q2 硬件强制拉低。',
+        boundary: '模块 D（回读）↔ ADC',
+        glueParts: 'U4 固定增益与设定上限',
+        whyNeeded: '3.3V/20=165mV 只是理想边界，尚未扣除输出摆幅和误差。可将 V_SET 限到 150mV（100mΩ 时 1.5A、理想回读 3.0V），再校核最坏余量。',
+        ifIgnored: '仅换 50mΩ 不改变满码采样压降。若保留 2.48A，需配套限至约 0.124V，或保留 100mΩ 改用 10× 回读级。',
       },
       {
-        boundary: '模块 B（U3）↔ J_DUT 突然接入（积分饱和防浪涌）',
-        glueParts: '空载接入时的 Q1.G 预饱和陷阱',
-        whyNeeded: '若先设定了目标电流但 J_DUT 尚未接上电源，实际电流为 0，U3 会把 Q1.G 死死推到正电源轨（完全导通）。',
-        ifIgnored: '此时突然插上被测电源，完全导通的 Q1 在运放还没反应过来的几微秒内等效硬短路，瞬间爆出几十安培大浪涌炸管！必须先设 0 或由 Q2 封锁，待接入后再软启。',
+        boundary: '模块 B、E ↔ J_DUT 接入与恢复',
+        glueParts: '独立待机联锁、故障锁存与软启动（图外）',
+        whyNeeded: '未接 DUT 时若指令非零，U3 会向正轨饱和。即使设零，失调也可能留下电流。',
+        ifIgnored: 'Q2 只响应温控。误把它当作待机联锁会留下热插拔和冷却后自动重启风险。禁止带载插拔。',
       },
     ],
     debugOrder: [
-      '先保持 J_DUT 断开或接限流低压电源，设 V_SET = 0，核对 U3 输出与 Q1.G 接近 0V、静态漏电流极小。',
-      '接限流电源加小设定电流，用示波器 AC 耦合紧盯 Q1.G 与 R_SENSE 波形：若出现高频正弦振荡或阶跃大振铃，逐步增大 C_F 或 R_ISO 直到阶跃响应干净无过冲。',
-      '用热风枪轻吹 RT1 验证 U5 能准确拉高 Q2.G、切断电流，且冷却一定温差后才恢复。',
+      '断电并放电后核对极性、Kelvin 取样和 R_PU 通路。先断开 DUT，用仿真或已有记录检查 RT1 等效阻值双向变化时的 V_NTC、V_TH、Q2.G 和 Q1.G。',
+      '仅在独立联锁、限流和散热已验证的低压台架上，断电接线并从零设定开始。小信号例为 10mV、100mA、回读 0.20V。万用表跨 Kelvin 端，示波器用合规差分探测比较栅源和采样波形。',
+      '异常先禁用并断电。严禁热插拔、强加满载、停风扇或加热功率级制造故障。冷却释放后先复核零设定和联锁，再人工复位。',
     ],
+
   },
 
   /* =========================================================================

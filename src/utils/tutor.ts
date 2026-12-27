@@ -1,3 +1,5 @@
+import { PART_GUIDES } from '../data/partGuides';
+import { differentialById } from '../data/differentialLab';
 import type {
   CheatCategory,
   CircuitBlockId,
@@ -63,6 +65,8 @@ export interface TutorMessage {
 export interface StudyContext {
   section: NavSection;
   labId?: string;
+  independent?: boolean;
+  partGuideRef?: string;
   labAnswers?: string[];
   simulationId?: string;
   simulationValues?: SimulationValues;
@@ -271,6 +275,25 @@ function labDesignNotes(guide: LabDesignGuide): string[] {
   ];
 }
 
+function selectedGuide(ctx: StudyContext) {
+  const task = PART_EXPERIMENTS.find(t => t.id === ctx.labId);
+  const part = task?.parts.find(p => p.ref === ctx.partGuideRef);
+  if (!task || !part || ctx.independent) return;
+  const g = PART_GUIDES[task.id][part.ref];
+  return {
+    title: task.title + ' · ' + part.ref,
+    badge: '一颗器件吃透',
+    summaryText: [
+      task.scope, part.ref + ' · ' + part.nominal + ' ' + part.unit + '　' + part.role,
+      g.position, g.basis, task.formula,
+      '增大时，' + g.higher, '减小时，' + g.lower, '开路时，' + g.open, '短路时，' + g.short,
+      '万用表　' + g.meter, '示波器　' + g.scope, '替换核对　' + g.swap,
+      '故障仅作纸面推演。测阻、换件前断开所有电源并确认放电。',
+    ].join('\n'),
+    quickPrompts: ['沿回路推导 ' + part.ref + ' 的工作点', '改大或改小如何权衡？', '开路与短路分别怎样排查？'],
+  };
+}
+
 export function resolveStudyContext(ctx: StudyContext, question = ''): ResolvedStudyContext {
   if (ctx.section === 'senior') {
     const topic =
@@ -372,6 +395,14 @@ export function resolveStudyContext(ctx: StudyContext, question = ''): ResolvedS
     };
   }
   if (ctx.section === 'labs') {
+    const guide = selectedGuide(ctx);
+    if (guide) return guide;
+    const dual = differentialById(ctx.labId);
+    if (ctx.independent || dual) return {
+      title: dual?.title ?? '独立复验', badge: dual ? '同症状排故' : '独立复验',
+      summaryText: '当前是独立作答环节。只提示回路、量纲和测点选择的思路，不代算、不透露答案或指定测点。不要沿用教学练习中的数值。',
+      quickPrompts: ['怎样拆解回路？', '怎样检查量纲？', '什么样的测点能区分两个故障？'],
+    };
     const answers = ctx.labAnswers ?? [];
     const partExp = PART_EXPERIMENTS.find(item => item.id === ctx.labId);
     if (partExp) {
@@ -691,6 +722,13 @@ function answerOfflineQuestionRaw(question: string, ctx: StudyContext): string {
   }
 
   if (ctx.section === 'labs') {
+    const dual = differentialById(ctx.labId);
+    if (ctx.independent) return ctx.labId?.startsWith('exam-')
+      ? '先把设计条件分成额定值、容差和极限值。逐脚检查电流路径和参考地，再分别列出最小、最大工况。提交后逐项对照。'
+      : '先标出改变的器件及其两端节点，写出电流路径。其余器件保持原值，先推中间量和单位，再算第二项。复测要能区分故障原因。';
+    const guide = selectedGuide(ctx);
+    if (guide) return guide.summaryText;
+    if (dual) return '先画出两种情况的电流路径。各自列出测点读数的表达式，检查单位后比较。若结果相同，这个测点无法排除其中一种情况。换一个能让两种预测分开的测点。';
     const answers = ctx.labAnswers ?? [];
     const partExp = PART_EXPERIMENTS.find(item => item.id === ctx.labId);
     if (partExp) {

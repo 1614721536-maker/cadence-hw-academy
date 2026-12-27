@@ -1,9 +1,11 @@
 import { CheckCircle2, CircleAlert, CircuitBoard, Download, MessageCircle, ScanSearch } from 'lucide-react';
-import { EXAM_SUBMISSION, examById, examFields, examReport, examResponseValid, examReviewPrompt, gradeExam } from '../data/designExam';
+import { EXAM_SUBMISSION, examById, examFields, examReport, examResponseValid, examReviewPrompt, gradeExam, gradeDesign, readDesignRetry, updateDesignRetry, designRetryPassed } from '../data/designExam';
 import './designExam.css';
 
 type Props = {
   taskId: string;
+  retryAnswers?: string[];
+  onRetryAnswers?: (next: string[]) => void;
   answers: string[];
   onChange: (next: string[]) => void;
   onPass: () => void;
@@ -22,22 +24,28 @@ function saveReport(id: string, report: string) {
   setTimeout(() => URL.revokeObjectURL(href), 1500);
 }
 
-export function DesignExam({ taskId, answers, onChange, onPass, onAsk, onReview }: Props) {
-  const exam = examById(taskId);
+export function DesignExam({ taskId, answers, onChange, onPass, onAsk, onReview, retryAnswers = [], onRetryAnswers }: Props) {
+  const record = readDesignRetry(taskId, retryAnswers);
+  const retry = record?.view === 'retry' && onRetryAnswers ? record : undefined;
+  const send = (action: Parameters<typeof updateDesignRetry>[2]) =>
+    onRetryAnswers?.(updateDesignRetry(taskId, retryAnswers, action));
+  const locked = !!retry && retry.phase !== 'draft';
+  const exam = retry?.paper ?? examById(taskId);
   const fields = examFields(exam);
-  const draft = Array.from({ length: fields.length + 1 }, (_, i) => answers[i] ?? '');
-  const result = gradeExam(taskId, answers);
+  const draft = retry?.values ?? Array.from({ length: fields.length + 1 }, (_, i) => answers[i] ?? '');
+  const result = retry ? gradeDesign(exam, [...draft, '', retry.phase === 'submitted' ? EXAM_SUBMISSION : ''])
+    : gradeExam(taskId, answers);
   const complete = result.missing.length === 0;
   const indexOf = (key: string) => fields.findIndex(f => f.key === key);
   const change = (index: number, value: string) =>
-    onChange(draft.map((old, i) => index === i ? value : old));
+    retry ? send({index,value}) : onChange(draft.map((old, i) => index === i ? value : old));
   const control = (key: string) => {
     const i = indexOf(key);
     const f = fields[i];
     const value = draft[i];
     const invalid = Boolean(value) && !examResponseValid(f, value);
     const needsReview = result.submitted && result.checks.some(c => c.field === key && !c.ok);
-    const attr = { id: taskId + '-' + i, 'aria-label': f.label, 'aria-invalid': invalid || needsReview, value };
+    const attr = { disabled: locked, id: taskId + '-' + i, 'aria-label': f.label, 'aria-invalid': invalid || needsReview, value };
     return <label className="dex-field">
       <span>{f.label}</span>
       {f.options ? <select {...attr} onChange={e => change(i, e.target.value)}>
@@ -57,12 +65,22 @@ export function DesignExam({ taskId, answers, onChange, onPass, onAsk, onReview 
   };
   const submit = () => {
     if (!complete || result.submitted) return;
+    if (retry) return send('submit');
     const next = [...draft, EXAM_SUBMISSION];
     onChange(next);
     if (gradeExam(taskId, next).passed) onPass();
   };
   const probeIndex = indexOf(exam.probe.key);
   return <section key={taskId} className="design-exam stack-md" aria-label="独立设计考试工作区">
+    {onRetryAnswers && <div className="dex-box stack-md">
+      <h3>{retry ? '独立复考 · 卷 ' + retry.paper.code : '教学练习'}{designRetryPassed(taskId, retryAnswers) && ' · 已独立通过'}</h3>
+      <p>复考会改变设计条件。只记录独立提交且全部正确的方案。查看示例会结束本轮，教学草稿另存。</p>
+      {retry ? <div className="flex-row flex-wrap">
+        <button className="btn" onClick={() => send('practice')}>返回教学练习</button>
+        {locked && <button className="btn btn-primary" onClick={() => send('draw')}>换卷再考</button>}
+      </div> : <button className="btn btn-primary" onClick={() => send('start')}>{record ? '继续独立复考' : '开始独立复考'}</button>}
+      {!!record?.errors.length && <details><summary>最近需复习的题目</summary>{record.errors.map((m,i) => <p key={i}>{m}</p>)}</details>}
+    </div>}
     <div className="dex-brief">
       <h3><CircuitBoard size={18} aria-hidden />设计委托</h3>
       <ul>{exam.requirements.map(req => <li key={req}>{req}</li>)}</ul>
@@ -90,26 +108,27 @@ export function DesignExam({ taskId, answers, onChange, onPass, onAsk, onReview 
       <div className="dex-grid">{exam.calculations.map(field => <div key={field.key}>{control(field.key)}</div>)}</div>
       <fieldset><legend>{exam.probe.label}</legend>
         {exam.probe.options!.map(option => <label className="dex-radio" key={option}>
-          <input type="radio" name={taskId + '-probe'} value={option} checked={draft[probeIndex] === option}
+          <input type="radio" disabled={locked} name={taskId + '-probe'} value={option} checked={draft[probeIndex] === option}
             onChange={() => change(probeIndex, option)} />{option}
         </label>)}
       </fieldset>
-      <label className="dex-field">
+      {!retry && <label className="dex-field">
         <span>设计说明（可选，供复核，不参与离线判分）</span>
         <textarea rows={3} maxLength={400} placeholder="记录推导、取值取舍和复测计划。不要填写敏感信息。"
           value={draft[fields.length]} onChange={e => change(fields.length, e.target.value)} />
-      </label>
+      </label>}
     </section>
     <div className="dex-box stack-md">
       <div role="status">
-        {result.submitted ? <h3>{result.passed ? '本次方案通过' : '本次方案待修订'} · {result.score} / {result.checks.length} 项通过</h3> :
+        {retry?.phase === 'revealed' ? <h3>本轮已看示例，不计通过</h3> : result.submitted ? <h3>{result.passed ? '本次方案通过' : '本次方案待修订'} · {result.score} / {result.checks.length} 项通过</h3> :
           <span>已填 {fields.length - result.missing.length} / {fields.length} 项 · {complete ? '可提交离线评审' : '请先检查 ' + result.missing[0].label}</span>}
       </div>
       <div className="flex-row flex-wrap">
-        {!result.submitted && <button type="button" className="btn btn-primary" disabled={!complete} onClick={submit}>
+        {!locked && !result.submitted && <button type="button" className="btn btn-primary" disabled={!complete} onClick={submit}>
           <ScanSearch size={16} aria-hidden />提交设计并验算
         </button>}
-        <button type="button" className="btn" onClick={() => onAsk(result.submitted
+        {retry && !locked && <button className="btn" onClick={() => send('reveal')}>结束本轮并查看示例（不计通过）</button>}
+        {!retry && <><button type="button" className="btn" onClick={() => onAsk(result.submitted
           ? '请从本次独立设计考试的结果出发，解释选型、连接、容差与下一步复测。'
           : '请给我“' + exam.title + '”的解题思路，先不要透露正确接法、数值或选项。')}>
           <MessageCircle size={16} aria-hidden />{result.submitted ? '请助教解释' : '获取思路提示'}
@@ -118,13 +137,20 @@ export function DesignExam({ taskId, answers, onChange, onPass, onAsk, onReview 
           <Download size={16} aria-hidden />{result.submitted ? '导出设计评审单' : '导出草稿'}
         </button>
         {result.submitted && onReview && <button type="button" className="btn btn-primary"
-          onClick={() => onReview(examReviewPrompt(taskId, answers))}>预览 AI 审图请求</button>}
+          onClick={() => onReview(examReviewPrompt(taskId, answers))}>预览 AI 审图请求</button>}</>}
       </div>
+      {retry && locked && <>
+        <details open={retry.phase === 'revealed'}><summary>一种可行方案与验算</summary>
+          {fields.map((f,i) => <p key={f.key}>{f.label}　{retry.paper.example[i]} {f.unit}</p>)}
+          {gradeDesign(exam, [...retry.paper.example, '', EXAM_SUBMISSION]).checks.map(c => <p key={c.field}>{c.detail}</p>)}
+        </details>
+        <button className="btn btn-primary" onClick={() => send('draw')}>抽取下一张试卷</button>
+      </>}
       {result.submitted && <>
-        <p>以下计算按目标拓扑复核选值。接线有误时，计算值不代表实际读数。修改后需重新提交。</p>
+        <p>以下计算按目标拓扑复核选值。接线有误时，计算值不代表实际读数。{retry ? '本卷已锁定，请换卷复考。' : '修改后需重新提交。'}</p>
         <ol className="dex-checks">{result.checks.map(c => <li key={c.field} className={c.ok ? 'dex-good' : 'dex-fail'}>
           <div><strong>{c.ok ? <CheckCircle2 size={16}/> : <CircleAlert size={16}/>}{c.ok ? '通过' : '复核'} · {c.label}</strong>
-            {!c.ok && <button type="button" className="btn btn-sm" onClick={() => {
+            {!retry && !c.ok && <button type="button" className="btn btn-sm" onClick={() => {
               const i = indexOf(c.field);
               const target = c.field === 'test' ? document.querySelector<HTMLInputElement>('input[name="' + taskId + '-probe"]')
                 : document.getElementById(taskId + '-' + i);
