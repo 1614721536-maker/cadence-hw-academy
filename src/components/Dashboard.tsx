@@ -256,14 +256,14 @@ export const Dashboard: React.FC<DashboardProps> = ({
     <div className="stack-lg">
       <div className="page-header">
         <div>
-          <h1 className="page-title">Cadence 硬件工程师全配套学习平台</h1>
+          <h1 className="page-title">Cadence 高级硬件研发工程师学习平台</h1>
           <p className="page-subtitle">
-            从零上手 OrCAD Capture + Allegro PCB + {CIRCUIT_BLOCKS.length} 套单元电路 + {COMPOSITE_CIRCUITS.length} 套进阶整图与设计 + {SENIOR_TOPICS.length} 篇高级专题 + 10 大品类器件选型 + 4 级硬件实战
+            围绕独立产品研发主线：器件底层原理 + 动态波形分析 + OrCAD/Allegro 整板设计 + {CIRCUIT_BLOCKS.length} 套核心电路 + {COMPOSITE_CIRCUITS.length} 套进阶整图 + {SENIOR_TOPICS.length} 篇高级专题（ATE 保留为选修专题）
           </p>
         </div>
         <div className="flex-row flex-wrap">
           <button type="button" className="btn btn-primary" onClick={() => onNavigate('studio')}>
-            <CircuitBoard size={16}/>高级工程师训练
+            <CircuitBoard size={16}/>高级硬件研发训练
           </button>
           {canResume && onResumeLastVisited && (
             <button

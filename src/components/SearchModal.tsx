@@ -231,8 +231,14 @@ export const SearchModal: React.FC<SearchModalProps> = ({
     }
 
     for(const [id,title,subtitle] of studioTabs){
-      items.push({result:{id:'studio:'+id,kind:'studio',badge:'高级工程师训练',title,subtitle,targetId:id},
-        haystack:('高级工程师训练 '+title+' '+subtitle+(id==='msa'?' grr 再现性 测量系统':'')).toLowerCase()});
+      const extra = id==='msa' ? ' ate 选修 grr 再现性 测量系统'
+        : id==='wave' ? ' 波形 示波器 瞬态 米勒 相位裕度 振铃 反射 串阻 底层推导'
+        : id==='design' ? ' 不可行性证明 多方案对比 13.13 架构权衡'
+        : id==='board' ? ' 五态 验收 改版对比 整改 复验 drc'
+        : id==='profile' ? ' 雷达图 薄弱器件 间隔复习 1 3 7 15 30 错因分析 作品档案'
+        : '';
+      items.push({result:{id:'studio:'+id,kind:'studio',badge:'高级硬件研发训练',title,subtitle,targetId:id},
+        haystack:('高级工程师训练 高级硬件研发训练 '+title+' '+subtitle+extra).toLowerCase()});
     }
     for (const lab of LABS) {
       const guideText = lab.designGuide

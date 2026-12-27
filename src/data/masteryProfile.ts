@@ -1,0 +1,513 @@
+import type { UserProgress } from '../types';
+import { PART_EXPERIMENTS, masteredParts } from './partBench';
+import { DESIGN_EXAMS, designRetryPassed } from './designExam';
+import { DIFFERENTIAL, comparePassed } from './differentialLab';
+import { PROJECT_FAULT_CASES } from './projectFaultCases';
+import { QUIZ_QUESTIONS } from './quiz';
+import { LESSONS } from './curriculum';
+import { CIRCUIT_BLOCKS } from './circuitBlocks';
+import { SENIOR_TOPICS } from './seniorTopics';
+import { LAB_GROUP, LABS } from './engineeringLabs';
+import { PROJECTS } from './projects';
+import { assessDesign, assessTradeoff, studioKey } from './studio';
+import { incidentStatus } from './incidentLab';
+import { evidenceStatus, parseBoardHistory } from './boardEvidence';
+import { allDefenseGaps, defenseLabels, defenseProbesState, defenseRound } from './defense';
+import { WAVE_SCENES, waveSummary } from './studioWave';
+import { masteryKey, retryKey } from '../utils/independentProgress';
+
+export const SRS_INTERVALS = [1, 3, 7, 15, 30] as const;
+
+export interface SrsEntry {
+  id: string;
+  stage: number; // 0..4 => 1, 3, 7, 15, 30 days
+  dueDate: string; // YYYY-MM-DD
+  misses: number;
+  label: string;
+}
+
+export interface RadarAxis {
+  id: string;
+  label: string;
+  score: number; // 0..100
+  detail: string;
+}
+
+export interface WeakItem {
+  id: string;
+  kind: 'part' | 'gap' | 'quiz' | 'fault' | 'board';
+  title: string;
+  reason: string;
+  priority: number;
+  targetLabId?: string;
+  targetPartRef?: string;
+  targetStudioTab?: 'wave' | 'design' | 'board' | 'defense' | 'incident';
+}
+
+export interface ErrorPatternStat {
+  category: string;
+  count: number;
+  advice: string;
+}
+
+function addDays(isoDay: string, days: number): string {
+  const base = new Date(isoDay + 'T00:00:00Z');
+  if (Number.isNaN(base.getTime())) return isoDay;
+  base.setUTCDate(base.getUTCDate() + days);
+  return base.toISOString().slice(0, 10);
+}
+
+export function todayDay(now = new Date()): string {
+  return now.toISOString().slice(0, 10);
+}
+
+const cleanField = (s: string, maxLen: number) => s.replace(/[\r\n|]+/g, ' ').trim().slice(0, maxLen);
+
+export function parseSrsQueue(raw: string[] = []): SrsEntry[] {
+  const out: SrsEntry[] = [];
+  for (const row of raw) {
+    const parts = row.split('|');
+    if (parts.length < 5) continue;
+    const stage = Number(parts[1]);
+    const misses = Number(parts[3]);
+    if (!parts[0] || !Number.isInteger(stage) || stage < 0 || stage >= SRS_INTERVALS.length) continue;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(parts[2])) continue;
+    out.push({
+      id: parts[0],
+      stage,
+      dueDate: parts[2],
+      misses: Number.isFinite(misses) && misses >= 0 ? misses : 0,
+      label: parts.slice(4).join(' '),
+    });
+  }
+  return out;
+}
+
+function encodeSrsEntry(e: SrsEntry): string {
+  return [
+    cleanField(e.id, 36),
+    String(Math.max(0, Math.min(SRS_INTERVALS.length - 1, e.stage))),
+    e.dueDate,
+    String(Math.max(0, e.misses)),
+    cleanField(e.label, 64),
+  ].join('|');
+}
+
+export function enqueueSrsItem(raw: string[], id: string, label: string, today = todayDay()): string[] {
+  const safeId = cleanField(id, 36);
+  const safeLabel = cleanField(label, 64);
+  if (!safeId || !safeLabel) return raw;
+  const list = parseSrsQueue(raw);
+  const idx = list.findIndex(item => item.id === safeId);
+  if (idx >= 0) {
+    const prev = list[idx];
+    list[idx] = {
+      ...prev,
+      stage: 0,
+      dueDate: addDays(today, SRS_INTERVALS[0]),
+      misses: prev.misses + 1,
+      label: safeLabel,
+    };
+  } else {
+    list.push({
+      id: safeId,
+      stage: 0,
+      dueDate: addDays(today, SRS_INTERVALS[0]),
+      misses: 1,
+      label: safeLabel,
+    });
+  }
+  // Keep newest / highest priority up to 35 items to respect storage.ts <= 40 array limit
+  return list.slice(-35).map(encodeSrsEntry);
+}
+
+export function reviewSrsItem(raw: string[], id: string, remembered: boolean, today = todayDay()): string[] {
+  const list = parseSrsQueue(raw);
+  const idx = list.findIndex(item => item.id === id);
+  if (idx < 0) return raw;
+  const cur = list[idx];
+  const nextStage = remembered ? Math.min(SRS_INTERVALS.length - 1, cur.stage + 1) : 0;
+  list[idx] = {
+    ...cur,
+    stage: nextStage,
+    dueDate: addDays(today, SRS_INTERVALS[nextStage]),
+    misses: remembered ? cur.misses : cur.misses + 1,
+  };
+  return list.map(encodeSrsEntry);
+}
+
+export function removeSrsItem(raw: string[], id: string): string[] {
+  return parseSrsQueue(raw)
+    .filter(item => item.id !== id)
+    .map(encodeSrsEntry);
+}
+
+function pct(done: number, total: number): number {
+  if (total <= 0) return 0;
+  return Math.max(0, Math.min(100, Math.round((done / total) * 100)));
+}
+
+export function computeMasteryProfile(progress: UserProgress, today = todayDay()) {
+  const labResp = progress.labResponses ?? {};
+  const labStatus = progress.projectStepStatus?.[LAB_GROUP] ?? {};
+  const getStudio = (k: string) => labResp[studioKey(k)] ?? [];
+
+  const completedLessons = new Set(progress.completedLessons);
+  const masteredCircuits = new Set(progress.masteredCircuits ?? []);
+  const masteredSeniors = new Set(progress.masteredSeniorTopics ?? []);
+
+  // Parts mastery
+  const partItems = PART_EXPERIMENTS.flatMap(exp => {
+    const done = masteredParts(exp.id, labResp[masteryKey(exp.id)] ?? []);
+    return exp.parts.map(p => ({
+      expId: exp.id,
+      expTitle: exp.title,
+      ref: p.ref,
+      role: p.role,
+      done: done.includes(p.ref),
+    }));
+  });
+  const masteredPartCount = partItems.filter(p => p.done).length;
+
+  // Studio items
+  const designA = assessDesign(getStudio('A'), 'A');
+  const designB = assessDesign(getStudio('B'), 'B');
+  const tradeoff = assessTradeoff(getStudio('tradeoff'));
+  const wave = waveSummary(getStudio('wave'));
+  const board = evidenceStatus(getStudio('board'));
+  const boardHistory = parseBoardHistory(getStudio('board-hist'));
+  const incidents = incidentStatus(getStudio('incident'));
+  const defenseId = designB.passed ? 'defense' : 'demo';
+  const defRounds = defenseLabels.map((_, idx) => defenseRound(getStudio('B'), getStudio(defenseId), idx));
+  const defProbes = defenseLabels.map((_, idx) => defenseProbesState(getStudio('probe'), idx));
+  const strictDefPassed = defRounds.filter((r, idx) => r.passed && defProbes[idx].passed).length;
+  const defGaps = allDefenseGaps(getStudio('probe'));
+
+  // 8-Dimension General Hardware R&D Competency Radar
+  const s0Lessons = LESSONS.filter(l => l.stageId === 'stage-0');
+  const analogCircuits = CIRCUIT_BLOCKS.filter(c => c.category === '模拟与运放' || c.category === '开关与驱动');
+  const powerCircuits = CIRCUIT_BLOCKS.filter(c => c.category === '电源与保护');
+  const embCircuits = CIRCUIT_BLOCKS.filter(c => c.category === 'MCU核心' || c.category === '总线与接口');
+  const cadenceLessons = LESSONS.filter(l => ['stage-1', 'stage-2', 'stage-3'].includes(l.stageId));
+  const hsLessons = LESSONS.filter(l => l.stageId === 'stage-4');
+  const emcTopics = SENIOR_TOPICS.filter(t => ['sr-emc-debug-sop', 'sr-ems-surge-esd', 'sr-wcca-reliability'].includes(t.id));
+  const l3Checks = PROJECTS.find(p => p.level === 3)?.checklist ?? [];
+  const l3Done = (progress.projectChecks['proj-l3'] ?? []).length;
+
+  const passedFaults = PROJECT_FAULT_CASES.filter(c => progress.faultTraining?.[c.id]?.passed).length;
+  const passedDiff = DIFFERENTIAL.filter(d => comparePassed(d, labResp[d.id] ?? [])).length;
+  const passedExams = DESIGN_EXAMS.filter(e => designRetryPassed(e.id, labResp[retryKey(e.id)] ?? [])).length;
+  const cadenceLabIds = ['isolation', 'footprint', 'eco'];
+  const cadenceLabDone = cadenceLabIds.filter(id => labStatus[id] === 'guided').length;
+
+  const radar: RadarAxis[] = [
+    {
+      id: 'analog',
+      label: '模拟与器件底层',
+      score: pct(
+        masteredPartCount * 2 +
+          s0Lessons.filter(l => completedLessons.has(l.id)).length +
+          analogCircuits.filter(c => masteredCircuits.has(c.id)).length +
+          (wave.passed >= 1 ? 2 : 0),
+        partItems.length * 2 + s0Lessons.length + analogCircuits.length + 2
+      ),
+      detail: `器件吃透 ${masteredPartCount}/${partItems.length} · 阶段0 ${s0Lessons.filter(l => completedLessons.has(l.id)).length}/${s0Lessons.length}`,
+    },
+    {
+      id: 'power',
+      label: '电源与保护设计',
+      score: pct(
+        powerCircuits.filter(c => masteredCircuits.has(c.id)).length +
+          (labStatus['budget'] === 'guided' ? 2 : 0) +
+          (wave.passed >= 2 ? 3 : 0) +
+          (defProbes[1].passed ? 2 : 0),
+        powerCircuits.length + 7
+      ),
+      detail: `电源电路 ${powerCircuits.filter(c => masteredCircuits.has(c.id)).length}/${powerCircuits.length} · PMOS/Buck 波形 ${Math.min(2, wave.passed)}/2`,
+    },
+    {
+      id: 'embedded',
+      label: '嵌入式与接口',
+      score: pct(
+        embCircuits.filter(c => masteredCircuits.has(c.id)).length +
+          (labStatus['fpga'] === 'guided' ? 2 : 0) +
+          (labStatus['fault-eco'] === 'guided' ? 2 : 0) +
+          (incidents.summary.includes('BUS-12 4/4') ? 3 : 0),
+        embCircuits.length + 7
+      ),
+      detail: `MCU/总线电路 ${embCircuits.filter(c => masteredCircuits.has(c.id)).length}/${embCircuits.length} · 总线与启动排障`,
+    },
+    {
+      id: 'highspeed',
+      label: '高速与 SI/PI',
+      score: pct(
+        hsLessons.filter(l => completedLessons.has(l.id)).length * 2 +
+          (masteredSeniors.has('sr-highspeed-ddr-serdes') ? 3 : 0) +
+          (masteredSeniors.has('sr-pdn-thermal') ? 3 : 0) +
+          (wave.passed >= 4 ? 3 : 0) +
+          Math.min(3, Math.floor((l3Done / Math.max(1, l3Checks.length)) * 3)),
+        hsLessons.length * 2 + 12
+      ),
+      detail: `高速课 ${hsLessons.filter(l => completedLessons.has(l.id)).length}/${hsLessons.length} · Level 3 ${l3Done}/${l3Checks.length}`,
+    },
+    {
+      id: 'cadence',
+      label: 'Cadence 工程设计',
+      score: pct(
+        cadenceLessons.filter(l => completedLessons.has(l.id)).length +
+          cadenceLabDone * 3 +
+          (board.complete ? 3 : 0) +
+          (board.verifiedPass ? 4 : 0),
+        cadenceLessons.length + 16
+      ),
+      detail: `建库/审图/ECO ${cadenceLabDone}/3 · 板卡验收 ${board.stageLabel}`,
+    },
+    {
+      id: 'emc',
+      label: 'EMC 与可靠性',
+      score: pct(
+        emcTopics.filter(t => masteredSeniors.has(t.id)).length * 3 +
+          (defProbes[2].passed ? 2 : 0) +
+          (defProbes[3].passed ? 3 : 0) +
+          (board.verifiedPass ? 3 : 0),
+        emcTopics.length * 3 + 8
+      ),
+      detail: `高级专题 ${emcTopics.filter(t => masteredSeniors.has(t.id)).length}/${emcTopics.length} · 可靠性追问 ${(defProbes[2].passed ? 1 : 0) + (defProbes[3].passed ? 1 : 0)}/2`,
+    },
+    {
+      id: 'debug',
+      label: '波形调试与排障',
+      score: pct(
+        wave.passed * 2 + passedFaults * 2 + passedDiff * 2 + (incidents.complete ? 6 : 0),
+        WAVE_SCENES.length * 2 + PROJECT_FAULT_CASES.length * 2 + DIFFERENTIAL.length * 2 + 6
+      ),
+      detail: `波形 ${wave.passed}/${WAVE_SCENES.length} · 排故 ${passedFaults}/${PROJECT_FAULT_CASES.length} · 同症状 ${passedDiff}/${DIFFERENTIAL.length}`,
+    },
+    {
+      id: 'review',
+      label: '研发评审与量产',
+      score: pct(
+        (designA.passed ? 2 : 0) +
+          (tradeoff.passed ? 3 : 0) +
+          (designB.passed ? 3 : 0) +
+          strictDefPassed * 2 +
+          passedExams * 2 +
+          (board.verifiedPass ? 3 : 0),
+        2 + 3 + 3 + 8 + DESIGN_EXAMS.length * 2 + 3
+      ),
+      detail: `方案可行性 ${tradeoff.passed ? '已证' : '待证'} · 严格答辩 ${strictDefPassed}/4 · 闭卷 ${passedExams}/${DESIGN_EXAMS.length}`,
+    },
+  ];
+
+  // Weak Parts & Knowledge Gaps Ranking
+  const weakItems: WeakItem[] = [];
+  if (board.complete && !board.verifiedPass) {
+    weakItems.push({
+      id: 'board-blocker',
+      kind: 'board',
+      title: '工程验收存在未关闭严重项',
+      reason: board.blockers.join('；'),
+      priority: 100,
+      targetStudioTab: 'board',
+    });
+  }
+  for (const g of defGaps) {
+    weakItems.push({
+      id: 'def-gap-' + g.id,
+      kind: 'gap',
+      title: `技术答辩漏洞 · ${g.tag}`,
+      reason: g.hint,
+      priority: 95,
+      targetStudioTab: 'defense',
+    });
+  }
+  for (const tag of wave.gaps) {
+    weakItems.push({
+      id: 'wave-gap-' + tag,
+      kind: 'gap',
+      title: `动态波形推导漏洞 · ${tag}`,
+      reason: '在「原理与波形」中答错定量或波形判别题，建议重做物理推导。',
+      priority: 90,
+      targetStudioTab: 'wave',
+    });
+  }
+  if (!tradeoff.passed) {
+    weakItems.push({
+      id: 'revb-tradeoff',
+      kind: 'gap',
+      title: 'Rev B 不可行性数学证明待完成',
+      reason: '需亲自证明 15 V / 180 µA 下直采源阻下限 13.13 kΩ > 12 kΩ，完成多方案权衡。',
+      priority: 82,
+      targetStudioTab: 'design',
+    });
+  }
+  for (const qId of progress.quizHistory.wrongQuestionIds.slice(0, 6)) {
+    const q = QUIZ_QUESTIONS.find(item => item.id === qId);
+    if (!q) continue;
+    weakItems.push({
+      id: 'quiz-' + q.id,
+      kind: 'quiz',
+      title: `错题薄弱点 · ${q.tag}`,
+      reason: q.question.slice(0, 52) + (q.question.length > 52 ? '…' : ''),
+      priority: 80,
+    });
+  }
+  for (const p of partItems.filter(x => !x.done).slice(0, 8)) {
+    weakItems.push({
+      id: `part-${p.expId}-${p.ref}`,
+      kind: 'part',
+      title: `待吃透器件 · ${p.ref}（${p.expTitle.split(' · ')[0]}）`,
+      reason: p.role,
+      priority: 65,
+      targetLabId: p.expId,
+      targetPartRef: p.ref,
+    });
+  }
+  weakItems.sort((a, b) => b.priority - a.priority);
+
+  // Error Root-Cause Attribution
+  const wrongQs = progress.quizHistory.wrongQuestionIds
+    .map(id => QUIZ_QUESTIONS.find(q => q.id === id))
+    .filter((q): q is NonNullable<typeof q> => Boolean(q));
+  const faultRetries = Object.values(progress.faultTraining ?? {}).reduce(
+    (sum, fc) => sum + Math.max(0, fc.attempts - (fc.passed ? 1 : 0)),
+    0
+  );
+
+  const errorPatterns: ErrorPatternStat[] = [
+    {
+      category: '回路电流路径与高温漏电边界',
+      count:
+        defGaps.filter(g => /漏电|MOSFET|过压|可行性/.test(g.tag)).length +
+        wave.gaps.filter(g => /MOSFET|漏电|RC/.test(g)).length +
+        wrongQs.filter(q => /MOS|分压|漏电|上拉|LDO/i.test(q.tag + q.question)).length,
+      advice: '画原理图先画闭合直流/泄放回路，再用角点 Max 漏电乘 R_TH,max 复核。',
+    },
+    {
+      category: '动态瞬态波形与示波器证伪',
+      count:
+        defGaps.filter(g => /波形|环路|示波器/.test(g.tag)).length +
+        wave.gaps.filter(g => /波形|环路|反射/.test(g)).length +
+        wrongQs.filter(q => /瞬态|波形|反射|阻抗|建立|时序/i.test(q.tag + q.question)).length,
+      advice: '把直流稳态与阶跃瞬态分开推：先算 τ/米勒平台/Γ_S，再用对照试验剥离干扰因素。',
+    },
+    {
+      category: '器件降额、WCCA 与量产可靠性',
+      count:
+        defGaps.filter(g => /WCCA|降额|成本|EMC|试产/.test(g.tag)).length +
+        wrongQs.filter(q => /降额|WCCA|EMC|ESD|容差/i.test(q.tag + q.question)).length,
+      advice: '严禁拿常温 Typ 充当最坏边界：同时核对 MLCC 直流偏压、热阻与最坏公差叠加方向。',
+    },
+    {
+      category: 'Cadence 规范、网表与 DRC 闭环',
+      count:
+        (board.complete && !board.verifiedPass ? board.blockers.length : 0) +
+        wrongQs.filter(q => /OrCAD|Allegro|DRC|封装|网表|隔离/i.test(q.tag + q.question)).length,
+      advice: '任何严重网表违规或非零 DRC 均不允许签核通过，须修改图纸后导出对比复验。',
+    },
+    {
+      category: '排故取证不足或跳步猜根因',
+      count: faultRetries + (incidents.complete ? 0 : 1),
+      advice: '严格按“先测分界点 → 排除替代假设 → 复测验真”执行，不凭单点现象下结论。',
+    },
+  ].sort((a, b) => b.count - a.count);
+
+  // Spaced Repetition Queue (1/3/7/15/30 days)
+  const srsEntries = parseSrsQueue(getStudio('srs'));
+  const dueSrs = srsEntries.filter(item => item.dueDate <= today);
+
+  // Weekly Comprehensive Design Exam (deterministic by week number)
+  const weekNum = Math.floor(Date.parse(today + 'T00:00:00Z') / (7 * 86400 * 1000));
+  const weeklyPart = partItems[Math.abs(weekNum) % partItems.length];
+  const weeklyWave = WAVE_SCENES[Math.abs(weekNum) % WAVE_SCENES.length];
+  const weeklyDefIdx = Math.abs(weekNum) % defenseLabels.length;
+  const weeklyExam = {
+    weekTag: `第 ${(Math.abs(weekNum) % 52) + 1} 周综合抽考`,
+    tasks: [
+      {
+        title: `器件底层拆解 · ${weeklyPart.ref}（${weeklyPart.expTitle.split(' · ')[0]}）`,
+        done: weeklyPart.done,
+        actionKind: 'part' as const,
+        labId: weeklyPart.expId,
+        partRef: weeklyPart.ref,
+      },
+      {
+        title: `动态波形推导 · ${weeklyWave.code} ${weeklyWave.title.split('：')[0]}`,
+        done: wave.passed > 0 && wave.gaps.length === 0,
+        actionKind: 'wave' as const,
+      },
+      {
+        title: `技术追问答辩 · ${defenseLabels[weeklyDefIdx]}`,
+        done: defRounds[weeklyDefIdx].passed && defProbes[weeklyDefIdx].passed,
+        actionKind: 'defense' as const,
+        roundIdx: weeklyDefIdx,
+      },
+      {
+        title: 'Rev B 不可行性证明与板卡复验闭环',
+        done: tradeoff.passed && board.verifiedPass,
+        actionKind: 'board' as const,
+      },
+    ],
+  };
+
+  // Portfolio artifacts
+  const portfolio = [
+    {
+      name: '模拟采集前端 Rev A（12 V 基线方案）',
+      status: designA.passed ? '已通过客观核算' : designA.submitted ? '待修订' : '未完成',
+      done: designA.passed,
+      tab: 'design' as const,
+    },
+    {
+      name: '模拟采集前端 Rev B（15 V 不可行性证明 + 多方案改版）',
+      status: tradeoff.passed && designB.passed ? '证明与客观项双通过' : tradeoff.passed ? '已证明，待交 Rev B 计算' : '待完成证明与设计',
+      done: tradeoff.passed && designB.passed,
+      tab: 'design' as const,
+    },
+    {
+      name: '四场景电路推导与动态波形记录',
+      status: `${wave.passed} / ${WAVE_SCENES.length} 组通过`,
+      done: wave.passed === WAVE_SCENES.length,
+      tab: 'wave' as const,
+    },
+    {
+      name: 'Cadence 整板工程验收与改版对比档案',
+      status: `${board.stageLabel}（留存 ${boardHistory.length} 版对比记录）`,
+      done: board.verifiedPass,
+      tab: 'board' as const,
+    },
+    {
+      name: '现场硬件排障与复测闭环',
+      status: incidents.summary,
+      done: incidents.complete,
+      tab: 'incident' as const,
+    },
+    {
+      name: '四轮严格技术追问答辩档案',
+      status: `严格全过 ${strictDefPassed} / 4 轮`,
+      done: strictDefPassed === 4,
+      tab: 'defense' as const,
+    },
+  ];
+
+  const overallReadiness = Math.round(radar.reduce((s, r) => s + r.score, 0) / radar.length);
+
+  return {
+    radar,
+    overallReadiness,
+    weakItems,
+    errorPatterns,
+    srsEntries,
+    dueSrs,
+    weeklyExam,
+    portfolio,
+    counts: {
+      masteredPartCount,
+      totalParts: partItems.length,
+      labsPassed: LABS.filter(l => labStatus[l.id] === 'guided').length,
+      totalLabs: LABS.length,
+      strictDefPassed,
+      wavePassed: wave.passed,
+    },
+  };
+}

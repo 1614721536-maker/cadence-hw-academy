@@ -1,8 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
-import { ClipboardCheck, Download, FileImage, FileSearch, Network } from 'lucide-react';
+import { ClipboardCheck, Download, FileImage, FileSearch, GitCompare, Network } from 'lucide-react';
 import {
-  evidenceFields, evidenceReport, evidenceStatus, inspectNetlist, missingNotes,
-  readDrawing, readDrc, readNetlist,
+  BOARD_PIPELINE,
+  BOARD_STAGE_LABELS,
+  appendBoardHistory,
+  diffBoardRevisions,
+  evidenceFields,
+  evidenceReport,
+  evidenceStatus,
+  inspectNetlist,
+  missingNotes,
+  parseBoardHistory,
+  readDrawing,
+  readDrc,
+  readNetlist,
 } from '../data/boardEvidence';
 import { SAMPLE_BUGGY_ORCAD_TRIPLE } from '../utils/orcadAuditor';
 import './boardEvidence.css';
@@ -49,7 +60,7 @@ function ReportResults({ report }: { report: Report }) {
   return <>
     <strong>{report.summary}</strong>
     {!report.recognized ? <p className="be-alert">未识别出有效报告，不能提交。请重新导出包含 DRC 标识和检查明细或总数的文本。</p>
-      : report.count == null && <p className="be-alert">没有唯一明确的总数。请在 Allegro 核实，未知不能按 0 项处理。</p>}
+      : report.count == null && <p className="be-alert">没有唯一明确的总数。请在 Allegro 核实，未知不能按 0 项处理（状态将停在「存在待整改问题」）。</p>}
     <p>这里只摘录报告数字，未运行 Allegro。即使总数为 0，也要单独核实未布线、禁用规则和豁免项。</p>
     {report.excerpts.length > 0 && <details open>
       <summary>相关行摘录（最多 20 行，行号在左）</summary>
@@ -84,20 +95,36 @@ function downloadReport(answers: string[]) {
 
 type Material = 'drawing' | 'netlist' | 'report';
 type Files = { drawing?: Drawing; netlist?: Netlist; report?: Report };
-interface Props { answers: string[]; onChange: (next: string[]) => void }
+interface Props {
+  answers: string[];
+  onChange: (next: string[]) => void;
+  history?: string[];
+  onHistoryChange?: (next: string[]) => void;
+}
 
-export function BoardEvidence({ answers, onChange }: Props) {
+export function BoardEvidence({ answers, onChange, history = [], onHistoryChange }: Props) {
   const [files, setFiles] = useState<Files>({});
   const [messages, setMessages] = useState<Partial<Record<Material, string>>>({});
   const ticket = useRef({ drawing: 0, netlist: 0, report: 0 });
   const [confirmed, setConfirmed] = useState(false);
   const [showDemo, setShowDemo] = useState(false);
   const { drawing, netlist, report } = files;
-  const { complete, summary } = evidenceStatus(answers);
+  const st = evidenceStatus(answers);
+  const { complete, verifiedPass, stage, stageLabel, blockers, summary } = st;
   const draft = evidenceFields.map((_, i) => answers[i] ?? '');
   const missing = missingNotes(draft);
   const ready = drawing && netlist && report?.recognized && !missing.length;
   const present = [drawing, netlist, report?.recognized].filter(Boolean).length;
+  const revisions = parseBoardHistory(history);
+  const latestDiff =
+    revisions.length >= 2 ? diffBoardRevisions(revisions[revisions.length - 2], revisions[revisions.length - 1]) : null;
+
+  const activePipelineIdx =
+    stage === 'verified' ? 4
+      : stage === 'remediated' ? 3
+        : stage === 'action_required' ? 2
+          : stage === 'reviewed' ? 1
+            : stage === 'submitted' ? 0 : -1;
 
   const read = async (kind: Material, selection: File[]) => {
     if (!selection.length) return;
@@ -149,21 +176,98 @@ export function BoardEvidence({ answers, onChange }: Props) {
   };
 
   return <div className="board-evidence stack-md">
-    <section className="card">
+    <section className="card stack-sm">
       <div className="be-line">
-        <h3>我的板卡复核</h3>
+        <h3>我的板卡工程验收（五态闭环与改版对比）</h3>
         <button className="btn btn-sm" aria-expanded={showDemo} onClick={() => setShowDemo(!showDemo)}>{showDemo ? '收起示例' : '看一次网表审查示例'}</button>
       </div>
-      <p>请准备同一版的原理图、网表和 PCB 检查报告。文件只在本机读取，离开本页后需重选。进度与备份仅保存手填内容、统计和提交时间，请先脱敏。</p>
+      <div className="st-switch" aria-label="工程验收五态流水线">
+        {BOARD_PIPELINE.map((step, idx) => {
+          const isCurrent = idx === activePipelineIdx;
+          const isReached = activePipelineIdx >= idx;
+          return (
+            <span
+              key={step.id}
+              className={`badge ${
+                isCurrent
+                  ? verifiedPass
+                    ? 'badge-green'
+                    : 'badge-accent'
+                  : isReached
+                    ? 'badge-green'
+                    : ''
+              }`}
+            >
+              {idx + 1}. {step.label}
+              {isCurrent ? '（当前）' : ''}
+            </span>
+          );
+        })}
+      </div>
+      <p>请准备同一版的原理图、网表和 PCB 检查报告。只有当网表<strong>严重违规 = 0</strong>且 Allegro <strong>DRC 报告总数 = 0</strong>时，才计入「已通过复验」；否则状态将停在「存在待整改问题」，必须改版重传完成闭环。</p>
       {showDemo && <Example />}
-      {complete && <div className="be-note">
-        <strong>{summary}</strong>
+      {complete && <div className={`be-note ${verifiedPass ? '' : 'be-note-warn'}`}>
+        <strong>状态：{stageLabel}　|　{summary}</strong>
+        {blockers.length > 0 && (
+          <ul style={{ margin: '6px 0', paddingLeft: '18px' }}>
+            {blockers.map(b => <li key={b}>{b}</li>)}
+          </ul>
+        )}
         <details><summary>查看已提交的复核摘要</summary><pre>{evidenceReport(answers)}</pre></details>
         <button className="btn" onClick={() => downloadReport(answers)}><Download size={16} />导出复核摘要</button>
       </div>}
-      <p>本页保留一份记录。换文件或修改文字会将原记录转为草稿，原有笔记需重新核对。换版前请先导出。</p>
+      <p>本页保留当前记录并自动把每次提交归入下方「改版对比轨迹」。换文件或修改文字会将原记录转为草稿，需重新核对后提交。</p>
       {field(0)}
     </section>
+
+    {revisions.length > 0 && (
+      <section className="card stack-sm" aria-label="改版前后对比与问题记录">
+        <h3><GitCompare size={17} />改版前后对比与问题关闭轨迹（共 {revisions.length} 次提交）</h3>
+        {latestDiff && (
+          <div className={`callout ${latestDiff.remediated ? 'callout-green' : 'callout-amber'}`}>
+            <strong>
+              最近两次改版对比（{revisions[revisions.length - 2].revCode} → {revisions[revisions.length - 1].revCode}）：
+            </strong>
+            <span>
+              {' '}器件 {latestDiff.deltaParts >= 0 ? '+' : ''}{latestDiff.deltaParts} ·
+              网络 {latestDiff.deltaNets >= 0 ? '+' : ''}{latestDiff.deltaNets} ·
+              严重违规 {revisions[revisions.length - 2].critical} → {revisions[revisions.length - 1].critical}
+              {latestDiff.deltaCritical < 0 ? `（已关闭 ${Math.abs(latestDiff.deltaCritical)} 项）` : ''} ·
+              DRC {revisions[revisions.length - 2].drcCount ?? '未知'} → {revisions[revisions.length - 1].drcCount ?? '未知'}
+              {latestDiff.remediated ? ' · 已完成整改并通过复验！' : ''}
+            </span>
+          </div>
+        )}
+        <div className="st-table">
+          <table>
+            <thead>
+              <tr>
+                <th>版次</th>
+                <th>提交时间</th>
+                <th>器件 / 网络</th>
+                <th>网表严重 / 警告</th>
+                <th>DRC 总数</th>
+                <th>验收状态</th>
+                <th>整改说明</th>
+              </tr>
+            </thead>
+            <tbody>
+              {revisions.map((rev, idx) => (
+                <tr key={rev.timestamp + idx}>
+                  <td><strong>{rev.revCode}</strong></td>
+                  <td>{rev.timestamp.slice(0, 16).replace('T', ' ')}</td>
+                  <td>{rev.parts} / {rev.nets}</td>
+                  <td>{rev.critical} / {rev.warnings}</td>
+                  <td>{rev.drcCount ?? '未知'}</td>
+                  <td>{BOARD_STAGE_LABELS[rev.stage]}</td>
+                  <td style={{ textAlign: 'left', fontSize: '12.5px' }}>{rev.fixNote}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    )}
 
     <section className="card">
       <h3><FileImage size={18} />01　原理图 · 人工读图</h3>
@@ -189,16 +293,20 @@ export function BoardEvidence({ answers, onChange }: Props) {
     <section className="card">
       <h3><ClipboardCheck size={18} />04　整改与复核记录</h3>
       {field(4)}{field(5)}
-      <p>提交仅表示核对过程已有记录。风险项仍需逐项处理，不能作为投板或上电许可。</p>
+      <p>提交将根据网表严重违规数与 DRC 总数自动判定状态。风险项仍需逐项处理，本记录不能替代正式投板签核。</p>
       {complete ? <strong role="status">{summary} · 可在页首导出</strong> : <>
         <p role="status">本次材料 {present}/3　{missing.length > 0 && '待填写 ' + missing.map(([label]) => label).join('、') + '（板卡代号至少 2 字，其余各至少 6 字）'}</p>
         <label className="be-check">
-          <input type="checkbox" checked={confirmed} disabled={!ready} onChange={e => setConfirmed(e.currentTarget.checked)} />
+          <input type="checkbox" checked={confirmed} disabled={!ready} onChange={e => setConfirmed(e.target.checked)} />
           已确认三类材料版本一致，逐项核对并记录未解决的问题。
         </label>
         <button className="btn btn-primary" disabled={!ready || !confirmed} onClick={() => {
           if (ready && confirmed && drawing && netlist && report) {
-            onChange([...draft, drawing.summary, netlist.summary, report.summary, new Date().toISOString()]);
+            const nextSubmission = [...draft, drawing.summary, netlist.summary, report.summary, new Date().toISOString()];
+            onChange(nextSubmission);
+            if (onHistoryChange) {
+              onHistoryChange(appendBoardHistory(history, nextSubmission));
+            }
             setConfirmed(false);
           }
         }}>提交本机复核记录</button>

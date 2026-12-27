@@ -299,9 +299,9 @@ export function EngineeringLabs({
       <summary>切换训练 · 全部 {LABS.length + WORKBENCH_IDS.length + DIFFERENTIAL.length} 项
         <span>当前　{dual?.title.split(' · ')[0] ?? WORKBENCH_NAV_LABELS[labId] ?? lab.phase}</span>
       </summary>
-    {[{ title: '基础工程与排故实训', labs: LABS.filter(l => !l.designGuide) },
-      { title: 'ATE 模拟与系统专项设计', labs: LABS.filter(l => l.designGuide && l.group !== 'ate-digital') },
-      { title: 'ATE 数字测试专题（PE/DPS/PMU/向量/校准/OS）', labs: LABS.filter(l => l.group === 'ate-digital') }].map(group =>
+    {[{ title: '通用硬件工程与排故实训（主线）', labs: LABS.filter(l => !l.designGuide) },
+      { title: '选修专题 · ATE 模拟与系统专项设计', labs: LABS.filter(l => l.designGuide && l.group !== 'ate-digital') },
+      { title: '选修专题 · ATE 数字测试（PE/DPS/PMU/向量/校准/OS）', labs: LABS.filter(l => l.group === 'ate-digital') }].map(group =>
       <section className="stack-sm" key={group.title}>
         <h3>{group.title}</h3>
         <nav className="lab-index" aria-label={group.title}>

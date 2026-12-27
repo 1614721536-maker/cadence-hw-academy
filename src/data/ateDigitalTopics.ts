@@ -3,9 +3,9 @@ import type { Lesson, LessonDeepDive, QuizQuestion, Stage } from '../types';
 export const STAGE_7: Stage = {
   id: 'stage-7',
   number: 7,
-  title: 'ATE 数字测试与精密通道专题',
-  subtitle: '逐信号路径吃透 PE/DCL、DPS、四象限 PMU、数字向量、通道校准与开短路接触检测',
-  badge: '阶段 07 · ATE 数字测试',
+  title: '选修专题：ATE 数字测试与精密通道',
+  subtitle: '选修扩展 · 逐信号路径吃透 PE/DCL、DPS、四象限 PMU、数字向量、通道校准与开短路接触检测',
+  badge: '阶段 07 · 选修专题（ATE）',
 };
 
 export const ATE_DIGITAL_LESSONS: Lesson[] = [

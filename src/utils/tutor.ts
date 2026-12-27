@@ -303,15 +303,17 @@ function studioCoach(ctx: StudyContext) {
   const idx = /^[0-3]$/.test(topic) ? Number(topic) : 0;
   const title = studioTabs.find(t=>t[0]===id)![1];
   const hint = {
-    route:'先拿一个可验收指标，写出输入条件、计算、测点、合格线和异常时的处理。沿能力路线保留各版证据。',
-    design:'当前是 '+(revision==='B'?'B 版 15 V':'A 版 12 V')+' 采集通道。先画 VIN 到地的直流回路，再分开考虑分压比、漏电、采样源阻抗和电容充电。请先解释你最担心哪项越限。',
-    board:'先核对三份材料是否同一版。把问题定位到页码、位号、管脚和网络，再记录整改与复测依据。我没有读取本地文件，不能据此批准放行。',
+    route:'以通用高级硬件研发工程师为主线（模拟/数字/电源/嵌入式/高速/Cadence/EMC/量产），ATE 为选修。先拿一个可验收指标，写出输入条件、计算、测点、合格线和异常时的处理。',
+    wave:'当前在电路底层原理推导与动态波形分析环节。先画出瞬态与稳态两条电流回路，写出微分方程或反射系数，预测波形拐点后再与示波器对照。',
+    design:'当前是 '+(revision==='B'?'B 版 15 V':'A 版 12 V')+' 通用模拟采集前端。先画 VIN 到地的直流回路，B 版须先数学证明直采最小源阻 13.13 kΩ > 12 kΩ 无解，再做多方案权衡与最坏边界核算。',
+    board:'先核对三份材料是否同一版。网表存在严重违规或 DRC 非零/未知时必须停在「存在待整改问题」，整改并对比前后两版清零后才能进入「已通过复验」。我没有读取本地文件，不能据此批准放行。',
     incident:'先给出两个能解释现象的假设，再挑一个能区分它们的测点，预测各自的结果。先不公布故障答案。',
-    msa:'先把同一条件的组内波动与换人后的差异分开。你手上有多个样件、多人交叉测量的结果，还是只有单块金板的重复数据？',
-    defense:'当前环节为'+defenseLabels[idx]+'。'+defensePrompts[idx]+' 请再说明哪一条反例能推翻你的解释，并给出复测合格线。',
+    msa:'选修专题（ATE 测量系统分析）：先把同一条件的组内波动与换人后的差异分开。你手上有多个样件、多人交叉测量的结果，还是只有单块金板的重复数据？',
+    defense:'当前环节为'+defenseLabels[idx]+'。'+defensePrompts[idx]+' 请围绕选型取舍、换参后果、高温漏电边界、示波器证伪或降本重构逐层回答，并给出复测合格线。',
+    profile:'当前在个人硬件研发能力档案。请聚焦八维雷达中分数最低的维度与 1/3/7/15/30 天间隔复习到期项，针对薄弱器件和错误模式做定向补强。',
   }[id];
-  return {title:title+(id==='defense'?' · '+defenseLabels[idx]:''),badge:'高级工程师训练',summaryText:hint,
-    quickPrompts:['请就关键风险追问我一个问题','怎样用对照试验验证？','我的判断还缺哪些证据？']};
+  return {title:title+(id==='defense'?' · '+defenseLabels[idx]:''),badge:'高级硬件研发训练',summaryText:hint,
+    quickPrompts:['请就关键风险连续追问我一个问题','怎样用示波器对照试验验证？','我的方案还缺哪些边界证据？']};
 }
 
 export function resolveStudyContext(ctx: StudyContext, question = ''): ResolvedStudyContext {

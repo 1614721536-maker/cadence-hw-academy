@@ -19,7 +19,7 @@ export function DesignDrawing({a,rev}:{a:string[];rev:Rev}) {
       if(!ctx)throw Error();
       ctx.drawImage(img,0,0,1680,716);
       const link=document.createElement('a');
-      link.download='ATE-Rev-'+rev+'-teaching.png';
+      link.download='HW-AFE-Rev-'+rev+'-teaching.png';
       link.href=canvas.toDataURL('image/png');
       document.body.append(link);link.click();link.remove();
       setError(false);
@@ -33,7 +33,7 @@ export function DesignDrawing({a,rev}:{a:string[];rev:Rev}) {
         style={{display:'block',width:'100%',minWidth:610,height:'auto'}} role="img" aria-label={'R1 串联，R2 与 C1 并联到地，SENSE 经'+(buffer?'缓冲器':'直连')+'送入 ADC'}>
         <rect width="840" height="358" fill="#101d2c"/>
         <g fontFamily="Arial, sans-serif" fill="#e1edf9" fontSize="17">
-          <text x="30" y="36" fontWeight="bold">ATE　/　Rev {rev}　·　0–{brief(rev).vin} V</text>
+          <text x="30" y="36" fontWeight="bold">HW-AFE　/　Rev {rev}　·　0–{brief(rev).vin} V</text>
           <text x="810" y="36" textAnchor="end" fill="#93aac3">教学等效图　·　仅表示所填网络</text>
           <g stroke="#54d7eb" strokeWidth="3" fill="none" strokeLinejoin="round">
             <path d="M44 122 H130 M218 122 H530 M270 122 V182 M270 252 V289 H425 V225 M425 122 V208 M396 208 H454 M396 225 H454 M345 289 V306 M327 306 H363 M333 314 H357 M340 322 H350"/>

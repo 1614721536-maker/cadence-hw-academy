@@ -32,7 +32,7 @@ const noop = () => {};
 describe('UI views and diagrams smoke rendering', () => {
   it('renders App root shell and Dashboard cleanly', () => {
     const html = renderToStaticMarkup(<App />);
-    expect(html).toContain('Cadence 硬件工程师全配套学习平台');
+    expect(html).toContain('Cadence 高级硬件研发工程师学习平台');
     expect(html).toContain('系统课程进度');
     expect(html).toContain('核心电路大全');
     expect(html).toContain('进阶整图与设计');
@@ -415,6 +415,6 @@ describe('UI views and diagrams smoke rendering', () => {
   it('renders desktop sidebar collapse control and current release version', () => {
     const html = renderToStaticMarkup(<App />);
     expect(html).toContain('收起左侧导航栏');
-    expect(html).toContain('v50');
+    expect(html).toContain('v51');
   });
 });

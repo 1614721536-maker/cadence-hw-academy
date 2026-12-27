@@ -7,6 +7,7 @@
 .board-evidence p, .be-picker span { color: var(--muted); font-size: 13px; }
 .board-evidence .btn { justify-self: start; white-space: normal; }
 .be-note { display: grid; gap: 8px; grid-template-columns: minmax(0,1fr); padding: 14px; border-left: 3px solid var(--accent); background: var(--accent-soft); }
+.be-note-warn { border-left-color: var(--amber); background: rgba(245, 158, 11, 0.12); }
 .be-picker, .be-field, .be-preview { display: grid; gap: 6px; grid-template-columns: minmax(0,1fr); min-width: 0; }
 .be-field > span { font-weight: 600; font-size: 13px; }
 .be-field :is(input,textarea) {

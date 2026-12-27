@@ -1,13 +1,51 @@
 import { auditOrcadDesign, getOrcadAuditScope, getOrcadRuleStatuses, parseOrcadNetlist } from '../utils/orcadAuditor';
 
 export const evidenceFields = [
-  ['板卡代号与版本', '如 ATE-IO Rev B，使用脱敏代号'],
+  ['板卡代号与版本', '如 CTRL-MAIN Rev B，使用脱敏代号'],
   ['原理图核对', '页码、位号、引脚和预期电压。沿供电与回流路径各核一次。'],
   ['网表发现', '记录规则编号、位号、网络和风险。若无提示，写出抽查的两个端点及连接关系。'],
   ['PCB 核对', '记录报告行号、规则、层与坐标，核实未布线数及豁免项。缺失的项目写明待查。'],
   ['整改或保留依据', '写清本次改动及图纸版本，或写出保留现状的依据与剩余风险。'],
   ['复核与实测', '写出重跑结果、测点、预期与实测值。未做的验证请写明待测项和判据。'],
 ] as const;
+
+export type BoardReviewStage =
+  | 'draft'
+  | 'submitted'
+  | 'reviewed'
+  | 'action_required'
+  | 'remediated'
+  | 'verified';
+
+export const BOARD_STAGE_LABELS: Record<BoardReviewStage, string> = {
+  draft: '草稿 · 未提交',
+  submitted: '已提交设计',
+  reviewed: '已完成审查',
+  action_required: '存在待整改问题',
+  remediated: '已完成整改',
+  verified: '已通过复验',
+};
+
+export const BOARD_PIPELINE: { id: BoardReviewStage; label: string }[] = [
+  { id: 'submitted', label: '已提交设计' },
+  { id: 'reviewed', label: '已完成审查' },
+  { id: 'action_required', label: '存在待整改问题' },
+  { id: 'remediated', label: '已完成整改' },
+  { id: 'verified', label: '已通过复验' },
+];
+
+export interface BoardRevisionRecord {
+  revCode: string;
+  timestamp: string;
+  parts: number;
+  nets: number;
+  critical: number;
+  warnings: number;
+  unchecked: number;
+  drcCount: number | null;
+  stage: BoardReviewStage;
+  fixNote: string;
+}
 
 export function inspectNetlist(files: { pstchip: string; pstxprt: string; pstxnet: string }) {
   const design = parseOrcadNetlist(files);
@@ -101,24 +139,167 @@ export function missingNotes(a: string[]) {
   return evidenceFields.filter((_, i) => (a[i] ?? '').replace(/\s/g, '').length < (i ? 6 : 2));
 }
 
+function parseNetCounts(netSummary = '') {
+  const m = /^([1-9]\d*) 个器件 · ([1-9]\d*) 个网络 · 严重 (\d+) · 警告 (\d+) · 未检查规则 (\d+)$/.exec(netSummary);
+  if (!m) return null;
+  return {
+    parts: Number(m[1]),
+    nets: Number(m[2]),
+    critical: Number(m[3]),
+    warnings: Number(m[4]),
+    unchecked: Number(m[5]),
+  };
+}
+
+function parseDrcCount(drcSummary = ''): { ok: boolean; count: number | null } {
+  const m = /^[1-9]\d* 行 · DRC 报告总数 (\d{1,8}|未知)$/.exec(drcSummary);
+  if (!m) return { ok: false, count: null };
+  return { ok: true, count: m[1] === '未知' ? null : Number(m[1]) };
+}
+
 // Entries 0–5 are human annotations. Entries 6–8 are bounded aggregate
-// descriptions, and entry 9 records an explicit submission, never an approval.
-export function evidenceStatus(a: string[]): { complete: boolean; summary: string } {
+// descriptions, and entry 9 records an explicit submission timestamp.
+// v51 upgrades status tracking to 5 explicit states and blocks verifiedPass
+// whenever CRITICAL netlist findings or non-zero/unknown DRC totals remain.
+export function evidenceStatus(a: string[]): {
+  complete: boolean;
+  verifiedPass: boolean;
+  stage: BoardReviewStage;
+  stageLabel: string;
+  critical: number;
+  warnings: number;
+  unchecked: number;
+  drcCount: number | null;
+  blockers: string[];
+  summary: string;
+} {
+  const net = parseNetCounts(a[7]);
+  const drc = parseDrcCount(a[8]);
   const complete = a.length === 10 && a.every(v => typeof v === 'string' && v.length <= 400)
     && !missingNotes(a).length
     && /^(PDF|PNG|JPEG) · [1-9]\d{1,7} 字节$/.test(a[6])
-    && /^[1-9]\d* 个器件 · [1-9]\d* 个网络 · 严重 \d+ · 警告 \d+ · 未检查规则 \d+$/.test(a[7])
-    && /^[1-9]\d* 行 · DRC 报告总数 (?:\d{1,8}|未知)$/.test(a[8])
+    && net !== null
+    && drc.ok
     && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(a[9]) && Number.isFinite(Date.parse(a[9]));
-  const summary = complete ? '已留档 · ' + a[7].split(' · ').slice(2).join(' · ') + ' · ' + a[8].split(' · ')[1]
-    : a.some(Boolean) ? '草稿 · 待提交复核记录' : '待导入原理图、网表与 PCB 报告';
-  return { complete, summary };
+
+  if (!complete || !net) {
+    return {
+      complete: false,
+      verifiedPass: false,
+      stage: 'draft',
+      stageLabel: BOARD_STAGE_LABELS.draft,
+      critical: 0,
+      warnings: 0,
+      unchecked: 0,
+      drcCount: null,
+      blockers: ['尚未提交完整的同版原理图、OrCAD 网表与 Allegro DRC 报告'],
+      summary: a.some(Boolean) ? '草稿 · 待提交复核记录' : '待导入原理图、网表与 PCB 报告',
+    };
+  }
+
+  const blockers: string[] = [];
+  if (net.critical > 0) blockers.push(`OrCAD 网表存在 ${net.critical} 项严重违规，必须整改后再复验`);
+  if (drc.count === null) blockers.push('Allegro DRC 报告总数未知，须重新导出明确总数并核清为 0');
+  else if (drc.count > 0) blockers.push(`Allegro DRC 存在 ${drc.count} 项未清零违例，整改后须重新导出`);
+
+  const verifiedPass = blockers.length === 0;
+  const stage: BoardReviewStage = verifiedPass ? 'verified' : 'action_required';
+  const stageLabel = BOARD_STAGE_LABELS[stage];
+  const summary = (verifiedPass ? '已通过复验 · ' : '存在待整改问题 · ') +
+    a[7].split(' · ').slice(2).join(' · ') + ' · ' + a[8].split(' · ')[1];
+
+  return {
+    complete: true,
+    verifiedPass,
+    stage,
+    stageLabel,
+    critical: net.critical,
+    warnings: net.warnings,
+    unchecked: net.unchecked,
+    drcCount: drc.count,
+    blockers,
+    summary,
+  };
+}
+
+const cleanPipe = (s: string, maxLen: number) => s.replace(/[\r\n|]+/g, ' ').trim().slice(0, maxLen);
+
+export function appendBoardHistory(history: string[], submission: string[]): string[] {
+  const st = evidenceStatus(submission);
+  const net = parseNetCounts(submission[7]);
+  if (!st.complete || !net) return history;
+  const entry = [
+    cleanPipe(submission[0], 40),
+    submission[9],
+    String(net.parts),
+    String(net.nets),
+    String(net.critical),
+    String(net.warnings),
+    String(net.unchecked),
+    st.drcCount === null ? 'unknown' : String(st.drcCount),
+    st.stage,
+    cleanPipe(submission[4], 120),
+  ].join('|');
+  // Avoid duplicating exact same timestamp
+  const deduped = history.filter(item => item.split('|')[1] !== submission[9]);
+  return [...deduped, entry].slice(-12);
+}
+
+export function parseBoardHistory(history: string[]): BoardRevisionRecord[] {
+  const out: BoardRevisionRecord[] = [];
+  for (const row of history) {
+    const parts = row.split('|');
+    if (parts.length < 10) continue;
+    const pCount = Number(parts[2]);
+    const nCount = Number(parts[3]);
+    const crit = Number(parts[4]);
+    const warn = Number(parts[5]);
+    const unchk = Number(parts[6]);
+    const drc = parts[7] === 'unknown' ? null : Number(parts[7]);
+    const stage = parts[8] as BoardReviewStage;
+    if (!Number.isFinite(pCount) || !Number.isFinite(crit) || !(stage in BOARD_STAGE_LABELS)) continue;
+    out.push({
+      revCode: parts[0],
+      timestamp: parts[1],
+      parts: pCount,
+      nets: nCount,
+      critical: crit,
+      warnings: warn,
+      unchecked: unchk,
+      drcCount: drc !== null && Number.isFinite(drc) ? drc : null,
+      stage,
+      fixNote: parts.slice(9).join(' '),
+    });
+  }
+  return out;
+}
+
+export function diffBoardRevisions(prev: BoardRevisionRecord, curr: BoardRevisionRecord) {
+  const deltaParts = curr.parts - prev.parts;
+  const deltaNets = curr.nets - prev.nets;
+  const deltaCritical = curr.critical - prev.critical;
+  const deltaWarnings = curr.warnings - prev.warnings;
+  const deltaDrc =
+    prev.drcCount !== null && curr.drcCount !== null ? curr.drcCount - prev.drcCount : null;
+  const remediated =
+    (prev.stage === 'action_required' || prev.critical > 0 || (prev.drcCount ?? 1) > 0) &&
+    curr.stage === 'verified';
+  return {
+    deltaParts,
+    deltaNets,
+    deltaCritical,
+    deltaWarnings,
+    deltaDrc,
+    remediated,
+  };
 }
 
 export function evidenceReport(a: string[]) {
-  if (!evidenceStatus(a).complete) return '';
+  const st = evidenceStatus(a);
+  if (!st.complete) return '';
   return [
     'Cadence 板卡复核记录 · ' + a[9],
+    '当前验收状态：' + st.stageLabel + (st.blockers.length ? '（阻塞项：' + st.blockers.join('；') + '）' : '（满足零严重网表错误与零 DRC 复验条件）'),
     '本记录仅说明已核对材料。网表规则覆盖有限，DRC 仅摘录明确总数，未知项须人工复核。不能据此放行投板或上电。',
     '原理图（人工核对）  ' + a[6], '网表（离线初筛）  ' + a[7], 'PCB（报告摘录）  ' + a[8],
     ...evidenceFields.map(([label], i) => label + '\n' + a[i].trim()),

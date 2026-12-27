@@ -1,10 +1,12 @@
 export const studioTabs = [
-  ['route','能力路线','按作品和复验结果安排下一步'],
-  ['design','从零设计','ATE 采集板 · 需求变更与最坏情况计算'],
-  ['incident','现场排障','看波形和日志，定位并验证修复效果'],
-  ['board','工程验收','Cadence 原理图、OrCAD 网表与 Allegro PCB 检查报告'],
-  ['msa','测量分析','金板重复性与交叉 GR&R · 误差分解'],
-  ['defense','技术答辩','AI 追问 · 方案取舍、风险与复习计划'],
+  ['route','能力路线','通用高级硬件研发五阶段路线与项目总览'],
+  ['wave','原理与波形','电路底层推导 · 瞬态波形 · 故障注入与示波器判读'],
+  ['design','从零设计','通用模拟采集前端 · 不可行性证明、多方案权衡与最坏计算'],
+  ['incident','现场排障','看示波器波形与日志，定位并复测验证硬件缺陷'],
+  ['board','工程验收','五态评审流 · OrCAD 网表与 Allegro DRC 改版前后对比'],
+  ['defense','技术答辩','多轮连续追问 · 器件取舍、漏电边界、示波器证伪与降本重构'],
+  ['profile','能力档案','8 维研发雷达 · 薄弱器件排行 · 1/3/7/15/30 天间隔复习'],
+  ['msa','ATE 选修 · GR&R','选修专题 · 金板重复性与交叉 GR&R 测量系统误差分解'],
 ] as const;
 export type StudioTab = typeof studioTabs[number][0];
 export const studioTab = (id?: string): StudioTab => studioTabs.find(t => t[0] === id)?.[0] ?? 'route';
@@ -22,9 +24,85 @@ export const writeup = (s='') => s.trim().length >= 12 && new Set(s.trim()).size
 export type Rev = 'A' | 'B';
 export const brief = (rev: Rev) => ({
   vin: rev === 'A' ? 12 : 15, direct: rev === 'A' ? 18 : 12,
-  change: rev === 'A' ? '为测试夹具设计低压直流采集通道。给出输入网络与读数误差范围，指定如何复核。'
-    : '客户把量程扩大到 15 V，并缩短 ADC 采样窗口。重新评估直接驱动的阻抗上限，说明旧版哪里不再满足要求。',
+  change: rev === 'A' ? '为工业智能控制器设计 0–12 V 模拟采集前端。给出输入网络、最坏容差窗口与台架复核方法。'
+    : '产品迭代将量程扩大到 15 V，同时缩短 MCU ADC 采样窗口使直采源阻上限收紧到 12 kΩ。先数学证明单纯调阻为何不可行，再通过多方案架构对比完成改版。',
 });
+
+export interface ArchitectureOption {
+  id: 'low-r' | 'buffer' | 'ext-adc';
+  name: string;
+  topology: string;
+  feasible: boolean;
+  bomCost: string;
+  quiescentCurrent: string;
+  accuracy: string;
+  reliability: string;
+  verdict: string;
+}
+
+export const REV_B_SCHEMES: ArchitectureOption[] = [
+  {
+    id: 'low-r',
+    name: '方案 A · 单纯缩小分压电阻（无运放直采）',
+    topology: 'R1/R2 等比缩小至 R_total ≈ 65 kΩ，直接进 MCU ADC',
+    feasible: false,
+    bomCost: '极低（仅 2 阻 1 容）',
+    quiescentCurrent: '≈ 233 µA（超 180 µA 上限！）',
+    accuracy: '受 ADC 1 µA 高温漏电影响大',
+    reliability: '直连 MCU 引脚，无源限流但欠压/过压余量紧',
+    verdict: '数学不可行：满足 2.90~3.10 V 与 ≤180 µA 时，最小总阻 ≥ 84.18 kΩ，标称等效源阻下限 ≥ 13.13 kΩ（+1% 后 ≥ 13.26 kΩ > 12 kΩ），纯改阻值无解。',
+  },
+  {
+    id: 'buffer',
+    name: '方案 B · 高阻分压 + 轨到轨单位增益运放缓冲（推荐）',
+    topology: '80 kΩ / 20 kΩ + 10 nF → 低失调轨到轨运放跟随 → ADC',
+    feasible: true,
+    bomCost: '中等（增加 1 颗 SOT23-5 运放 + 100 nF 去耦）',
+    quiescentCurrent: '分压 151.5 µA + 运放静态 50~200 µA（前端支路达标）',
+    accuracy: '漏电降为 0.1 µA、失调 ±3 mV，最坏总窗口 2.948~3.053 V',
+    reliability: '隔离 ADC 采样回冲；需核对运放输入共模、轨到轨摆幅及串联保护',
+    verdict: '单通道最优解：用架构变更打破源阻与耗流的物理耦合，余量充足且 BOM 增量可控。',
+  },
+  {
+    id: 'ext-adc',
+    name: '方案 C · 高阻分压 + 外置高阻 PGA/Σ-Δ ADC',
+    topology: '120 kΩ / 30 kΩ → 外置高输入阻抗 I2C/SPI ADC（内置 PGA）',
+    feasible: true,
+    bomCost: '较高（外置精密 ADC + 独立基准源）',
+    quiescentCurrent: '分压 ≈ 101 µA，ADC 间歇休眠低功耗',
+    accuracy: '16-bit 高分辨率、低温漂，抗工频干扰强',
+    reliability: '接口增加数字通信线，布局布线与软件驱动复杂度上升',
+    verdict: '适合多通道高精度工业仪表，但单通道成本与面积偏高，超过通用控制器性价比边界。',
+  },
+];
+
+// Stored in studio50-tradeoff: [rtotalMin, rthMin, infeasibleChoice, schemeChoice, rationale, 'checked'|'']
+export function assessTradeoff(a: string[]) {
+  const expectedTotal = 15 / (0.18 * 0.99); // 84.1751 kOhm (V / mA = kOhm)
+  const kMin = 2.9 / 15; // 0.193333...
+  const expectedRth = kMin * (1 - kMin) * expectedTotal; // 13.1276 kOhm
+  const okTotal = near(a[0] ?? '', expectedTotal, 0.15);
+  const okRth = near(a[1] ?? '', expectedRth, 0.15);
+  const okInfeasible = a[2] === 'infeasible';
+  const okScheme = a[3] === 'buffer' || a[3] === 'ext-adc';
+  const okNote = writeup(a[4] ?? '');
+  const ready = Number.isFinite(numberOf(a[0])) && Number.isFinite(numberOf(a[1])) && !!a[2] && !!a[3] && okNote;
+  const submitted = ready && a[5] === 'checked';
+  const checks: [string, boolean, string][] = [
+    ['最小总阻值 R_total,min', okTotal, `15 V / (180 µA × 0.99) ≈ ${fmt(expectedTotal, 2)} kΩ（−1% 最坏偏差下不超耗流）。`],
+    ['标称源阻理论下限 R_th,min', okRth, `k_min = 2.90/15 ≈ 0.1933，k(1−k)·R_total,min ≈ ${fmt(expectedRth, 2)} kΩ（+1% 后 ≥ 13.26 kΩ > 12 kΩ）。`],
+    ['可行性工程判定', okInfeasible, '必须明确证明“纯调阻直采在数学上不可行”，而非盲目试阻值。'],
+    ['架构重选', okScheme, '改变架构（加单位增益缓冲或高阻外置 ADC）才能解除源阻与耗流冲突。'],
+  ];
+  return {
+    expectedTotal,
+    expectedRth,
+    ready,
+    submitted,
+    passed: submitted && checks.every(c => c[1]),
+    checks,
+  };
+}
 export const pins = ['R1.1','R1.2','R2.1','R2.2','C1.1','C1.2'];
 export const nodes = ['VIN','SENSE','GND'];
 export const designFields = ['满量程输出下界 / V','满量程输出上界 / V','最大空载分压电流 / µA','最慢 t90 / µs'];
