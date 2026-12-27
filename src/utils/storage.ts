@@ -530,6 +530,7 @@ const VALID_SECTIONS = new Set<NavSection>([
   'senior',
   'projects',
   'labs',
+  'studio',
   'cheatsheet',
   'calculators',
   'automation',

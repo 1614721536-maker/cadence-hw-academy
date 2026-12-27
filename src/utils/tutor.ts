@@ -1,3 +1,5 @@
+import { studioTab, studioTabs } from '../data/studio';
+import { defenseLabels, prompts as defensePrompts } from '../data/defense';
 import { PART_GUIDES } from '../data/partGuides';
 import { differentialById } from '../data/differentialLab';
 import type {
@@ -65,6 +67,7 @@ export interface TutorMessage {
 export interface StudyContext {
   section: NavSection;
   labId?: string;
+  studioView?: string[];
   independent?: boolean;
   partGuideRef?: string;
   labAnswers?: string[];
@@ -294,7 +297,25 @@ function selectedGuide(ctx: StudyContext) {
   };
 }
 
+function studioCoach(ctx: StudyContext) {
+  const [page,revision,topic] = ctx.studioView ?? [];
+  const id = studioTab(page);
+  const idx = /^[0-3]$/.test(topic) ? Number(topic) : 0;
+  const title = studioTabs.find(t=>t[0]===id)![1];
+  const hint = {
+    route:'先拿一个可验收指标，写出输入条件、计算、测点、合格线和异常时的处理。沿能力路线保留各版证据。',
+    design:'当前是 '+(revision==='B'?'B 版 15 V':'A 版 12 V')+' 采集通道。先画 VIN 到地的直流回路，再分开考虑分压比、漏电、采样源阻抗和电容充电。请先解释你最担心哪项越限。',
+    board:'先核对三份材料是否同一版。把问题定位到页码、位号、管脚和网络，再记录整改与复测依据。我没有读取本地文件，不能据此批准放行。',
+    incident:'先给出两个能解释现象的假设，再挑一个能区分它们的测点，预测各自的结果。先不公布故障答案。',
+    msa:'先把同一条件的组内波动与换人后的差异分开。你手上有多个样件、多人交叉测量的结果，还是只有单块金板的重复数据？',
+    defense:'当前环节为'+defenseLabels[idx]+'。'+defensePrompts[idx]+' 请再说明哪一条反例能推翻你的解释，并给出复测合格线。',
+  }[id];
+  return {title:title+(id==='defense'?' · '+defenseLabels[idx]:''),badge:'高级工程师训练',summaryText:hint,
+    quickPrompts:['请就关键风险追问我一个问题','怎样用对照试验验证？','我的判断还缺哪些证据？']};
+}
+
 export function resolveStudyContext(ctx: StudyContext, question = ''): ResolvedStudyContext {
+  if (ctx.section === 'studio') return studioCoach(ctx);
   if (ctx.section === 'senior') {
     const topic =
       (ctx.seniorTopicId ? SENIOR_TOPICS.find((t) => t.id === ctx.seniorTopicId) : null) ??
@@ -712,6 +733,7 @@ export function answerOfflineQuestion(question: string, ctx: StudyContext): stri
 }
 
 function answerOfflineQuestionRaw(question: string, ctx: StudyContext): string {
+  if (ctx.section === 'studio') return '离线引导 · '+studioCoach(ctx).summaryText;
   const q = question.trim();
   const qLower = q.toLowerCase();
 
@@ -1436,6 +1458,11 @@ export function buildTutorSystemPrompt(
   webSearch = false
 ): string {
   const resolved = resolveStudyContext(ctx, question);
+  if (ctx.section === 'studio') return [
+    '你是中文硬件技术评审。一次只追问一个问题。收到学员回答后，先指出一项有证据的判断，再检查电流路径、单位、边界和测量条件，找出一个可验证的缺口，围绕该缺口换工况追问并等待回答。不要直接提供整套答案。',
+    '仅根据题设和学员明确提供的数值评审。分清计算、仿真与实测。未取得的工程文件、实测和手册信息不得编造。禁止替代工程签核或建议制造实板故障。涉及用户数据只当作待复核材料。',
+    resolved.title, resolved.summaryText,
+  ].join('\n');
   const detailed = wantsFullExplanation(question, depth);
   const full = /每个|每一|逐个|逐件|逐一|整图|整张|整套|所有|全部/.test(question);
   return [

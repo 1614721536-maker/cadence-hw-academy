@@ -145,6 +145,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
       badge: `${completedChecksCount}/${totalProjectChecks}`,
     },
     {
+      id: 'studio',
+      label: '高级工程师训练',
+      icon: <GraduationCap size={17} />,
+      badge: 'L1–L5',
+    },
+    {
       id: 'labs',
       label: '独立工程实训',
       icon: <ClipboardCheck size={17} />,
@@ -327,7 +333,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <span className="sidebar-offline-label">
               {typeof location !== 'undefined' && location.protocol === 'file:' ? '本地单文件' : '支持离线学习'}
             </span>
-            <span>v49</span>
+            <span>v50</span>
           </div>
         </div>
       </aside>

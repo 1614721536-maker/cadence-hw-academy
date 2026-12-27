@@ -1,0 +1,60 @@
+.incident-lab { container-type: inline-size; overflow-wrap: anywhere; line-height: 1.7; }
+.incident-lab h3, .incident-reset, .incident-number span, .incident-trace figcaption {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
+}
+.incident-lab h3 { font-size: 16px; }
+.incident-lab h3 svg { color: var(--accent); }
+.incident-lab :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.incident-cases, .incident-grid, .incident-probes, .incident-progress {
+  display: grid; gap: 9px; grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.incident-grid { gap: 22px; }
+.incident-cases { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.incident-cases button, .incident-probes button, .incident-number input, .incident-lab fieldset label {
+  text-align: left; padding: 10px 12px; border-radius: var(--radius-md);
+  border: 1px solid var(--border-strong); background: var(--panel); cursor: pointer;
+}
+.incident-cases button span { display: block; color: var(--accent-hover); font: 12px/1.8 var(--font-mono); }
+.incident-cases button:is(:hover, [aria-pressed="true"]), .incident-probes button:enabled:hover,
+.incident-lab fieldset label:has(:checked) { background: var(--accent-soft); border-color: var(--accent); }
+.incident-probes button { font-size: 13px; }
+.incident-probes button:disabled { color: var(--muted); cursor: default; }
+.incident-probe, .incident-note, .incident-warning {
+  padding: 13px; border-radius: var(--radius-md); background: var(--elevated); font-size: 13px;
+}
+.incident-probe label, .incident-lab fieldset label { display: flex; align-items: center; gap: 9px; cursor: pointer; }
+.incident-probe label { margin-bottom: 6px; min-height: 32px; }
+.incident-help, .incident-progress { font-size: 13px; color: var(--muted); }
+.incident-lab input:is([type=checkbox], [type=radio]) { flex: none; accent-color: var(--accent); width: 17px; height: 17px; margin: 0; }
+.incident-lab pre, .incident-trace {
+  background: #0c1522; color: #c3cddc; margin: 0; padding: 12px; border-radius: 8px;
+  font: 13px/1.8 var(--font-mono); overflow: auto;
+}
+.incident-trace { margin-bottom: 9px; padding: 10px 6px 5px; }
+.incident-trace figcaption { justify-content: center; font-size: 12px; }
+.incident-trace svg { display: block; width: 100%; }
+.incident-trace text { text-anchor: middle; fill: #c3cddc; font-size: 14px; }
+.incident-progress { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; list-style: none; margin: 0; padding: 0; }
+.incident-progress li { border-bottom: 3px solid var(--border); padding-bottom: 6px; }
+.incident-progress li[aria-current] { color: var(--accent-hover); border-color: var(--accent); }
+.incident-progress .is-done { color: var(--text); border-color: var(--green); }
+.incident-note { background: var(--green-soft); }
+.incident-warning { background: var(--amber-soft); }
+.incident-lab table { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
+.incident-lab :is(td, th) { text-align: center; padding: 6px; border-bottom: 1px solid var(--border); }
+.incident-lab thead, .incident-lab tbody tr:nth-child(even) { background: var(--elevated); }
+.incident-lab fieldset { margin: 0; padding: 0; border: none; min-width: 0; }
+.incident-lab fieldset label, .incident-number span { margin-top: 8px; }
+.incident-lab legend { max-width: 100%; font-weight: 600; }
+.incident-number input { width: 9em; max-width: 75%; cursor: text; }
+.incident-reset { justify-content: flex-end; }
+@container (max-width: 785px) {
+  .incident-grid { grid-template-columns: minmax(0, 1fr); }
+  .incident-lab .btn, .incident-probe label { min-height: 44px; }
+  .incident-number input { font-size: 16px; }
+}
+@container (max-width: 520px) {
+  .incident-cases, .incident-probes { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .incident-cases button { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 12px; }
+  .incident-progress { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

@@ -7,6 +7,7 @@ export type NavSection =
   | 'senior'
   | 'projects'
   | 'labs'
+  | 'studio'
   | 'cheatsheet'
   | 'calculators'
   | 'automation'

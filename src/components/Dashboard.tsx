@@ -1,3 +1,4 @@
+import { PART_EXPERIMENTS } from '../data/partBench';
 import { independentProgress } from '../utils/independentProgress';
 import { SIMULATIONS, simulationById } from "../data/simulations";
 import React, { useRef, useState } from 'react';
@@ -54,6 +55,8 @@ function describeLastVisited(last: LastVisitedState): { badge: string; title: st
         detail: `直接回到该节正文并默认折叠目录（预计 ${lesson.durationMin} 分钟），随时可点击展开目录。`,
       };
     }
+    case 'studio':
+      return {badge: '高级工程师训练', title: '继续工程项目', detail: '接着上次的方案、记录和答辩继续练习。'};
     case 'labs': {
       const info = describeLabTask(last.labId);
       return { badge: info.badge, title: info.title, detail: info.detail };
@@ -259,6 +262,9 @@ export const Dashboard: React.FC<DashboardProps> = ({
           </p>
         </div>
         <div className="flex-row flex-wrap">
+          <button type="button" className="btn btn-primary" onClick={() => onNavigate('studio')}>
+            <CircuitBoard size={16}/>高级工程师训练
+          </button>
           {canResume && onResumeLastVisited && (
             <button
               type="button"
@@ -285,14 +291,14 @@ export const Dashboard: React.FC<DashboardProps> = ({
           {onOpenLab && (
             <>
               <button type="button" className="btn" onClick={() => onOpenLab('part-sys02', 'R3')}>
-                <CircuitBoard size={15} className="text-accent" />一颗器件吃透 · 15 颗
+                <CircuitBoard size={15} className="text-accent" />一颗器件吃透 · {PART_EXPERIMENTS.reduce((sum,t)=>sum+t.parts.length,0)} 颗
               </button>
               <button type="button" className="btn" onClick={() => onOpenLab('compare-gate')}>
                 <CircuitBoard size={15} className="text-accent" />同症状排故 · 4 组
               </button>
               <button type="button" className="btn" onClick={() => onOpenLab('part-sys02')}>
                 <CircuitBoard size={15} className="text-accent" />
-                <span>逐件拆改实验 · 5 组</span>
+                <span>逐件拆改实验 · {PART_EXPERIMENTS.length} 组</span>
               </button>
               <button type="button" className="btn" onClick={() => onOpenLab('sheet-ldo')}>
                 <BookOpen size={15} className="text-green" />

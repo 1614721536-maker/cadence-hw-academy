@@ -37,6 +37,8 @@ import { CompositeCircuitsView } from './components/CompositeCircuitsView';
 import { SeniorTopicsView } from './components/SeniorTopicsView';
 import { EngineeringLabs } from './components/EngineeringLabs';
 import { independentMode, masteryKey } from './utils/independentProgress';
+import { EngineerStudio } from './components/EngineerStudio';
+import { studioKey } from './data/studio';
 import { openPartMastery, PART_EXPERIMENTS } from './data/partBench';
 import { LAB_GROUP, resolveLabTaskId } from './data/engineeringLabs';
 import { ProjectsLab, type ProjectTab } from './components/ProjectsLab';
@@ -598,6 +600,10 @@ export const App: React.FC = () => {
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, []);
 
+  const saveStudio = (key:string,answers:string[]) => updateProgress(prev => ({
+    ...prev, labResponses:{ ...prev.labResponses, [studioKey(key)]: answers },
+  }));
+  const studioView = progress.labResponses?.[studioKey('view')] ?? [];
   const handleOpenLab = useCallback((id: string, ref?: string) => {
     if (ref && PART_EXPERIMENTS.find(p => p.id === id)?.parts.some(p => p.ref === ref)) {
       const key = masteryKey(id);
@@ -792,12 +798,15 @@ export const App: React.FC = () => {
             />
           )}
 
+          {activeSection === 'studio' && <EngineerStudio progress={progress} save={saveStudio}
+            open={handleOpenLab} preview={handlePreviewTutor} />}
           {activeSection === 'labs' && (
             <EngineeringLabs
               key={labId}
               labId={labId}
               progress={progress}
               onSelect={handleOpenLab}
+              onMsa={() => {saveStudio('view',['msa',...studioView.slice(1)]);handleNavigate('studio');}}
               onOpenLesson={handleOpenLessonFromDashboard}
               onOpenSimulation={handleOpenSimulation}
               onOpenComposite={handleOpenCompositeCircuit}
@@ -873,6 +882,7 @@ export const App: React.FC = () => {
       </div>
 
       <SearchModal
+        onOpenStudio={id => { saveStudio('view',[id,...studioView.slice(1)]); handleNavigate('studio'); }}
         open={searchOpen}
         onClose={() => setSearchOpen(false)}
         onOpenLesson={handleOpenLesson}
@@ -890,6 +900,7 @@ export const App: React.FC = () => {
       <TutorDrawer
         studyContext={{
           section: activeSection,
+          ...(activeSection === 'studio' ? {studioView} : {}),
           labId,
           ...(activeSection === 'labs' ? {
             labAnswers: progress.labResponses?.[labId],

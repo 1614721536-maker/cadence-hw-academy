@@ -41,6 +41,29 @@ function derivation(task: Experiment, index: number, replacement: number) {
         'I = (' + (i === 0 ? 3.3 : 4.8) + ' − ' + values[i + 1] + ') / ' + values[i]
           + ' mA。限流电阻功耗 = I² × ' + values[i] + ' mW。');
     }
+    case 'part-npn': {
+      const [rb, beta, rl] = values;
+      return steps(readings[0], readings[3],
+        '基极电流乘 β，与负载允许的电流取较小值。用实际灯电流算 I²R，mA 和 kΩ 对应 mW。',
+        'I_LED = min(' + beta + ' × 2.6 / ' + rb + ', 2.8 / ' + rl + ') mA。R_LED 功耗 = I_LED² × ' + rl + ' mW。');
+    }
+    case 'part-feedback': {
+      const [top, bottom] = values;
+      return steps(readings[0], readings[3],
+        '分压比先给出目标值，受上限约束后才是实际输出。两臂总功耗等于实际输出电压的平方除以总阻值。',
+        'VOUT = min[0.8 × (1 + ' + top + ' / ' + bottom + '), 4.5] V。总功耗 = 1000 × VOUT² / (' + top + ' + ' + bottom + ') µW。');
+    }
+    case 'part-drain': {
+      const [pull, ron, cap] = values;
+      const low = 'V_L = 3.3 × ' + ron + ' / (' + pull * 1000 + ' + ' + ron + ') V。';
+      return ref === 'Q3'
+        ? steps(readings[0], readings[3],
+          '先把上拉换成 Ω，算分压。用 Q3 自身压降和导通电阻求功耗，W 换成 mW 需乘 1000。',
+          low + 'Q3 功耗 = 1000 × V_L² / ' + ron + ' mW。')
+        : steps({ name: '时间常数 τ', value: pull * cap, unit: 'ns' }, readings[0],
+          'τ(ns) = R_PULL(kΩ) × C_BUS(pF)。先用分压求初始低电平，再算 3.3 − (3.3 − V_L) × exp(−300/τ)。',
+          low + 'τ = ' + pull + ' × ' + cap + ' ns。采样电压 = 3.3 − (3.3 − V_L) × exp(−300/τ) V。');
+    }
     default: throw new Error('Missing part exercise: ' + task.id);
   }
 }

@@ -34,6 +34,7 @@ interface Props {
   labId: string;
   progress: UserProgress;
   onSelect: (id: string, ref?: string) => void;
+  onMsa?: () => void;
   onOpenLesson: (id: string) => void;
   onOpenSimulation?: (id: string) => void;
   onOpenComposite?: (id: CompositeCircuitId) => void;
@@ -168,6 +169,9 @@ const BENCH_LESSON_LINKS: Record<string, string> = {
   'part-ate': 's4-3',
   'part-rs485': 's5-1',
   'part-led': 's0-1',
+  'part-npn': 's0-2',
+  'part-feedback': 's0-3',
+  'part-drain': 's0-5',
   'sheet-ldo': 's0-3',
   'sheet-pmos': 's0-f4',
   'sheet-shift': 's0-4',
@@ -181,6 +185,7 @@ export function EngineeringLabs({
   labId,
   progress,
   onSelect,
+  onMsa,
   onOpenLesson,
   onOpenSimulation,
   onOpenComposite,
@@ -466,6 +471,7 @@ export function EngineeringLabs({
       <div className="flex-between flex-wrap">
         <span className="badge badge-accent">实训 {index + 1} · {lab.minutes} 分钟</span>
         <div className="flex-row flex-wrap">
+          {lab.id === 'ate-channel-cal' && onMsa && <button type="button" className="btn btn-sm" onClick={onMsa}>交叉 GR&amp;R 实验</button>}
           {relatedSim && onOpenSimulation && <button type="button" className="btn btn-primary btn-sm" onClick={() => onOpenSimulation(relatedSim)}><Activity size={14}/>打开交互仿真</button>}
           <button type="button" className="btn btn-sm" title={lesson.title} onClick={() => onOpenLesson(lab.lesson)}><BookOpen size={14}/>回看课程 {lesson.code}</button>
         </div>

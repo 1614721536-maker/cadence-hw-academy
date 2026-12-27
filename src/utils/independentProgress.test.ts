@@ -20,7 +20,7 @@ describe('独立复验计分与备份', () => {
     expect(answerOfflineQuestion('请提示',exam)).not.toContain('0.429');
   });
 
-  it('15 颗器件逐个换参，锁定提交，保存每一颗的独立结果', () => {
+  it('23 颗器件逐个换参，锁定提交，保存每一颗的独立结果', () => {
     const progress = createDefaultProgress();
     progress.labResponses = {};
     for (const task of PART_EXPERIMENTS) {
@@ -45,7 +45,7 @@ describe('独立复验计分与备份', () => {
       progress.labResponses[masteryKey(task.id)] = answers;
     }
     const result = parseProgressBackup(exportProgressJson(progress));
-    expect(result.ok && independentProgress(result.data).earned).toBe(15);
+    expect(result.ok && independentProgress(result.data).earned).toBe(23);
   });
 
   it.each(DESIGN_EXAMS)('$id 六张试卷均有可行解，看示例不计分，换卷保留通过记录', exam => {
@@ -117,7 +117,7 @@ describe('独立复验计分与备份', () => {
   it('9 例 × 4 组复验数据逐一重判，旧练习不冒充独立通过', () => {
     const progress = createDefaultProgress();
     progress.faultTraining = {};
-    expect(independentProgress(progress)).toMatchObject({earned:0, total:31});
+    expect(independentProgress(progress)).toMatchObject({earned:0, total:39});
     for (const c of PROJECT_FAULT_CASES) {
       const entry = {
         revealedProbes: c.probes.map(p => p.id), predictions: {}, selectedRootCause:c.correctRootCause,

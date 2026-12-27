@@ -45,6 +45,28 @@ function Connections({ id }: { id: string }) {
       <text x="46" y="128">近端</text><text x="46" y="148">含 JP1</text>
       <text x="295" y="64">远端</text>
     </>;
+    case 'part-npn': return <>
+      <path d="M269 23 V103 M269 131 V228 M30 182 H269" />
+      <rect x="211" y="103" width="116" height="28" rx="5"/>
+      <text x="269" y="16">5 V</text><text x="269" y="122">LED · 2 V</text>
+      <text x="87" y="140">GPIO 3.3 V</text><text x="188" y="174">B</text>
+      <text x="288" y="148">C</text><text x="288" y="228">E</text>
+      <text x="269" y="249">GND</text><text x="103" y="235">Q2 · NPN · β</text>
+    </>;
+    case 'part-feedback': return <>
+      <rect x="63" y="58" width="110" height="96" rx="8"/>
+      <path d="M16 85 H63 M118 58 V33 H268 V231 M268 134 H173"/>
+      <circle cx="268" cy="134" r="4"/>
+      <text x="33" y="73">5 V</text><text x="221" y="24">VOUT</text>
+      <text x="118" y="87">稳压器</text><text x="118" y="112">参考 0.8 V</text>
+      <text x="201" y="126">FB</text><text x="268" y="249">GND</text>
+    </>;
+    case 'part-drain': return <>
+      <path d="M186 27 V119 M92 225 V119 H342 M284 119 V225 H92 M188 225 V236 M23 181 H92"/>
+      <circle cx="186" cy="119" r="4"/><circle cx="284" cy="119" r="4"/>
+      <text x="186" y="20">3.3 V</text><text x="328" y="108">SDA</text>
+      <text x="62" y="143">NMOS</text><text x="188" y="253">GND</text>
+    </>;
     default: return <>
       <path d="M96 34 V223 H286 V34 M190 223 V234" />
       <text x="96" y="25">3V3</text><text x="286" y="25">5V_IN</text>

@@ -21,6 +21,7 @@ import { COMPOSITE_CIRCUITS } from '../data/compositeCircuits';
 import { COMPOSITE_DESIGN_GUIDES } from '../data/compositeDesignGuides';
 import { SENIOR_TOPICS } from '../data/seniorTopics';
 import { LABS } from '../data/engineeringLabs';
+import { studioTabs } from '../data/studio';
 import { DIFFERENTIAL } from '../data/differentialLab';
 import { PART_EXPERIMENTS } from '../data/partBench';
 import { SHEET_TASKS } from '../data/datasheetLab';
@@ -40,6 +41,7 @@ interface SearchResult {
     | 'circuit'
     | 'composite'
     | 'senior'
+    | 'studio'
     | 'lab'
     | 'simulation'
     | 'project'
@@ -65,6 +67,7 @@ interface SearchModalProps {
   onOpenCircuitBlock: (blockId: CircuitBlockId) => void;
   onOpenCompositeCircuit?: (compositeId: CompositeCircuitId) => void;
   onOpenSeniorTopic?: (topicId: SeniorTopicId) => void;
+  onOpenStudio?: (id: string) => void;
   onOpenLab?: (id: string) => void;
   onOpenSimulation?: (id: string) => void;
   onOpenProject: (projectId: string, tab?: 'arch' | 'schematic' | 'stackup' | 'layout' | 'checklist' | 'practice') => void;
@@ -83,6 +86,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
   onOpenCompositeCircuit,
   onOpenSeniorTopic,
   onOpenProject,
+  onOpenStudio,
   onOpenLab,
   onOpenSimulation,
   onOpenCheatsheet,
@@ -226,6 +230,10 @@ export const SearchModal: React.FC<SearchModalProps> = ({
       });
     }
 
+    for(const [id,title,subtitle] of studioTabs){
+      items.push({result:{id:'studio:'+id,kind:'studio',badge:'高级工程师训练',title,subtitle,targetId:id},
+        haystack:('高级工程师训练 '+title+' '+subtitle+(id==='msa'?' grr 再现性 测量系统':'')).toLowerCase()});
+    }
     for (const lab of LABS) {
       const guideText = lab.designGuide
         ? [
@@ -586,6 +594,9 @@ export const SearchModal: React.FC<SearchModalProps> = ({
       case 'senior':
         onOpenSeniorTopic?.(item.targetId as SeniorTopicId);
         break;
+      case 'studio':
+        onOpenStudio?.(item.targetId);
+        break;
       case 'lab':
         onOpenLab?.(item.targetId);
         break;
@@ -647,6 +658,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
       case 'simulation':
       case 'fault-case':
         return <Activity size={15} className="text-accent" />;
+      case 'studio':
       case 'lab':
       case 'project':
         return <Layers size={15} className="text-green" />;

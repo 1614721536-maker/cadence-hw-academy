@@ -288,7 +288,7 @@ export const ATE_DIGITAL_LABS: Lab[] = [
         { node: 'CAL_PLANE', signal: '针尖校准参考面', nominal: '紧贴 DUT 接触面', note: '包含载板走线、继电器与针座误差' },
         { node: 'DC_COEFF', signal: '两点直流校正参数', nominal: 'b=+8 mV, m=1.0050', note: 'V_cal = (V_raw − b) / m' },
         { node: 'TDR_SKEW', signal: '开路往返反射差', nominal: 'Δt_RT = 640 ps', note: '单程 Deskew = Δt_RT / 2 = 320 ps' },
-        { node: 'REPEAT_6S', signal: '30 次重复性 6σ', nominal: '2.40 mV (占公差 6%)', note: '<10% 判定测试系统重复性合格' },
+        { node: 'REPEAT_6S', signal: '30 次重复性 6σ', nominal: '2.40 mV (占公差 6%)', note: '本例短期重复性目标 <10%，不含人员、工位间再现性' },
       ],
       parts: [
         { ref: 'CAL_STD (DC 标准源)', connection: '在载板校准插座接入已知 0 V 短路与 4.000 V 基准', role: '提供远高于通道精度的溯源标尺（通常 ≥4:1 精度比 TAR）。', selection: '选用有效计量周期内、精度优于被校通道 ≥4 倍（TAR ≥ 4:1）的标准源与低热电动势短接件。', failure: '基准源自身超期漂移会把整块通道板集体拉偏。' },
@@ -303,7 +303,7 @@ export const ATE_DIGITAL_LABS: Lab[] = [
       acceptance: [
         '交 DC 两点校准系数表、独立中间点校验残差记录及校准失效周期建议。',
         '交 TDR 往返与单程偏斜换算表，明确标注驱动提前与比较延后的符号方向。',
-        '交 30 次金板重复性均值、标准差 σ、%GR&R 占比及护带收紧建议。',
+        '交 30 次金板的均值、标准差和 6σ 占公差全宽的比例。单板单条件不能估计完整 GR&R。另列跨样件、跨操作员的交叉测量计划及护带依据。',
       ],
       sources: [
         { title: 'JCGM 100:2008 (GUM) Uncertainty & Guardbanding Guide', url: 'https://www.bipm.org/en/publications/guides' },
@@ -329,13 +329,13 @@ export const ATE_DIGITAL_LABS: Lab[] = [
     ],
     investigation: {
       probes: [
-        { point: '对预热 30 分钟后的金板连续采样 30 次（模拟统计）', reading: '均值 2.0002 V，σ = 0.40 mV，6σ = 2.40 mV（仅占 ±20 mV 规格窗 6.0%），重复性与残差均达标。' },
+        { point: '对预热 30 分钟后的金板连续采样 30 次（模拟统计）', reading: '均值 2.0002 V，σ = 0.40 mV，6σ = 2.40 mV（仅占 ±20 mV 规格窗 6.0%），短期重复性达到本题目标。均值偏差为 +0.2 mV，须另据偏差限判断，不能据此签署整套测量系统合格。' },
         { point: '用外部高速示波器直接探针比对 A/B 针尖边沿', reading: '写入 320 ps Deskew 后两针尖 50% 跳变沿对齐误差收敛至 18 ps。' },
       ],
       record: ['DC 两点系数与独立校验残差', 'TDR 往返/单程 Deskew 换算表', '30 次重复性 σ 与护带报告'],
     },
     handoff: '交校准面说明、DC/TDR 计算表、热平衡预热规程及 30 次金板重复性护带结论。',
-    challenge: '若随机噪声恶化使 σ 从 0.40 mV 升至 1.50 mV，重算 6σ 占 40 mV 规格总宽的比例，评估是否还满足 <10% 的优秀测量系统能力要求。',
+    challenge: '若随机噪声恶化使 σ 从 0.40 mV 升至 1.50 mV，重算 6σ 占 40 mV 规格总宽的比例，评估是否还满足 <10% 的本题短期重复性要求。跨人员与样件的再现性还要怎样验证？',
     keywords: 'ATE 校准 Calibration 零点 增益 TDR Deskew 偏斜 重复性 GRR 护带 Guardband',
   },
   {

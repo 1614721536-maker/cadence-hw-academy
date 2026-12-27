@@ -218,7 +218,122 @@ const lamps: Experiment = {
   scopeCheck: '以板上 GND 为参考，触发在按键沿，观察 Q1.G、LED2.K 与 LED1.A，区分开关未导通和 3V3 供电波动。',
 };
 
-export const PART_EXPERIMENTS: Experiment[] = [gate, rc, ate, bias, lamps];
+const npn: Experiment = {
+  id: 'part-npn', title: 'NPN 低边驱动 · 灯电流由谁决定？',
+  subtitle: '用基极电流和负载上限判断 Q2 是否进入饱和区。',
+  keywords: '三极管 NPN BJT Q2 R_B R_LED 放大区 饱和 基极 集电极 β LED',
+  scope: 'GPIO 恒为 3.3 V，LED 电源 5 V，发射极接地。导通时按 V_BE = 0.7 V、LED 压降 2 V、最低 V_CE = 0.2 V 估算。Q2 标值为假设的直流增益 β，忽略漏电、温漂及动态过程。',
+  path: 'GPIO → R_B → Q2 基极 → 发射极 → GND。另一回路从 5 V 经 R_LED、LED 到 Q2 集电极，再经发射极回地。',
+  formula: '电阻用 kΩ，电流用 mA。I_B = (3.3 − 0.7) / R_B。I_LED = min(β × I_B, 2.8 / R_LED)。R_B 或 Q2 开路时无基极电流，负载回路断开时灯电流为零。',
+  parts: [
+    part('R_B', 100, 182, 10, 'kΩ', [4.7, 22, 47], '限制 GPIO 输出电流。10 kΩ 提供 0.26 mA 基极电流，按 β = 30 估算可支持 7.8 mA 集电极电流。'),
+    part('Q2', 269, 182, 30, '倍', [15, 20, 60], 'NPN 把基极驱动转换为集电极电流。目标约 6 mA 时，按 0.26 mA 驱动，模型要求 β 至少约 23。'),
+    part('R_LED', 269, 64, 0.47, 'kΩ', [0.22, 1, 2.2], '饱和时电阻分得 2.8 V。目标 6 mA 对应 0.467 kΩ，取 0.47 kΩ。继续减小阻值可能使 Q2 退出饱和。'),
+  ],
+  calculate([rb, beta, rl]) {
+    const ib = rb === null || beta === null ? 0 : 2.6 / rb;
+    const drive = (beta ?? 0) * ib;
+    const limit = rl === null ? 0 : 2.8 / rl;
+    const led = Math.min(drive, limit);
+    const drop = led * (rl ?? 0);
+    return {
+      readings: [
+        metric('LED 电流', led, 'mA'), metric('基极电流', ib, 'mA'),
+        metric('β × I_B', drive, 'mA'), metric('R_LED 功耗', drop * led, 'mW'),
+      ],
+      reason: rb === null ? '基极路径断开，忽略漏电时 Q2 截止，灯灭。实板悬空基极可能拾取干扰。'
+        : beta === null ? '拆除 Q2 后，两条回路同时断开。不能再用导通压降推算悬空焊盘的电位。'
+        : rl === null ? '负载回路断开，灯灭。基极仍有 0.26 mA，不能仅凭基极有电流就判断灯正常。'
+        : 'β × I_B = ' + benchNumber(drive) + ' mA，负载上限为 ' + benchNumber(limit) + ' mA。'
+          + (drive >= limit ? '按饱和估算，增大 β 不再增加灯电流。' : '基极驱动限制灯电流，Q2 未饱和。')
+          + '集电极对地约 ' + benchNumber(3 - drop) + ' V。',
+    };
+  },
+  check: {
+    question: '要区分基极驱动不足和负载支路开路，怎样复测？',
+    choices: ['只量 5 V 电源', '核对 R_B、R_LED 压降并断电隔离检查负载通路', '只看 GPIO 是否为高'],
+    correct: 1, reason: '两只电阻分别反映基极和负载电流。输出高电平不能保证两条回路都完整。',
+  },
+  meter: '对地核对 GPIO、基极和集电极。确认电阻完好后，分别用各自压降除以阻值，比较两条回路的电流。',
+  scopeCheck: '以 GPIO 上升沿触发，观察集电极下降和 R_LED 压降建立的时刻。用两通道对板地测量后相减求电阻压降。',
+};
+
+const feedback: Experiment = {
+  id: 'part-feedback', title: '稳压反馈 · 为什么输出顶到上限？',
+  subtitle: '从反馈分压比推算输出，再检查稳压器能否达到目标。',
+  keywords: '反馈 稳压器 分压 FB VOUT R_TOP R_BOT 上臂 下臂 闭环',
+  scope: '假设 5 V 输入，控制器提高或降低输出使高阻 FB 达到 0.8 V，输出最高 4.5 V。仅算稳态，忽略保护、漏电和负载变化。断反馈仅在模型内推演。',
+  path: 'VOUT 经 R_TOP 到 FB，再经 R_BOT 回地。控制器读取 FB，低于参考电压时提高 VOUT，直到反馈平衡或到达上限。',
+  formula: 'VOUT = min[0.8 × (1 + R_TOP / R_BOT), 4.5]。I = VOUT / (R_TOP + R_BOT)，V_FB = I × R_BOT。开路时按剩余连接判断。',
+  parts: [
+    part('R_TOP', 268, 85, 20, 'kΩ', [10, 33, 68], '把输出送到 FB。目标 2.4 V 时上臂分担 1.6 V，按 80 µA 分压电流选 20 kΩ。'),
+    part('R_BOT', 268, 183, 10, 'kΩ', [2.2, 6.8, 22], '给反馈电流提供回路。0.8 V / 80 µA = 10 kΩ，阻值过小会要求稳压器输出更高电压。'),
+  ],
+  calculate([top, bottom]) {
+    const out = top === null ? 4.5 : bottom === null ? 0.8 : Math.min(4.5, 0.8 * (1 + top / bottom));
+    const ma = top === null || bottom === null ? 0 : out / (top + bottom);
+    const fb = bottom === null ? out : ma * bottom;
+    return {
+      readings: [
+        metric('VOUT 对地', out, 'V'), metric('FB 对地', fb, 'V'),
+        metric('分压电流', ma * 1000, 'µA'), metric('分压总功耗', ma * out * 1000, 'µW'),
+      ],
+      reason: top === null ? '上臂断开，下臂把 FB 拉到 0 V。模型输出升至 4.5 V，实际故障响应取决于控制器保护。'
+        : bottom === null ? '下臂断开，高阻 FB 使上臂无压降，FB 跟随输出，稳态约 0.8 V。'
+        : out === 4.5 ? '输出达到 4.5 V 上限，按实际分压得到 FB 约 ' + benchNumber(fb) + ' V。此时不能再假定 FB 恒为 0.8 V。'
+        : '反馈平衡，FB 为 0.8 V。上臂分担 ' + benchNumber(out - fb) + ' V，两只电阻流过相同电流。',
+    };
+  },
+  check: {
+    question: 'VOUT 已到 4.5 V。怎样判断上臂开路，还是分压比要求过高？',
+    choices: ['测 FB，并在断电放电后隔离核对上臂', '只确认输入为 5 V', '只按 0.8 V 反推输出'],
+    correct: 0, reason: '上臂开路时 FB 被下臂拉到地。两臂仍连通时，即使无法调到参考值，FB 仍分得一部分输出。',
+  },
+  meter: '核对输入、VOUT、FB 对地电压。确认放电后隔离测两臂阻值，比较实测分压比和理论值。',
+  scopeCheck: '在正常反馈下以使能沿触发，同时观察 VOUT、FB 是否一起建立和稳定。用低电容探头，留意探头对反馈节点的影响。',
+};
+
+const drain: Experiment = {
+  id: 'part-drain', title: '开漏总线 · 放开低电平后多久能读高？',
+  subtitle: '先看 Q3 拉低时的残压，再算释放 300 ns 后接收端读到的电压。',
+  keywords: '开漏 总线 SDA 上拉 NMOS Q3 R_PULL C_BUS R_DS 导通电阻 电容 上升沿',
+  scope: '3.3 V 上拉，接收端高阻。Q3 持续导通至稳态，0 ns 时瞬间关断。标值为导通电阻。C_BUS 表示总线总电容，课堂高门限取 2.31 V，忽略漏电与传输线效应。',
+  path: '拉低时 3.3 V → R_PULL → SDA → Q3 → GND。释放后 Q3 断开，R_PULL 向 SDA 对地电容 C_BUS 充电。',
+  formula: 'R = 1000 × R_PULL(kΩ)，r = Q3 导通电阻(Ω)。V_L = 3.3r / (R + r)。τ(ns) = R_PULL(kΩ) × C_BUS(pF)。V(t) = 3.3 − (3.3 − V_L) × exp(−t/τ)。',
+  parts: [
+    part('R_PULL', 186, 67, 2.2, 'kΩ', [1, 4.7, 10], '为高阻总线提供充电路径。2.2 kΩ 配 100 pF 得 220 ns 时间常数，同时把拉低电流限制在约 1.435 mA。'),
+    part('Q3', 92, 181, 100, 'Ω', [20, 220, 470], 'NMOS 导通时吸收上拉电流。用 100 Ω 表示给定栅压下的导通通道，原值使 SDA 低电平约为 0.143 V。'),
+    part('C_BUS', 284, 181, 100, 'pF', [33, 270, 470], '汇总走线、引脚和探头电容。按 100 pF 估算，释放后约 255 ns 跨过 2.31 V，距离采样约 45 ns。'),
+  ],
+  calculate([pull, ron, cap], selected) {
+    const sink = pull === null || ron === null ? 0 : 3300 / (1000 * pull + ron);
+    const low = ron === null ? 3.3 : sink * ron / 1000;
+    const tau = pull === null ? null : pull * (cap ?? 0);
+    const sample = tau === null ? low : tau === 0 ? 3.3 : 3.3 - (3.3 - low) * Math.exp(-300 / tau);
+    const high = metric('释放 300 ns 时 SDA', sample, 'V');
+    const initial = metric('释放前 SDA', low, 'V');
+    return {
+      readings: [
+        ...(selected === 1 ? [initial, high] : [high, initial]),
+        metric('拉低稳态电流', sink, 'mA'), metric('Q3 导通功耗', low * sink, 'mW'),
+      ],
+      reason: pull === null ? '上拉断开，Q3 关断后没有充电路径。理想电容维持 0 V，实际电位会受漏电和测量影响。'
+        : ron === null ? '拆除 Q3 后总线无法被拉低，释放前已被上拉充至 3.3 V。读到高电平无法证明开关正常。'
+        : cap === null ? '去掉全部等效电容后，理想 SDA 立即升至 3.3 V。真实走线和引脚仍有寄生电容。'
+        : '从 ' + benchNumber(low) + ' V 开始充电，τ = ' + benchNumber(tau!) + ' ns。300 ns 时'
+          + (sample >= 2.31 ? '已达到' : '仍低于') + '题设高门限。还需单独核对低电平是否合格。',
+    };
+  },
+  check: {
+    question: '空闲时 SDA 为 3.3 V，怎样确认接收端在 300 ns 时能读高？',
+    choices: ['只量上拉的阻值', '只看空闲直流电压', '以释放沿触发，在接收端量 300 ns 处电压'],
+    correct: 2, reason: '直流终值相同的总线可能有不同的上升时间。采样点电压还受初始低电平和总电容影响。',
+  },
+  meter: '保持持续拉低时量 SDA，以上拉压降除以阻值求吸收电流。再保持释放，检查静态高电平。',
+  scopeCheck: '以 Q3 的关断控制沿触发，在接收端量 SDA 的起点及 300 ns 处电压。将探头电容计入总负载。',
+};
+
+export const PART_EXPERIMENTS: Experiment[] = [gate, rc, ate, bias, lamps, npn, feedback, drain];
 
 export function parsePrediction(raw: string): number | null {
   const value = raw.trim();
