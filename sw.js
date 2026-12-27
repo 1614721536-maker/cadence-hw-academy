@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cadence-hw-academy-v47';
+const CACHE_NAME = 'cadence-hw-academy-v48';
 const PRECACHE_URLS = [
   './',
   './index.html',
@@ -23,7 +23,7 @@ self.addEventListener('activate', (event) => {
       .then((keys) =>
         Promise.all(
           keys
-            .filter((key) => key !== CACHE_NAME)
+            .filter((key) => key.startsWith('cadence-hw-academy-v') && key !== CACHE_NAME)
             .map((key) => caches.delete(key))
         )
       )
