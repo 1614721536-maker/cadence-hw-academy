@@ -12,6 +12,10 @@ import { PROJECTS } from './projects';
 import { assessDesign, assessTradeoff, studioKey } from './studio';
 import { incidentStatus } from './incidentLab';
 import { evidenceStatus, parseBoardHistory } from './boardEvidence';
+import { DEFAULT_BOARD, productSpec } from './productSpec';
+import { productBoardState } from './productBoard';
+import { scopeStatus } from './scopeRecord';
+import { computeDesignReview } from './designReview';
 import { DEFENSE_PROBES, defenseLabels, defenseProbesState, defenseRound } from './defense';
 import { WAVE_SCENES, waveState, waveSummary } from './studioWave';
 import { verifiedFault } from './faultRecheck';
@@ -75,6 +79,9 @@ function trainingWeek(today: string) {
 export function reviewTarget(id: string) {
   if (id === 'revb-tradeoff') return { kind: 'design' as const };
   if (id === 'board-blocker') return { kind: 'board' as const };
+  if (id === 'product-board') return { kind: 'product' as const };
+  if (id === 'scope-failed') return { kind: 'scope' as const };
+  if (id === 'review-blocked') return { kind: 'review' as const };
   if (id.startsWith('quiz-')) {
     const quiz = QUIZ_QUESTIONS.find(q => 'quiz-' + q.id === id);
     if (quiz) return { kind: 'quiz' as const, id: quiz.id };
@@ -215,8 +222,24 @@ export function computeMasteryProfile(progress: UserProgress, today = todayDay()
   const waveStates = WAVE_SCENES.map((_, idx) => waveState(waveRaw, idx));
   const passedScenes = new Set(waveStates.filter(w => w.passed).map(w => w.scene.id));
   const powerWaves = Number(passedScenes.has('pmos-miller')) + Number(passedScenes.has('buck-loop'));
-  const board = evidenceStatus(getStudio('board'));
+  const boardRaw = getStudio('board');
+  const board = evidenceStatus(boardRaw);
   const boardHistory = parseBoardHistory(getStudio('board-hist'));
+  const metaRaw = getStudio('meta');
+  const boardInput = metaRaw.length > 0 ? metaRaw[0] : ((boardRaw[0] ?? '').trim() || DEFAULT_BOARD);
+  const spec = productSpec(boardInput, getStudio('B'), getStudio('tradeoff'));
+  const product = productBoardState(getStudio('product'), spec);
+  const scope = scopeStatus(getStudio('scope'), spec);
+  const review = computeDesignReview({
+    spec,
+    designA: getStudio('A'),
+    designB: getStudio('B'),
+    tradeoff: getStudio('tradeoff'),
+    productRaw: getStudio('product'),
+    boardRaw,
+    scopeRaw: getStudio('scope'),
+    reviewRaw: getStudio('review'),
+  });
   const incidents = incidentStatus(getStudio('incident'), true);
   const defenseId = designB.passed ? 'defense' : 'demo';
   const defRounds = defenseLabels.map((_, idx) => defenseRound(getStudio('B'), getStudio(defenseId), idx));
@@ -298,11 +321,12 @@ export function computeMasteryProfile(progress: UserProgress, today = todayDay()
       score: pct(
         cadenceLessons.filter(l => completedLessons.has(l.id)).length +
           cadenceLabDone * 3 +
+          (product.passed ? 3 : 0) +
           (board.complete ? 3 : 0) +
           (board.verifiedPass ? 4 : 0),
-        cadenceLessons.length + 16
+        cadenceLessons.length + 19
       ),
-      detail: `建库/审图/ECO ${cadenceLabDone}/3 · 板卡验收 ${board.stageLabel}`,
+      detail: `建库/审图/ECO ${cadenceLabDone}/3 · 整板 ${product.score}/5 · 板卡验收 ${board.stageLabel}`,
     },
     {
       id: 'emc',
@@ -320,10 +344,10 @@ export function computeMasteryProfile(progress: UserProgress, today = todayDay()
       id: 'debug',
       label: '波形调试与排障',
       score: pct(
-        wave.passed * 2 + passedFaults * 2 + passedDiff * 2 + (incidents.complete ? 6 : 0),
-        WAVE_SCENES.length * 2 + PROJECT_FAULT_CASES.length * 2 + DIFFERENTIAL.length * 2 + 6
+        wave.passed * 2 + passedFaults * 2 + passedDiff * 2 + (incidents.complete ? 6 : 0) + (scope.passed ? 3 : 0),
+        WAVE_SCENES.length * 2 + PROJECT_FAULT_CASES.length * 2 + DIFFERENTIAL.length * 2 + 9
       ),
-      detail: `波形 ${wave.passed}/${WAVE_SCENES.length} · 排故 ${passedFaults}/${PROJECT_FAULT_CASES.length} · 同症状 ${passedDiff}/${DIFFERENTIAL.length}`,
+      detail: `波形 ${wave.passed}/${WAVE_SCENES.length} · 示波器实测 ${scope.passed ? '通过' : '待闭环'} · 排故 ${passedFaults}/${PROJECT_FAULT_CASES.length}`,
     },
     {
       id: 'review',
@@ -334,10 +358,11 @@ export function computeMasteryProfile(progress: UserProgress, today = todayDay()
           (designB.passed ? 3 : 0) +
           strictDefPassed * 2 +
           passedExams * 2 +
-          (board.verifiedPass ? 3 : 0),
-        2 + 3 + 3 + 8 + DESIGN_EXAMS.length * 2 + 3
+          (board.verifiedPass ? 3 : 0) +
+          (review.verdict === 'approved_pvt' ? 3 : review.formPassed ? 1 : 0),
+        2 + 3 + 3 + 8 + DESIGN_EXAMS.length * 2 + 6
       ),
-      detail: `方案可行性 ${tradeoff.passed ? '已证' : '待证'} · 严格答辩 ${strictDefPassed}/4 · 闭卷 ${passedExams}/${DESIGN_EXAMS.length}`,
+      detail: `评审 ${review.verdictMeta.label.split(' · ')[0]} · 严格答辩 ${strictDefPassed}/4 · 闭卷 ${passedExams}/${DESIGN_EXAMS.length}`,
     },
   ];
 
@@ -350,6 +375,24 @@ export function computeMasteryProfile(progress: UserProgress, today = todayDay()
       title: '板卡复验条件尚未满足',
       reason: board.blockers.join('；'),
       priority: 100,
+    });
+  }
+  if (scope.measured && !scope.passed) {
+    weakItems.push({
+      id: 'scope-failed',
+      kind: 'gap',
+      title: 'TP_SENSE 示波器实测波形超差',
+      reason: scope.summary,
+      priority: 98,
+    });
+  }
+  if (review.submitted && review.verdict === 'blocked') {
+    weakItems.push({
+      id: 'review-blocked',
+      kind: 'board',
+      title: '设计评审放行受阻',
+      reason: review.hardBlockers.join('；'),
+      priority: 97,
     });
   }
   for (const g of defGaps) {
@@ -516,10 +559,28 @@ export function computeMasteryProfile(progress: UserProgress, today = todayDay()
       tab: 'wave' as const,
     },
     {
+      name: '四层控制板 0–15 V 模拟采集实战交付',
+      status: product.passed ? 'BOM/四层回流/测点 5/5 通过' : `当前进度 ${product.score}/5`,
+      done: product.passed,
+      tab: 'product' as const,
+    },
+    {
+      name: 'TP_SENSE 示波器 CSV 实测与复测档案',
+      status: scope.summary,
+      done: scope.passed,
+      tab: 'scope' as const,
+    },
+    {
       name: 'Cadence 整板工程验收与改版对比档案',
       status: `${board.stageLabel}（留存 ${boardHistory.length} 版对比记录）`,
       done: board.verifiedPass,
       tab: 'board' as const,
+    },
+    {
+      name: '高级工程师综合设计评审纪要（Rev A → Rev B）',
+      status: review.verdictMeta.label,
+      done: review.verdict === 'approved_pvt',
+      tab: 'review' as const,
     },
     {
       name: '现场硬件排障与复测闭环',

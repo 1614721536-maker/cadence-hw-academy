@@ -94,6 +94,9 @@ export function StudioProfile({
       case 'defense': return () => goTab('defense', 'B', target.index);
       case 'design': return () => goTab('design', 'B');
       case 'board': return () => goTab('board');
+      case 'product': return () => goTab('product');
+      case 'scope': return () => goTab('scope');
+      case 'review': return () => goTab('review');
     }
   }
 

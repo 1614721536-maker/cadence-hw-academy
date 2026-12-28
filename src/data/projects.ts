@@ -440,6 +440,20 @@ export const PROJECTS: ProjectSpec[] = [
         beginnerTrap: 'RS485 DE/RE 若未下拉默认接收，单片机上电初始化瞬间会误占总线发乱码干扰同网其他设备。',
         circuitBlockId: 'rs485-isolated',
       },
+      {
+        id: 'l2-b5',
+        title: '模块 5：0–15 V 工业模拟采集前端（缓冲级 + ADC 抗混叠，对接高级研发实战）',
+        role: '将外部 0–15 V 工业直流信号衰减、低通滤波并经轨到轨运放隔离缓冲后送入 STM32 ADC1_IN0（PA0）',
+        connections: [
+          'J_AIN.1（VIN_15V）先经入口保护 D_AIN（SMBJ18CA 到 AGND/PGND）再进入上臂 R1（如 80 kΩ ±1% 0805）到 SENSE 节点，下臂 R2（如 20 kΩ ±1% 0603）与 C1（10 nF C0G/NP0 50 V）并联回 AGND。',
+          'SENSE 接单位增益轨到轨运放 U_BUF（+3V3_ANA 独立磁珠供电 + 100 nF 0402 就近去耦）同相端，隔离分压源阻与 ADC 采样电容回冲；输出经 R_ISO（49.9 Ω）与 C_ADC（1 nF C0G）接 U3.PA0（ADC1_IN0）。',
+          '在板面预留 TP_VIN、TP_SENSE、TP_BUF、TP_AGND 四个就近接地弹簧测点，方便导入实测阶跃 CSV 复核 t10–t90 与建立误差。',
+        ],
+        keyValues: ['R1 / R2 = 80 kΩ / 20 kΩ（±1% 低温漂）', 'C1 = 10 nF C0G/NP0 50 V', 'R_ISO / C_ADC = 49.9 Ω / 1 nF C0G'],
+        beginnerTrap: '若在 15 V 量程下为了省一颗运放强行把 R1/R2 缩小直采，会违背 ≤ 180 µA 分压耗流约束；若在 L2 地平面错误割裂模拟地，高速回流绕行会把数字开关噪声直接耦合进 SENSE。',
+        circuitBlockId: 'adc-conditioning',
+        recommendedCalc: 'rc',
+      },
     ],
     stackup: [
       {
@@ -555,6 +569,8 @@ export const PROJECTS: ProjectSpec[] = [
       { id: 'l2-c14', phase: '上电Debug', text: '限于受控 24 V 台架。断电放电后检查焊桥、各轨对本侧地阻值。确认 VIN 最坏条件在工作范围内，按负载预算设置限流后再上电，不做宽压扫描或浪涌试验' },
       { id: 'l2-c15', phase: '上电Debug', text: '示波器用短地弹簧实测 5V 与 3.3V 电源纹波 < 30mVpp，抓测 RMII 50MHz REF_CLK 波形单调无明显过冲振铃' },
       { id: 'l2-c16', phase: '上电Debug', text: '完成百兆以太网长包 ping 压测（10000 包零丢包）与隔离 RS485 满载双向通信验证，热像仪核查 DCDC 温升正常' },
+      { id: 'l2-c17', phase: '原理图', text: '0–15 V 模拟采集前端（D_AIN / R1 / R2 / C1 / U_BUF / R_ISO / C_ADC）具备完整 BOM 选型依据、删件/失效判别表与 TP_SENSE 测点' },
+      { id: 'l2-c18', phase: 'Layout', text: '0–15 V 采集通道远离 Buck SW 与 RS485 浪涌区，保持 L2 地平面连续完整，+3V3_ANA 经磁珠单点隔离供电' },
     ],
   },
   {
