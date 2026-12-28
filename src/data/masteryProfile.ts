@@ -14,7 +14,10 @@ import { incidentStatus } from './incidentLab';
 import { evidenceStatus, parseBoardHistory } from './boardEvidence';
 import { DEFAULT_BOARD, productSpec } from './productSpec';
 import { productBoardState } from './productBoard';
-import { scopeStatus } from './scopeRecord';
+import { scopeHistory, scopeStatus } from './scopeRecord';
+import { deliveryState } from './productDelivery';
+import { selectionState } from './selectionLab';
+import { faultProgress } from './afeFault';
 import { computeDesignReview } from './designReview';
 import { DEFENSE_PROBES, defenseLabels, defenseProbesState, defenseRound } from './defense';
 import { WAVE_SCENES, waveState, waveSummary } from './studioWave';
@@ -223,10 +226,10 @@ export function computeMasteryProfile(progress: UserProgress, today = todayDay()
   const passedScenes = new Set(waveStates.filter(w => w.passed).map(w => w.scene.id));
   const powerWaves = Number(passedScenes.has('pmos-miller')) + Number(passedScenes.has('buck-loop'));
   const boardRaw = getStudio('board');
-  const board = evidenceStatus(boardRaw);
+  const boardRecord = evidenceStatus(boardRaw);
   const boardHistory = parseBoardHistory(getStudio('board-hist'));
   const metaRaw = getStudio('meta');
-  const boardInput = metaRaw.length > 0 ? metaRaw[0] : ((boardRaw[0] ?? '').trim() || DEFAULT_BOARD);
+  const boardInput = metaRaw[0] ?? DEFAULT_BOARD;
   const spec = productSpec(boardInput, getStudio('B'), getStudio('tradeoff'));
   const product = productBoardState(getStudio('product'), spec);
   const scope = scopeStatus(getStudio('scope'), spec);
@@ -239,6 +242,17 @@ export function computeMasteryProfile(progress: UserProgress, today = todayDay()
     boardRaw,
     scopeRaw: getStudio('scope'),
     reviewRaw: getStudio('review'),
+  });
+  const boardCheck = review.pillars.find(p=>p.id==='board');
+  const mismatch = boardRecord.complete && boardCheck?.status === 'pending';
+  const board = mismatch ? { ...boardRecord, verifiedPass:false, stageLabel:'板号或修订版不匹配', blockers:[boardCheck.detail] } : boardRecord;
+  const selection = selectionState(getStudio('selection'));
+  const faults = faultProgress(getStudio('afe-fault'));
+  const delivery = deliveryState(getStudio('delivery'), {
+    spec, baseline:designA.passed, selection:selection.passed, product:product.passed,
+    verified:board.verifiedPass, fault:faults.passed===faults.total, measured:scope.passed,
+    review:review.verdict==='approved_pvt', boardDate:boardRaw[9]??'',
+    measureDate:scopeHistory(getStudio('scope')).declared[0]?.date??'', reviewDate:review.submittedAt,
   });
   const incidents = incidentStatus(getStudio('incident'), true);
   const defenseId = designB.passed ? 'defense' : 'demo';
@@ -322,7 +336,7 @@ export function computeMasteryProfile(progress: UserProgress, today = todayDay()
         cadenceLessons.filter(l => completedLessons.has(l.id)).length +
           cadenceLabDone * 3 +
           (product.passed ? 3 : 0) +
-          (board.complete ? 3 : 0) +
+          (board.complete && !mismatch ? 3 : 0) +
           (board.verifiedPass ? 4 : 0),
         cadenceLessons.length + 19
       ),
@@ -344,10 +358,10 @@ export function computeMasteryProfile(progress: UserProgress, today = todayDay()
       id: 'debug',
       label: '波形调试与排障',
       score: pct(
-        wave.passed * 2 + passedFaults * 2 + passedDiff * 2 + (incidents.complete ? 6 : 0) + (scope.passed ? 3 : 0),
-        WAVE_SCENES.length * 2 + PROJECT_FAULT_CASES.length * 2 + DIFFERENTIAL.length * 2 + 9
+        wave.passed * 2 + passedFaults * 2 + passedDiff * 2 + (incidents.complete ? 6 : 0) + (scope.passed ? 3 : 0) + faults.passed,
+        WAVE_SCENES.length * 2 + PROJECT_FAULT_CASES.length * 2 + DIFFERENTIAL.length * 2 + 9 + faults.total
       ),
-      detail: `波形 ${wave.passed}/${WAVE_SCENES.length} · 示波器实测 ${scope.passed ? '通过' : '待闭环'} · 排故 ${passedFaults}/${PROJECT_FAULT_CASES.length}`,
+      detail: `波形 ${wave.passed}/${WAVE_SCENES.length} · 盲测 ${faults.passed}/${faults.total} · 示波器实测 ${scope.passed ? '通过' : '待闭环'} · 排故 ${passedFaults}/${PROJECT_FAULT_CASES.length}`,
     },
     {
       id: 'review',
@@ -582,6 +596,9 @@ export function computeMasteryProfile(progress: UserProgress, today = todayDay()
       done: review.verdict === 'approved_pvt',
       tab: 'review' as const,
     },
+    { name: '主料与替代料手册核算', status: selection.count + '/2 项通过', done: selection.passed, tab: 'selection' as const },
+    { name: '同症状故障盲测', status: faults.passed + '/' + faults.total + ' 块模拟板', done: faults.passed===faults.total, tab:'product' as const },
+    { name: '工业控制板独立交付', status: delivery.count + '/6 阶段归档', done: delivery.complete, tab:'delivery' as const },
     {
       name: '现场硬件排障与复测闭环',
       status: incidents.summary,
@@ -600,6 +617,7 @@ export function computeMasteryProfile(progress: UserProgress, today = todayDay()
 
   return {
     radar,
+    selection, faults, delivery, board,
     defense: { defenseId, rounds: defRounds, probeStates: defProbes, passedRounds },
     nextWave: Math.max(0, waveStates.findIndex(s => !s.passed)),
     overallReadiness,

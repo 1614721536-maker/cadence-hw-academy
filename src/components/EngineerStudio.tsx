@@ -2,7 +2,9 @@ import type { UserProgress } from '../types';
 import { PART_EXPERIMENTS, masteredParts } from '../data/partBench';
 import { masteryKey } from '../utils/independentProgress';
 import { incidentStatus } from '../data/incidentLab';
-import { evidenceStatus, parseBoardHistory } from '../data/boardEvidence';
+import { evidenceReport, parseBoardHistory } from '../data/boardEvidence';
+import { SelectionLab } from './SelectionLab';
+import { ProductDelivery } from './ProductDelivery';
 import { DEFAULT_BOARD, productSpec } from '../data/productSpec';
 import { productBoardState, productDeliverableText } from '../data/productBoard';
 import { pendingScope, scopeStatus } from '../data/scopeRecord';
@@ -72,14 +74,15 @@ export function EngineerStudio({
     reviewRaw = get('review'),
     srsRaw = get('srs');
 
-  const boardInput = metaRaw.length > 0 ? metaRaw[0] : ((boardRaw[0] ?? '').trim() || DEFAULT_BOARD);
+  const boardInput = metaRaw[0] ?? DEFAULT_BOARD;
   const spec = productSpec(boardInput, b, tradeoffRaw);
 
   const ac = assessDesign(a, 'A'),
     bc = assessDesign(b, 'B'),
     tf = assessTradeoff(tradeoffRaw);
   const wave = waveSummary(waveRaw);
-  const board = evidenceStatus(boardRaw);
+  const profile = computeMasteryProfile(progress);
+  const { board, selection, delivery, faults } = profile;
   const boardHistory = parseBoardHistory(boardHistRaw);
   const incidents = incidentStatus(get('incident'), true);
   const product = productBoardState(productRaw, spec);
@@ -96,7 +99,6 @@ export function EngineerStudio({
   };
   const review = computeDesignReview(reviewInput);
   const measurements = [msaStatus(get('msa')), msaStatus(get('msa').slice(6), true)].filter(s => s.passed).length;
-  const profile = computeMasteryProfile(progress);
   const { defenseId, rounds, probeStates, passedRounds } = profile.defense;
   const defended = profile.counts.strictDefPassed;
   const nextRound = Math.max(0, passedRounds.indexOf(false));
@@ -123,13 +125,8 @@ export function EngineerStudio({
     }
   };
 
-  const handleBoardChange = (nextBoard: string[]) => {
-    save('board', nextBoard);
-    const trimmed = (nextBoard[0] ?? '').trim();
-    if (trimmed && trimmed !== (boardRaw[0] ?? '').trim()) {
-      save('meta', [trimmed.slice(0, 40)]);
-    }
-  };
+  // A report can describe a different revision. Never infer the active design from a file or report.
+  const changeTarget = (v:string) => save('meta',[v.slice(0,40)]);
 
   // Five-Stage General Hardware Product R&D Roadmap (ATE is elective, not blocking L5)
   const steps = [
@@ -152,10 +149,10 @@ export function EngineerStudio({
     {
       title: '第三阶段 · 四层控制板整板实战与 Cadence 审查',
       desc: '将 0–15 V 模拟通道接入 Level 2 四层工业控制板，落实 BOM 选型、四层回流与测点表，并用 OrCAD/Allegro 留存首版审查记录。',
-      status: `整板核对 ${product.score}/5 · ${board.stageLabel}（${boardHistory.length} 版）`,
-      done: product.passed && board.complete,
-      action: () => (!product.passed ? go('product') : go('board')),
-      label: !product.passed ? '进入整板实战' : '进入工程验收',
+      status: `选型 ${selection.count}/2 · 整板核对 ${product.score}/5 · ${board.stageLabel}（${boardHistory.length} 版）`,
+      done: selection.passed && product.passed && board.verifiedPass && spec.ready,
+      action: () => !spec.ready ? go('design','B') : !selection.passed ? go('selection') : !product.passed ? go('product') : go('board'),
+      label: !spec.ready ? '完成 Rev B 设计' : !selection.passed ? '核算备选料' : !product.passed ? '进入整板实战' : '进入工程验收',
     },
     {
       title: '第四阶段 · 需求变更、实测 CSV 对照与零缺陷复验',
@@ -166,15 +163,15 @@ export function EngineerStudio({
         scope.summary +
         ' · 复验：' +
         board.stageLabel,
-      done: tf.passed && bc.passed && board.verifiedPass && scope.passed,
+      done: spec.ready && board.verifiedPass && scope.passed,
       action: () => (!tf.passed || !bc.passed ? go('design', 'B') : !scope.passed ? go('scope') : go('board')),
       label: !tf.passed || !bc.passed ? '完成 Rev B 与证明' : !scope.passed ? '导入示波器波形' : '整改并通过复验',
     },
     {
       title: '第五阶段 · 综合设计评审、严格答辩与长期掌握',
       desc: '围绕同板 Rev A → Rev B 完成成本/降额/EMC/否决方案综合设计评审，通过 4 轮定量推演与 12 道连续追问并沉淀复习闭环。',
-      status: `评审：${review.verdictMeta.label} · 严格答辩 ${defended}/4 · 雷达 ${profile.overallReadiness}%`,
-      done: defended === 4 && review.verdict === 'approved_pvt',
+      status: `独立交付 ${delivery.count}/6 · 评审：${review.verdictMeta.label} · 严格答辩 ${defended}/4`,
+      done: defended === 4 && delivery.complete && review.verdict === 'approved_pvt',
       action: () =>
         !tf.passed || !bc.passed
           ? go('design', 'B')
@@ -182,7 +179,7 @@ export function EngineerStudio({
             ? go('review')
             : defended < 4
               ? go('defense', 'B', nextRound)
-              : go('profile'),
+              : !delivery.complete ? go('delivery') : go('profile'),
       label:
         !tf.passed || !bc.passed
           ? '先完成 Rev B 与证明'
@@ -190,10 +187,11 @@ export function EngineerStudio({
             ? '进入设计评审'
             : defended < 4
               ? '进入严格答辩'
-              : '查看能力档案',
+              : !delivery.complete ? '归档独立项目' : '查看能力档案',
     },
   ];
 
+  const projectRecord = [delivery.report, selection.report, faults.text, evidenceReport(boardRaw), scope.report, designReviewReport(reviewInput)].join('\n\n');
   const report = () =>
     downloadRecord(
       'Cadence-高级硬件研发训练记录',
@@ -205,9 +203,8 @@ export function EngineerStudio({
         designText(a, 'A'),
         designText(b, 'B', tradeoffRaw),
         productDeliverableText(productRaw, spec),
-        scope.report,
+        projectRecord,
         '板卡五态验收状态：' + board.stageLabel + '（累计提交 ' + boardHistory.length + ' 版）',
-        designReviewReport(reviewInput),
         ...rounds.map(
           (q, n) =>
             defenseLabels[n] +
@@ -241,7 +238,7 @@ export function EngineerStudio({
         <div>
           <h1 className="page-title">高级硬件研发训练</h1>
           <p className="page-subtitle">
-            通用高级硬件研发工程师成长主线：器件底层原理 → 动态波形分析 → 四层整板实战 → 示波器 CSV 实测 → Cadence 复验 → 综合设计评审与答辩（ATE 保留为选修专题）
+            通用高级硬件研发工程师成长主线 · 从器件原理、手册选型和波形排障，到四层整板设计与独立项目交付。ATE 保留为选修专题。
           </p>
         </div>
         <button className="btn" onClick={report}>
@@ -273,12 +270,14 @@ export function EngineerStudio({
           <section className="card st-hero">
             <div>
               <span className="badge badge-accent">通用产品研发主线 · 四层工业控制板 0–15 V 模拟采集研发闭环</span>
-              <h2>从 12 V 到 15 V 改版：整板落地、实测 CSV 对照与设计评审一次打通</h2>
+              <h2>从 12 V 到 15 V 改版，独立交付一块工业控制板</h2>
               <p>
-                以同一块 Level 2 四层 STM32 工业控制板为主载体，把不可行性数学证明、四层板 BOM/回流/测点实战、示波器真实 CSV 阶跃分析、Cadence 五态复验与高级工程师综合评审串成完整闭环。
+                先查两家运放的测试条件，再逐件推断开路、短接和错料的症状。用测量区分看起来一样的故障，最后带着同一版的 Cadence 报告与实测波形参加评审。
               </p>
               <div className="flex-row flex-wrap" style={{ gap: '8px', marginTop: '14px' }}>
-                <button className="btn btn-primary" onClick={() => go('product')}>
+                <button className="btn btn-primary" onClick={() => go('delivery')}>进入独立项目 →</button>
+                <button className="btn" onClick={() => go('selection')}>手册选型与温漂</button>
+                <button className="btn" onClick={() => go('product')}>
                   四层整板实战 →
                 </button>
                 <button className="btn" onClick={() => go('scope')}>
@@ -293,7 +292,7 @@ export function EngineerStudio({
               </div>
             </div>
             <div className="st-flow" aria-label="硬件研发核心闭环">
-              {['可行性与改版', '四层整板落地', '示波器 CSV 实测', '评审与答辩闭环'].map((t, k) => (
+              {['手册核算 '+selection.count+'/2','整板核对 '+product.score+'/5','故障盲测 '+faults.passed+'/'+faults.total,'项目归档 '+delivery.count+'/6'].map((t, k) => (
                 <div key={t}>
                   <small>0{k + 1}</small>
                   <b>{t}</b>
@@ -306,7 +305,7 @@ export function EngineerStudio({
             <b>已达成 {steps.filter(q => q.done).length}/5</b>
           </div>
           <p className="text-muted">
-            以通用电子产品研发工程师为主线（模拟/数字/电源/嵌入式/高速/Cadence/EMC/量产）。L4 须网表 0 严重、DRC=0 且同板 TP_SENSE 阶跃实测通过；L5 须综合设计评审无阻塞放行；ATE 测量分析保留在右侧「ATE 选修 · GR&amp;R」标签页。
+            以通用电子产品研发工程师为主线（模拟/数字/电源/嵌入式/高速/Cadence/EMC/量产）。L4 须网表 0 严重、DRC=0 且同板 TP_SENSE 阶跃实测通过；L5 须通过评审和答辩，完成独立项目归档；ATE 测量分析保留在右侧「ATE 选修 · GR&amp;R」标签页。
           </p>
           <div className="card">
             {steps.map((s, j) => (
@@ -365,10 +364,16 @@ export function EngineerStudio({
           openWave={() => go('wave', rev, 0)}
         />
       )}
+      {tab === 'selection' && <SelectionLab answers={get('selection')} spec={spec} save={v=>save('selection',v)} project={()=>go('delivery')}/>}
+      {tab === 'delivery' && <ProductDelivery state={delivery} spec={spec} raw={get('delivery')} save={v=>save('delivery',v)}
+        boardInput={boardInput} changeBoard={changeTarget} go={(to,r)=>go(to,r)}
+        download={()=>downloadRecord('Cadence-工业控制板项目档案',[designText(a,'A'),designText(b,'B',tradeoffRaw),productDeliverableText(productRaw,spec),projectRecord].join('\n\n'))}/>}
       {tab === 'product' && (
         <ProductBoard
           spec={spec}
           answers={productRaw}
+          faultAnswers={get('afe-fault')}
+          saveFault={v => save('afe-fault', v)}
           save={v => save('product', v)}
           openLevel2={openLayout}
           goDesign={() => go('design', 'B')}
@@ -382,7 +387,7 @@ export function EngineerStudio({
         <ScopeLab
           spec={spec}
           boardInput={boardInput}
-          onBoardChange={val => save('meta', [val.slice(0, 40)])}
+          onBoardChange={changeTarget}
           answers={scopeRaw}
           save={v => save('scope', v)}
           goDesign={() => go('design', 'B')}
@@ -392,12 +397,17 @@ export function EngineerStudio({
         />
       )}
       {tab === 'board' && (
+        <>
+        <div className="st-callout st-bar"><div>项目目标　<b>{spec.board||'未设置'}</b>　·　报告中的板号不会更改目标。
+          {board.complete && !board.verifiedPass && <p>{board.blockers.join('，')}</p>}</div>
+          <button className="btn" onClick={()=>go('delivery')}>核对项目板号</button></div>
         <BoardEvidence
           answers={boardRaw}
-          onChange={handleBoardChange}
+          onChange={v=>save('board',v)}
           history={boardHistRaw}
           onHistoryChange={v => save('board-hist', v)}
         />
+        </>
       )}
       {tab === 'review' && (
         <DesignReview

@@ -245,10 +245,12 @@ export const SearchModal: React.FC<SearchModalProps> = ({
       const extra = id==='msa' ? ' ate 选修 grr 再现性 测量系统'
         : id==='wave' ? ' 波形 示波器 瞬态 米勒 相位裕度 振铃 反射 串阻 底层推导'
         : id==='design' ? ' 不可行性证明 多方案对比 13.13 架构权衡'
-        : id==='product' ? ' 整板实战 四层板 工业控制板 bom 回流 测点 tp_sense tp_buf 0-15v'
+        : id==='selection' ? ' 手册选型 opa376 mcp6001 温漂 失调 静态电流 iq 裕量 数据手册'
+        : id==='product' ? ' 整板实战 四层板 工业控制板 bom 回流 测点 tp_sense tp_amp tp_adc 0-15v 故障盲测'
         : id==='scope' ? ' 示波器实测 csv 阶跃 波形 上升时间 t10 t90 过冲 建立时间 复测'
         : id==='board' ? ' 五态 验收 改版对比 整改 复验 drc'
-        : id==='review' ? ' 设计评审 rev a rev b 成本 二供 wcca 降额 emc 否决方案 放行门禁 pvt'
+        : id==='review' ? ' 设计评审 rev a rev b 成本 二供 wcca 降额 emc 否决方案 放行门禁 pvt 阻塞关闭'
+        : id==='delivery' ? ' 独立项目 交付 归档 eco-01 380 客户变更 工程变更 里程碑'
         : id==='profile' ? ' 雷达图 薄弱器件 间隔复习 1 3 7 15 30 错因分析 作品档案'
         : '';
       items.push({result:{id:'studio:'+id,kind:'studio',badge:'高级硬件研发训练',title,subtitle,targetId:id},

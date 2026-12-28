@@ -1,8 +1,9 @@
-import { useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Activity, CheckCircle2, Download, FileSpreadsheet, Upload } from 'lucide-react';
 import { validBoard, type ProductSpec } from '../data/productSpec';
 import {
   SCOPE_LIMITS,
+  ScopeObservationError,
   analyzeScope,
   makeScopeCsv,
   parseScopeCsv,
@@ -16,25 +17,63 @@ import {
 } from '../data/scopeCsv';
 import {
   completeScopeNotes,
+  pendingScope,
   saveScopeRecord,
+  scopeCaptureText,
   scopeComparison,
   scopeDiff,
   scopeHistory,
   scopeIssues,
   scopeStatus,
   scopeVerdict,
+  type ScopeCapture,
   type ScopeRecord,
 } from '../data/scopeRecord';
 import { downloadRecord, fmt } from '../data/studio';
 
+const captureFields = [
+  ['probe', '探头与接地方式', '10× 探头 + 短地弹簧'],
+  ['channel', '通道与耦合限宽', 'CH1 · DC 耦合 · 20 MHz 限宽'],
+  ['scale', '垂直 / 时基档位', '1 V/div · 200 µs/div'],
+  ['rate', '采样率 / 存储深度', '50 MSa/s · 200 kpts'],
+] as const;
+const blankCapture: ScopeCapture = { probe: '', channel: '', scale: '', rate: '' };
+
 const ISSUE_HINTS: Record<ScopeIssue, string> = {
   offset: '起跳前基线偏移超 ±2%：核对示波器通道零点、探头接地回路压降或外部信号源零位残压。',
   gain: '稳态终值越界（超 ±2% 或超出 2.90–3.10 V）：核对 R1/R2 阻值、15 V 输入端压降、TVS 漏电或 R2 虚焊。',
-  slow: '上升时间 t10–t90 慢于理论 +20%：重点排查 C1 误贴大容值、R1/R2 偏大，或示波器误切 1× 高容探头。',
+  slow: '上升时间偏长时，先验证分压支路电流。15 V 下若 R1、R2 同时翻倍，电流会减半；仅 C1 翻倍则直流值不变。再核对探头输入电容和错料。',
   fast: '上升时间 t10–t90 快于理论 −20%：排查 C1 虚焊/开路、误贴小容值，或 X5R/Y5V 电容在直流偏压下容值大幅衰减。',
-  overshoot: '阶跃过冲 > 5%：先用短地弹簧替换鳄鱼夹排除探头地线电感，再核对 U_BUF 后级 R_ISO（49.9 Ω）防振铃隔离。',
+  overshoot: '先用短地弹簧排除探头地线造成的振铃，再比较 TP_VIN、TP_SENSE 和运放输出。仅缓冲级之后出现振铃时，检查 R_ISO 与 C_ADC 负载。',
   settle: '2% 建立时间超 5·τ：核对时间常数异常增大或尾部振铃阻尼不足，避免在未建立前触发 ADC 采样。',
 };
+
+function ObservationPlot({ failure }: { failure: ScopeObservationError }) {
+  const { points, highlight } = failure;
+  const start = points[0][0], end = points[points.length - 1][0];
+  const volts = [...points, ...highlight].map(p => p[1]);
+  const low = Math.min(0, ...volts), high = Math.max(...volts);
+  const x = (t: number) => 65 + 470 * (t - start) / (end - start);
+  const y = (v: number) => 152 - 132 * (v - low) / (high - low);
+  return (
+    <figure className="st-wave-scope">
+      <figcaption>原始采样点预览（长记录抽点显示） · 红圈标出需复核的位置</figcaption>
+      <svg viewBox="0 0 550 190" role="img" aria-label="不能判定的波形采样点"
+        style={{ width: '100%', display: 'block', background: '#0b1420', borderRadius: 8 }}>
+        <rect x="65" y="20" width="470" height="132" fill="none" stroke="#475569" />
+        <g fontSize="13" fill="#cbd5e1">
+          <text x="58" y="24" textAnchor="end">{fmt(high, 2)} V</text>
+          <text x="58" y="156" textAnchor="end">{fmt(low, 2)} V</text>
+          <text x="65" y="178">{fmt(start, 2)} µs</text>
+          <text x="535" y="178" textAnchor="end">{fmt(end, 2)} µs</text>
+        </g>
+        {points.map(([t, v]) => <circle key={t} cx={x(t)} cy={y(v)} r="2" fill="#38bdf8" />)}
+        {highlight.map(([t, v]) => <circle key={t} cx={x(t)} cy={y(v)} r="6" fill="none" stroke="#ff8c8c" strokeWidth="3" />)}
+      </svg>
+      <small>{highlight.map(([t, v]) => `${fmt(t, 2)} µs 时为 ${fmt(v, 3)} V`).join('　→　')}</small>
+    </figure>
+  );
+}
 
 function ScopeWavePlot({ result, spec }: { result: ScopeResult; spec: ProductSpec }) {
   const W = 640;
@@ -81,7 +120,7 @@ function ScopeWavePlot({ result, spec }: { result: ScopeResult; spec: ProductSpe
   return (
     <figure className="st-wave-scope">
       <figcaption className="flex-between flex-wrap" style={{ fontSize: '12.5px', color: 'var(--muted)', marginBottom: '6px', gap: '8px' }}>
-        <span>TP_SENSE 实测波形 vs 理论一阶 RC 模型（横轴以起跳时刻 t0 为 0 µs）</span>
+        <span>TP_SENSE 导入波形与理论一阶 RC 模型（横轴以起跳时刻 t0 为 0 µs）</span>
         <span className="mono">采样点：{result.count.toLocaleString()} pts</span>
       </figcaption>
       <svg
@@ -93,7 +132,7 @@ function ScopeWavePlot({ result, spec }: { result: ScopeResult; spec: ProductSpe
         {/* Legend */}
         <g fontSize="11.5" fill="#cbd5e1">
           <line x1="56" y1="15" x2="76" y2="15" stroke="#38bdf8" strokeWidth="2.4" />
-          <text x="82" y="19">实测 CSV</text>
+          <text x="82" y="19">导入 CSV</text>
           <line x1="154" y1="15" x2="174" y2="15" stroke="#f59e0b" strokeWidth="2" strokeDasharray="5 3" />
           <text x="180" y="19">理论 RC（τ={fmt(spec.tauUs, 1)} µs）</text>
           <line x1="336" y1="15" x2="356" y2="15" stroke="#f87171" strokeWidth="1.2" strokeDasharray="3 3" />
@@ -214,6 +253,12 @@ function RecordTrack({
         </table>
       </div>
       <div style={{ fontSize: '13px' }}>
+        {rows.map((r, i) => (
+          <details key={r.date + i}>
+            <summary>{i ? '上次' : '最新'}采集设置 · {new Date(r.date).toLocaleString('zh-CN')}</summary>
+            <p>{scopeCaptureText(r)}</p>
+          </details>
+        ))}
         <div><b>最新诊断：</b>{latest.diagnosis}</div>
         <div><b>复测动作：</b>{latest.retest}</div>
       </div>
@@ -243,17 +288,14 @@ export function ScopeLab({
   preview: (prompt: string) => void;
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
+  const readId = useRef(0);
   const [fileLabel, setFileLabel] = useState('');
   const [table, setTable] = useState<ScopeTable | null>(null);
   const [selection, setSelection] = useState<ScopeSelection>({});
   const [loadError, setLoadError] = useState('');
   const [declaredBench, setDeclaredBench] = useState(false);
 
-  // Oscilloscope capture metadata (stored in exported report & AI prompt)
-  const [probeMeta, setProbeMeta] = useState('10× 探头 + 短地弹簧');
-  const [channelMeta, setChannelMeta] = useState('CH1 · DC 耦合 · 20 MHz 限宽');
-  const [scaleMeta, setScaleMeta] = useState('1 V/div · 200 µs/div');
-  const [rateMeta, setRateMeta] = useState('50 MSa/s');
+  const [capture, setCapture] = useState<ScopeCapture>(blankCapture);
 
   const [diagnosis, setDiagnosis] = useState('');
   const [retest, setRetest] = useState('');
@@ -261,39 +303,74 @@ export function ScopeLab({
 
   const status = scopeStatus(answers, spec);
   const history = scopeHistory(answers);
+  const latest = history.declared[0];
+  const sameBoard = latest?.key === spec.key;
+  const hasSettings = captureFields.every(([k]) => capture[k].trim());
+
+  const clearPreview = useCallback(() => {
+    readId.current++;
+    setTable(null);
+    setFileLabel('');
+    setLoadError('');
+    setSaveMsg('');
+    setDeclaredBench(false);
+    setDiagnosis('');
+    setRetest('');
+  }, []);
+
+  // Reset stale previews even if the board changes outside this form.
+  useEffect(() => {
+    clearPreview();
+    return () => { readId.current++; };
+  }, [boardInput, spec.key, clearPreview]);
+  const savedCapture = sameBoard ? latest?.capture : undefined;
+  const { probe, channel, scale, rate } = savedCapture ?? blankCapture;
+  useEffect(() => {
+    setCapture({ probe, channel, scale, rate });
+  }, [boardInput, spec.key, probe, channel, scale, rate]);
+
+  const startRetest = () => {
+    const pending = pendingScope(answers, spec);
+    if (pending !== answers) save(pending);
+  };
+
+  const reviseSelection = (change: ScopeSelection) => {
+    setDeclaredBench(false);
+    setSaveMsg('');
+    setSelection(prev => ({ ...prev, ...change }));
+  };
 
   const analysis = useMemo(() => {
     if (!table) return { result: null as ScopeResult | null, error: '' };
     try {
       return { result: analyzeScope(table, spec, selection), error: '' };
     } catch (err) {
-      return { result: null, error: err instanceof Error ? err.message : '波形解析失败。' };
+      return { result: null, error: err instanceof Error ? err.message : '波形解析失败。',
+        observation: err instanceof ScopeObservationError ? err : undefined };
     }
   }, [table, spec, selection]);
 
   const loadSample = (mode: 'normal' | 'fault') => {
-    setLoadError('');
-    setSaveMsg('');
+    clearPreview();
     const csv = makeScopeCsv(spec, mode);
     const parsed = parseScopeCsv(csv);
     setTable(parsed);
     setSelection(parsed.defaults);
-    setDeclaredBench(false);
     setFileLabel(mode === 'normal' ? '内置教学样例 · 正常阶跃（合成数据）' : '内置教学样例 · 慢上升 2×τ 故障（合成数据）');
   };
 
   const handleFile = async (file?: File) => {
     if (!file) return;
-    setLoadError('');
-    setSaveMsg('');
+    clearPreview();
+    const request = readId.current;
     try {
       const parsed = await readScopeFile(file);
+      if (request !== readId.current) return;
       setTable(parsed);
       setSelection(parsed.defaults);
-      setDeclaredBench(!parsed.sample && spec.ready);
       setFileLabel(parsed.sample ? `${file.name}（识别到教学合成标签）` : file.name);
     } catch (err) {
-      setTable(null);
+      if (request !== readId.current) return;
       setLoadError(err instanceof Error ? err.message : '读取 CSV 失败。');
     }
   };
@@ -313,15 +390,18 @@ export function ScopeLab({
   const effectiveSource: 'declared' | 'sample' =
     table && !table.sample && declaredBench && spec.ready ? 'declared' : 'sample';
   const notesReady = completeScopeNotes(diagnosis, retest);
-  const canSave = Boolean(analysis.result && notesReady);
+  const needsSettings = effectiveSource === 'declared' && !hasSettings;
+  const canSave = Boolean(analysis.result && notesReady && !needsSettings && !saveMsg);
 
   const handleSave = () => {
-    if (!analysis.result || !notesReady) return;
-    const next = saveScopeRecord(answers, spec, analysis.result, effectiveSource, diagnosis, retest);
+    if (!analysis.result || !canSave) return;
+    const next = saveScopeRecord(answers, spec, analysis.result, effectiveSource, diagnosis, retest,
+      !table?.sample && hasSettings ? capture : undefined);
     if (next === answers) {
-      setSaveMsg('保存未生效：请确认实测记录满足有效板号、Rev B 方案已通过且诊断/复测不少于 12 字且互不相同。');
+      setLoadError('保存未生效。请核对板号、档位、实测声明和记录内容后重试。');
       return;
     }
+    setLoadError('');
     save(next);
     setSaveMsg(
       effectiveSource === 'declared'
@@ -334,8 +414,8 @@ export function ScopeLab({
     ? [
         `【TP_SENSE 示波器阶跃波形排障复核】`,
         `板卡与目标：${spec.ready ? spec.board : '参考设计'}（R1=${spec.r1}kΩ / R2=${spec.r2}kΩ / C1=${spec.c1}nF，理论终值 ${fmt(spec.finalV, 3)} V，理论 t10–t90=${fmt(analysis.result.expectedRiseUs, 2)} µs，5τ=${fmt(5 * spec.tauUs, 1)} µs）`,
-        `采集条件：${probeMeta}｜${channelMeta}｜${scaleMeta}｜${rateMeta}`,
-        `数据来源：${effectiveSource === 'declared' ? '学员声明实测 CSV' : '教学样例合成数据'}（${fileLabel || '未命名'}，${analysis.result.count} 点）`,
+        `采集条件：${table?.sample ? '教学合成数据' : captureFields.map(([k, label]) => label + ' ' + (capture[k] || '未填')).join('｜')}`,
+        `数据来源：${effectiveSource === 'declared' ? '学员声明实测 CSV' : table?.sample ? '教学样例合成数据' : '外部 CSV，未经实测确认'}（${fileLabel || '未命名'}，${analysis.result.count} 点）`,
         `实测指标：基线 ${fmt(analysis.result.baselineV, 3)} V，终值 ${fmt(analysis.result.finalV, 3)} V（${scopeDiff(analysis.result.finalErrorPct, 2)}%），t10–t90=${fmt(analysis.result.riseUs, 2)} µs（${scopeDiff(analysis.result.riseErrorPct, 2)}%），过冲 ${fmt(analysis.result.overshootPct, 2)}%，2% 建立 ${fmt(analysis.result.settleUs, 2)} µs`,
         `异常项：${analysis.result.issues.length ? analysis.result.issues.map(i => scopeIssues[i]).join('、') : '无（全部在限值内）'}`,
         `我的诊断：${diagnosis || '未填'}`,
@@ -345,15 +425,7 @@ export function ScopeLab({
     : '请指导我如何用 10× 探头与短地弹簧抓取 TP_SENSE 0→15 V 阶跃波形，并从 t10–t90、终值偏差和过冲区分电阻、电容与探头问题。';
 
   const exportReport = () => {
-    const captureBlock = [
-      '【示波器采集设置】',
-      `探头与接地：${probeMeta}`,
-      `通道与耦合：${channelMeta}`,
-      `垂直 / 时基：${scaleMeta}`,
-      `采样率：${rateMeta}`,
-      `当前板卡：${spec.board || '未命名'}（绑定键 ${spec.key}）`,
-    ].join('\n');
-    downloadRecord('TP_SENSE-示波器实测分析记录', captureBlock + '\n\n' + status.report);
+    downloadRecord('TP_SENSE-示波器实测分析记录', status.report);
   };
 
   return (
@@ -367,11 +439,11 @@ export function ScopeLab({
             </p>
           </div>
           <div className="flex-row flex-wrap" style={{ gap: '8px' }}>
-            <span className={`badge ${status.passed ? 'badge-green' : 'badge-accent'}`}>
-              {status.summary}
+            <span role="status" className={`badge ${status.passed && !(table && !saveMsg) ? 'badge-green' : 'badge-accent'}`}>
+              {table && !saveMsg && !status.pending ? '本次预览 · 未保存' : status.summary}
             </span>
-            <button type="button" className="btn btn-sm" onClick={exportReport}>
-              <Download size={14} /> 导出波形分析记录
+            <button type="button" className="btn btn-sm" disabled={!status.practiced} onClick={exportReport}>
+              <Download size={14} /> 导出已保存的波形记录
             </button>
           </div>
         </div>
@@ -386,10 +458,10 @@ export function ScopeLab({
                 maxLength={40}
                 value={boardInput}
                 placeholder="例如 CTRL-MAIN Rev B"
-                onChange={e => onBoardChange(e.target.value)}
+                onChange={e => { clearPreview(); onBoardChange(e.target.value); }}
               />
               {!validBoard(boardInput) && (
-                <small className="text-amber">请输入 2–40 位有效板卡编号（字母/数字/中文开头）</small>
+                <small className="text-amber">请输入带版本的板号，例如 CTRL-MAIN Rev B，Rev A 仅供历史对比。</small>
               )}
             </label>
             <div className="st-metrics" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
@@ -412,29 +484,39 @@ export function ScopeLab({
         {/* Oscilloscope Metadata */}
         <div className="stack-sm">
           <h3>01　记录示波器档位、探头与采样率</h3>
+          <small>{savedCapture ? '已恢复本板上次实测设置，请按本次采集条件核对。' : '灰色文字仅供示例，保存为实测前请填写实际设置。'}</small>
           <div className="st-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))' }}>
-            <label className="st-field">
-              探头与接地方式
-              <input value={probeMeta} maxLength={80} onChange={e => setProbeMeta(e.target.value)} />
-            </label>
-            <label className="st-field">
-              通道与耦合限宽
-              <input value={channelMeta} maxLength={80} onChange={e => setChannelMeta(e.target.value)} />
-            </label>
-            <label className="st-field">
-              垂直 / 时基档位
-              <input value={scaleMeta} maxLength={80} onChange={e => setScaleMeta(e.target.value)} />
-            </label>
-            <label className="st-field">
-              采样率 / 存储深度
-              <input value={rateMeta} maxLength={80} onChange={e => setRateMeta(e.target.value)} />
-            </label>
+            {captureFields.map(([key, label, placeholder]) => (
+              <label className="st-field" key={key}>
+                {label}
+                <input value={capture[key]} placeholder={placeholder} maxLength={80} onChange={e => {
+                  setCapture({ ...capture, [key]: e.target.value });
+                  setSaveMsg('');
+                  setDeclaredBench(false);
+                }} />
+              </label>
+            ))}
           </div>
         </div>
 
         {/* File Import & Sample Loaders */}
         <div className="stack-sm">
           <h3>02　导入本地示波器 CSV 或加载教学样例</h3>
+          {sameBoard && (
+            <div className="st-callout stack-sm">
+                <strong>{status.pending ? '本轮复测' : '上次已保存'} · {status.summary}</strong>
+                <span>导入仅供预览。开始复测或确认实测声明后，旧的通过结论暂停，已知超差仍保留。请保存同版本的新实测来完成复测。</span>
+              {!status.pending && <div><button type="button" className="btn btn-sm" onClick={() => {
+                if (saveMsg) clearPreview();
+                startRetest();
+              }}>开始复测</button></div>}
+            </div>
+          )}
+          <details>
+            <summary>查看本练习的采样与建立判定规则</summary>
+            <p>至少 32 点，阶跃前保留 5 点。10% 至 90% 上升沿内至少 5 个采样点，间隔不超过上升时间的 1/4。起跳后相邻点间隔不超过 0.5τ（{fmt(spec.tauUs / 2, 1)} µs）。</p>
+            <p>2% 误差带以终值为中心，半宽为阶跃幅度的 2%。最后一次进入带内后，需连续观测至少 5 点且保持至少 0.5τ。末点出带或观测不足时请延长采集，不能据此认定已经建立。</p>
+          </details>
           <div className="flex-row flex-wrap" style={{ gap: '8px' }}>
             <button type="button" className="btn btn-primary" onClick={() => fileRef.current?.click()}>
               <Upload size={15} /> 导入示波器 CSV / TXT（本地解析）
@@ -461,13 +543,13 @@ export function ScopeLab({
           </div>
           {fileLabel && (
             <div className="flex-row flex-wrap" style={{ gap: '8px', fontSize: '13px' }}>
-              <span className={`badge ${table?.sample ? 'badge-accent' : 'badge-green'}`}>
+              <span className="badge badge-accent">
                 {table?.sample ? '教学样例 · 合成数据（非实测）' : '本地 CSV 文件'}
               </span>
               <span className="mono">{fileLabel}</span>
             </div>
           )}
-          {loadError && <div className="callout callout-red">{loadError}</div>}
+          {loadError && <div role="alert" className="callout callout-red">{loadError}</div>}
         </div>
 
         {/* Column & Unit Override */}
@@ -478,7 +560,7 @@ export function ScopeLab({
                 时间列
                 <select
                   value={selection.timeColumn ?? table.defaults.timeColumn ?? 0}
-                  onChange={e => setSelection(prev => ({ ...prev, timeColumn: Number(e.target.value) }))}
+                  onChange={e => reviseSelection({ timeColumn: Number(e.target.value) })}
                 >
                   {table.columns.map((c, idx) => (
                     <option key={idx} value={idx}>{c}{table.units[idx] ? ` (${table.units[idx]})` : ''}</option>
@@ -489,7 +571,7 @@ export function ScopeLab({
                 时间单位
                 <select
                   value={selection.timeUnit ?? table.defaults.timeUnit ?? 'us'}
-                  onChange={e => setSelection(prev => ({ ...prev, timeUnit: e.target.value as TimeUnit }))}
+                  onChange={e => reviseSelection({ timeUnit: e.target.value as TimeUnit })}
                 >
                   <option value="s">s</option>
                   <option value="ms">ms</option>
@@ -501,7 +583,7 @@ export function ScopeLab({
                 电压列
                 <select
                   value={selection.voltageColumn ?? table.defaults.voltageColumn ?? 1}
-                  onChange={e => setSelection(prev => ({ ...prev, voltageColumn: Number(e.target.value) }))}
+                  onChange={e => reviseSelection({ voltageColumn: Number(e.target.value) })}
                 >
                   {table.columns.map((c, idx) => (
                     <option key={idx} value={idx}>{c}{table.units[idx] ? ` (${table.units[idx]})` : ''}</option>
@@ -512,7 +594,7 @@ export function ScopeLab({
                 电压单位
                 <select
                   value={selection.voltageUnit ?? table.defaults.voltageUnit ?? 'V'}
-                  onChange={e => setSelection(prev => ({ ...prev, voltageUnit: e.target.value as VoltageUnit }))}
+                  onChange={e => reviseSelection({ voltageUnit: e.target.value as VoltageUnit })}
                 >
                   <option value="V">V</option>
                   <option value="mV">mV</option>
@@ -520,7 +602,8 @@ export function ScopeLab({
                 </select>
               </label>
             </div>
-            {analysis.error && <div className="callout callout-red">{analysis.error}</div>}
+            {analysis.error && <div role="alert" className="callout callout-red"><strong>无法判为合格。</strong>{analysis.error}</div>}
+            {analysis.observation && <ObservationPlot failure={analysis.observation} />}
           </div>
         )}
 
@@ -531,7 +614,7 @@ export function ScopeLab({
 
             <div className="st-metrics">
               <div>
-                <small>实测终值（±2% · 2.90–3.10 V）</small>
+                <small>波形终值（±2% · 2.90–3.10 V）</small>
                 <strong>{fmt(analysis.result.finalV, 3)} V</strong>
                 <small>偏差 {scopeDiff(analysis.result.finalErrorPct, 2)}% · 基线 {fmt(analysis.result.baselineV, 3)} V</small>
               </div>
@@ -577,10 +660,14 @@ export function ScopeLab({
                     type="checkbox"
                     checked={declaredBench}
                     disabled={!spec.ready}
-                    onChange={e => setDeclaredBench(e.target.checked)}
+                    onChange={e => {
+                      if (e.target.checked) startRetest();
+                      setDeclaredBench(e.target.checked);
+                      setSaveMsg('');
+                    }}
                   />
                   <span>
-                    我确认该 CSV 为板卡 <b>{spec.board || '—'}</b> 上 TP_SENSE 的真实示波器采集数据（系统仅按学员声明记录，不替代物理实验室签核）
+                    我确认该 CSV 为板卡 <b>{spec.board || '—'}</b> 上 TP_SENSE 的真实示波器采集数据，采集设置已核对。{sameBoard && '确认后暂停上次通过结论，需保存实测才能完成复测。'}
                   </span>
                 </label>
               )}
@@ -592,7 +679,7 @@ export function ScopeLab({
                     maxLength={400}
                     placeholder="结合实测终值、t10–t90 与过冲数据，写出最可能器件或探头机理及排除依据"
                     value={diagnosis}
-                    onChange={e => setDiagnosis(e.target.value)}
+                    onChange={e => { setSaveMsg(''); setDiagnosis(e.target.value); }}
                   />
                 </label>
                 <label className="st-field">
@@ -602,7 +689,7 @@ export function ScopeLab({
                     maxLength={400}
                     placeholder="写出下一步改动动作（换件/改探头/量分界点）及预期复测合格线"
                     value={retest}
-                    onChange={e => setRetest(e.target.value)}
+                    onChange={e => { setSaveMsg(''); setRetest(e.target.value); }}
                   />
                 </label>
               </div>
@@ -623,8 +710,9 @@ export function ScopeLab({
                   </button>
                 </div>
                 {!notesReady && <small>诊断与复测须各满 12 字且内容不同，才可保存记录</small>}
+                {needsSettings && <small>请先填写第 01 步的四项仪器设置，核对后重新确认实测声明。</small>}
               </div>
-              {saveMsg && <div className="callout callout-green">{saveMsg}</div>}
+              {saveMsg && <div role="status" className={`callout ${analysis.result.pass ? 'callout-green' : 'callout-amber'}`}>{saveMsg}</div>}
             </div>
           </div>
         )}
@@ -634,7 +722,7 @@ export function ScopeLab({
           <div className="stack-sm">
             <h3>04　已保存波形记录与整改前后复测对照</h3>
             <RecordTrack title="学员声明实测记录" badge="实测通道" rows={history.declared} spec={spec} />
-            <RecordTrack title="教学样例演练记录" badge="样例通道（合成数据）" rows={history.sample} spec={spec} />
+            <RecordTrack title="教学演练记录" badge="样例或未确认实测的文件" rows={history.sample} spec={spec} />
           </div>
         )}
       </section>

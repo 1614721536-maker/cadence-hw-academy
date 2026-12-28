@@ -31,7 +31,7 @@ const RETEST = '更换 C0G 10 nF 电容并用 10× 短地弹簧探头重测 0→
 
 const PASS_DESIGN_A = [
   'direct', '60', '20', '10', 'VIN', 'SENSE', 'SENSE', 'GND', 'GND', 'SENSE',
-  '2.927', '3.073', '151.52', '383.73', NOTE, RETEST, 'reviewed',
+  '2.940', '3.060', '151.52', '383.73', NOTE, RETEST, 'reviewed',
 ];
 const PASS_DESIGN_B = [
   'buffer', '80', '20', '10', 'VIN', 'SENSE', 'SENSE', 'GND', 'GND', 'SENSE',
@@ -94,6 +94,7 @@ function fillDesignReview(baseInput: Parameters<typeof computeDesignReview>[0]):
   raw = step().update(9, '尚需首板回厂后完成 −40~+85°C 高低温箱全量程温漂摸底与 IEC 61000-4-2 接触 ±8 kV ESD 实测。');
   raw = step().update(10, '硬件主责 · 模拟前端 Owner');
   raw = step().update(11, '必须满足 OrCAD 网表 0 严重、Allegro DRC=0、TP_SENSE 阶跃 6 项指标全合格且 85°C 终值落在 2.90–3.10 V 方可放行。');
+  raw = step().update(14, 'clear');
   raw = step().submit();
   return raw;
 }
@@ -191,7 +192,7 @@ describe('v53 productSpec, ScopeLab CSV/record, ProductBoard & DesignReview', ()
     const st = productBoardState(raw, spec);
     expect(st.passed).toBe(true);
     expect(st.score).toBe(5);
-    expect(BOARD_AFE_PARTS).toHaveLength(6);
+    expect(BOARD_AFE_PARTS).toHaveLength(8);
 
     const text = productDeliverableText(raw, spec);
     expect(text).toContain('SMBJ18CA');

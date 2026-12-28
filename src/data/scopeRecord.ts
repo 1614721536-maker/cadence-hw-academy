@@ -9,6 +9,8 @@ export const scopeIssues: Record<ScopeIssue, string> = {
 
 type Metrics = Pick<ScopeResult, 'count' | 'baselineV' | 'finalV' | 'peakV' | 'riseUs' | 'overshootPct' | 'settleUs'>;
 type Source = 'declared' | 'sample';
+export type ScopeCapture = { probe: string; channel: string; scale: string; rate: string };
+const unknownCapture: ScopeCapture = { probe: '未记录', channel: '未记录', scale: '未记录', rate: '未记录' };
 export type ScopeRecord = Metrics & {
   key: string;
   board: string;
@@ -16,15 +18,22 @@ export type ScopeRecord = Metrics & {
   date: string;
   diagnosis: string;
   retest: string;
+  // Only v1 rows lack capture settings and predate the sampling quality gates.
+  capture?: ScopeCapture;
 };
 type History = { pending: boolean; declared: ScopeRecord[]; sample: ScopeRecord[] };
 
-const version = 'scope-v1';
-const width = 7;
+const version = 'scope-v2';
 const empty = (): History => ({ pending: false, declared: [], sample: [] });
 
 export function completeScopeNotes(diagnosis: string, retest: string) {
   return writeup(diagnosis) && writeup(retest) && diagnosis.trim() !== retest.trim();
+}
+
+export function scopeCaptureText(r: ScopeRecord) {
+  const c = r.capture;
+  return c ? `探头与接地　${c.probe}　｜　通道与耦合　${c.channel}　｜　垂直与时基　${c.scale}　｜　采样率与深度　${c.rate}`
+    : '旧版记录未保存仪器设置和采样质量，需重新导入原始波形。';
 }
 
 // Limit the serialized fields to an explicit allowlist. Never spread a live result into a backup.
@@ -35,6 +44,9 @@ function encode(h: History): string[] {
       r.source, r.key, r.board, r.date,
       JSON.stringify([r.count, r.baselineV, r.finalV, r.peakV, r.riseUs, r.overshootPct, r.settleUs]),
       r.diagnosis, r.retest,
+      // 4 header slots + 4 rows × 9 slots = the backup limit of 40.
+      r.capture ? JSON.stringify([r.capture.probe, r.capture.channel]) : '',
+      r.capture ? JSON.stringify([r.capture.scale, r.capture.rate]) : '',
     ]),
   ];
 }
@@ -52,12 +64,27 @@ function parseRecord(fields: string[], source: Source): ScopeRecord | undefined 
   if (!Number.isInteger(count) || count < SCOPE_MIN_SAMPLES || count > 100_000
     || !(amplitude > 0 && Number.isFinite(amplitude)) || peakV < finalV - 1e-9
     || riseUs <= 0 || settleUs <= 0 || overshootPct < 0 || Math.abs(overshootPct - overshoot) > 1e-7) return;
-  return { key, board, date, source, count, baselineV, finalV, peakV, riseUs, overshootPct, settleUs, diagnosis, retest };
+  let capture: ScopeCapture | undefined;
+  if (fields[7] || fields[8]) {
+    const parsePair = (raw: string): [string, string] | undefined => {
+      try {
+        const pair = JSON.parse(raw);
+        if (Array.isArray(pair) && pair.length === 2 &&
+          pair.every(v => typeof v === 'string' && v.trim() && v.length <= 80)) return [pair[0], pair[1]];
+      } catch { /* incomplete capture settings invalidate this record */ }
+    };
+    const a = parsePair(fields[7]);
+    const b = parsePair(fields[8]);
+    if (!a || !b) return;
+    capture = { probe: a[0], channel: a[1], scale: b[0], rate: b[1] };
+  }
+  return { key, board, date, source, count, baselineV, finalV, peakV, riseUs, overshootPct, settleUs, diagnosis, retest, capture };
 }
 
-// Fail closed on a partial or older backup. Dropping the newest row could silently promote a previous pass.
+// Keep v1 records for comparison, but never promote them to new evidence.
 export function scopeHistory(a: string[]): History {
-  if (a.length < 4 || a.length > 40 || a[0] !== version || !['pending', 'saved'].includes(a[1])
+  const width = a[0] === 'scope-v1' ? 7 : 9;
+  if (a.length < 4 || a.length > 40 || !['scope-v1', version].includes(a[0]) || !['pending', 'saved'].includes(a[1])
     || !/^[012]$/.test(a[2]) || !/^[012]$/.test(a[3])
     || a.length !== 4 + width * (+a[2] + +a[3])
     || !a.every(v => typeof v === 'string' && v.length <= 400)) return empty();
@@ -79,14 +106,16 @@ export function pendingScope(a: string[], spec: ProductSpec) {
 
 export function saveScopeRecord(
   a: string[], spec: ProductSpec, result: ScopeResult, source: Source,
-  diagnosis: string, retest: string,
+  diagnosis: string, retest: string, capture: ScopeCapture = unknownCapture,
 ) {
-  if (source === 'declared' && (!spec.ready || !spec.board.trim())) return a;
+  if (result.specKey !== spec.key || (source === 'declared' && (result.sample || !spec.ready || !spec.board.trim()))) return a;
   const h = scopeHistory(a);
   const previous = h[source][0];
+  const stamp = Math.max(Date.now(), previous ? Date.parse(previous.date) + 1 : 0);
+  if (!Number.isFinite(new Date(stamp).getTime())) return a;
   const record: ScopeRecord = {
     ...result, source, key: spec.key, board: spec.ready ? spec.board : '参考设计',
-    date: new Date().toISOString(), diagnosis: diagnosis.trim(), retest: retest.trim(),
+    capture, date: new Date(stamp).toISOString(), diagnosis: diagnosis.trim(), retest: retest.trim(),
   };
   h[source] = previous?.key === spec.key ? [record, previous] : [record];
   if (source === 'declared') h.pending = false;
@@ -105,7 +134,16 @@ export function scopeVerdict(r: ScopeRecord, spec: ProductSpec) {
   if (r.key !== spec.key || (r.source === 'declared' &&
     (!spec.ready || !spec.board.trim() || spec.board.toUpperCase() !== r.board.toUpperCase()))) return '方案已变更';
   const issues = checkScopeMetrics(r, spec);
-  return issues.length ? issues.map(i => scopeIssues[i]).join('、') : '限值内';
+  return issues.length ? issues.map(i => scopeIssues[i]).join('、') : r.capture ? '限值内' : '旧版记录待复核';
+}
+
+// The record's revision and monotonic capture timestamp identify the assessed
+// submission. A sample never replaces that identity or resolves a pending retest.
+export function scopeEvidenceKey(a: string[], spec: ProductSpec): string {
+  const h = scopeHistory(a);
+  const r = h.declared[0];
+  if (!r || h.pending || scopeVerdict(r, spec) !== '限值内') return '';
+  return [version, r.key, r.date, r.count, r.baselineV, r.finalV, r.peakV, r.riseUs, r.settleUs].join('|');
 }
 
 export function scopeStatus(a: string[], spec: ProductSpec) {
@@ -113,12 +151,17 @@ export function scopeStatus(a: string[], spec: ProductSpec) {
   const current = h.declared[0];
   const practiced = !!(current || h.sample[0]);
   const verdict = current && scopeVerdict(current, spec);
-  const measured = !!current && !h.pending && verdict !== '方案已变更';
+  const pending = !!current && verdict !== '方案已变更' && h.pending;
+  // Starting a retest suspends a pass. It cannot erase known out-of-limit measurements.
+  const failed = !!current && verdict !== '方案已变更' && verdict !== '旧版记录待复核' && verdict !== '限值内';
+  const measured = failed || (!pending && verdict === '限值内');
   const passed = measured && verdict === '限值内';
   const summary = !practiced ? a.length ? '记录无效，需重新导入' : '待导入波形'
     : !current ? '已完成样例分析 · 待实测'
     : verdict === '方案已变更' ? '方案已变更 · 需重新实测'
-    : h.pending ? '复测待保存 · 旧记录仅供对照'
+    : failed ? '实测超差 · ' + verdict + (pending ? ' · 复测待保存' : '')
+    : verdict === '旧版记录待复核' ? '旧版记录待复核 · 需重新导入波形'
+    : pending ? '复测待保存 · 旧记录仅供对照'
     : passed ? '实测通过 · 学员自述'
     : '实测超差 · ' + verdict;
   const report = [
@@ -128,9 +171,9 @@ export function scopeStatus(a: string[], spec: ProductSpec) {
       [r.source === 'sample' ? '教学样例' : '学员声明实测', i ? '上次' : '最近', r.board, r.key, r.date, scopeVerdict(r, spec)].join(' · '),
       r.count + ' 点，基线 ' + fmt(r.baselineV) + ' V，终值 ' + fmt(r.finalV) + ' V，峰值 ' + fmt(r.peakV) +
         ' V，上升 ' + fmt(r.riseUs, 2) + ' µs，过冲 ' + fmt(r.overshootPct, 2) + '%，建立 ' + fmt(r.settleUs, 2) + ' µs',
-      '诊断　' + r.diagnosis, '复测　' + r.retest,
+      scopeCaptureText(r), '诊断　' + r.diagnosis, '复测　' + r.retest,
       ...(!i && rows[1] ? [scopeComparison(r, rows[1])] : []),
     ])),
   ].join('\n');
-  return { practiced, measured, passed, summary, report };
+  return { practiced, measured, passed, pending, summary, report };
 }

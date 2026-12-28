@@ -12,6 +12,8 @@ export type VoltageUnit = keyof typeof voltageScale;
 export const SCOPE_LIMITS = {
   baselinePct: 2, finalPct: 2, minFinalV: 2.9, maxFinalV: 3.1,
   risePct: 20, overshootPct: 5, settleTau: 5, bandPct: 2,
+  // Observation gates for this exercise. These are not universal scope standards.
+  minEdgePoints: 5, minHoldPoints: 5, minHoldTau: 0.5, maxGapTau: 0.5,
 } as const;
 
 export interface ScopeSelection {
@@ -33,7 +35,19 @@ export interface ScopeTable {
 export type ScopeIssue = 'offset' | 'gain' | 'fast' | 'slow' | 'overshoot' | 'settle';
 type Point = [number, number];
 
+// Retain a bounded chart preview for diagnosis without exposing a grade or a
+// savable ScopeResult for an incomplete acquisition.
+export class ScopeObservationError extends Error {
+  readonly points: Point[];
+  constructor(message: string, raw: Point[], readonly highlight: Point[]) {
+    super(message);
+    this.points = downsample(raw);
+  }
+}
+
 export interface ScopeResult {
+  sample: boolean;
+  specKey: string;
   /** Plot only. All times except riseUs and settleUs use the CSV time origin. */
   points: Point[];
   model: Point[];
@@ -144,7 +158,7 @@ export function parseScopeCsv(text: string): ScopeTable {
     throw new Error('波形文件为空、含二进制字节或乱码，请导出 UTF-8 纯文本 CSV。');
   }
   const rawLines = clean.split(/\r\n?|\n/);
-  const sample = rawLines.slice(0, 12).some(line => line.includes(sampleTag));
+  const sample = clean.includes(sampleTag);
 
   // Detect separator from first numeric-looking lines
   const nonEmpty = rawLines
@@ -187,7 +201,12 @@ export function parseScopeCsv(text: string): ScopeTable {
   let maxCols = 0;
   for (let i = dataStart; i < nonEmpty.length; i++) {
     const cells = splitDelimited(nonEmpty[i].line, sep);
-    if (cells.length < 2 || cells.filter(isNumCell).length < 2) continue;
+    if (cells.length < 2 || cells.filter(isNumCell).length < 2) {
+      if (cells.some(isNumCell)) {
+        throw new Error(`第 ${nonEmpty[i].lineNo} 行采样数据不完整。请确认没有缺失时间戳、电压读数或过载标记，再重新导出。`);
+      }
+      continue;
+    }
     rows.push(cells);
     if (cells.length > maxCols) maxCols = cells.length;
     if (rows.length > maxSamples) {
@@ -301,10 +320,12 @@ export function analyzeScope(table: ScopeTable, spec: ProductSpec, sel: ScopeSel
   for (const row of table.rows) {
     const ts = row[tCol];
     const vs = row[vCol];
-    if (ts === undefined || vs === undefined || !isNumCell(ts) || !isNumCell(vs)) continue;
+    if (ts === undefined || vs === undefined || !isNumCell(ts) || !isNumCell(vs)) {
+      throw new Error('所选时间列或电压列存在无效读数，无法判断波形是否连续。请更换通道或重采。');
+    }
     const t = Number(ts) * tMul;
     const v = Number(vs) * vMul;
-    if (!Number.isFinite(t) || !Number.isFinite(v)) continue;
+    if (!Number.isFinite(t) || !Number.isFinite(v)) throw new Error('采样读数超出范围，请检查时间和电压单位。');
     if (raw.length && t <= raw[raw.length - 1][0]) {
       throw new Error('时间列必须严格单调递增，请检查是否选错列或包含重复/回退时间戳。');
     }
@@ -356,6 +377,24 @@ export function analyzeScope(table: ScopeTable, spec: ProductSpec, sel: ScopeSel
   }
   const t0Us = raw[t0Idx][0];
 
+  // Only actual measurements count. A long interpolation interval can cross both
+  // thresholds and still happen to match the predicted rise time exactly.
+  const limits = SCOPE_LIMITS;
+  const edgePoints = raw.slice(c10.idx, c90.idx).filter(([, v]) => v >= v10 && v < v90).length;
+  if (edgePoints < limits.minEdgePoints) {
+    throw new ScopeObservationError(`上升沿采样不足。10% 至 90% 之间仅有 ${edgePoints} 个有效点，本练习至少需要 ${limits.minEdgePoints} 点。请提高采样率后重新采集，不能用插值代替实测。`,
+      raw, [raw[c10.idx - 1], raw[c90.idx]]);
+  }
+  if (t0Idx < 4) throw new Error('阶跃前基线数据不足，请增加预触发长度，至少保留 5 个基线采样点。');
+  const maxGapUs = spec.tauUs * limits.maxGapTau;
+  for (let i = t0Idx + 1; i < raw.length; i++) {
+    const gap = raw[i][0] - raw[i - 1][0];
+    if (gap > maxGapUs || (i <= c90.idx && gap > riseUs / 4)) {
+      throw new ScopeObservationError(`采样间隔过大（${gap.toFixed(2)} µs），无法确认波形连续。请保留完整采样，起跳后间隔不超过 0.5τ，上升沿内还应不超过上升时间的 1/4。`,
+        raw, [raw[i - 1], raw[i]]);
+    }
+  }
+
   // Peak after step onset (ensure >= finalV to stay consistent with overshoot formula)
   let peakV = finalV;
   for (let i = t0Idx; i < raw.length; i++) {
@@ -372,16 +411,21 @@ export function analyzeScope(table: ScopeTable, spec: ProductSpec, sel: ScopeSel
       break;
     }
   }
-  let tSettle = raw[Math.min(raw.length - 1, lastOut + 1)][0];
-  if (lastOut < raw.length - 1) {
-    const [ta, va] = raw[lastOut];
-    const [tb, vb] = raw[lastOut + 1];
-    const da = Math.abs(va - finalV);
-    const db = Math.abs(vb - finalV);
-    if (da > band && db <= band && da > db) {
-      tSettle = ta + ((da - band) / (da - db)) * (tb - ta);
-    }
+  const [endTime, endV] = raw[raw.length - 1];
+  if (lastOut === raw.length - 1) {
+    throw new ScopeObservationError(`记录结束时仍未建立。末点 ${endV.toFixed(3)} V 已超出 2% 误差带（${(finalV - band).toFixed(3)}–${(finalV + band).toFixed(3)} V），请延长采集窗口并复查末端跌落或振铃。`,
+      raw, [raw[lastOut]]);
   }
+  const [ta, va] = raw[lastOut];
+  const [tb, vb] = raw[lastOut + 1];
+  if (raw.length - lastOut - 1 < limits.minHoldPoints || endTime - tb < limits.minHoldTau * spec.tauUs) {
+    throw new ScopeObservationError(`回到 2% 误差带后观察时间不足。请延长采集，带内需连续记录至少 ${limits.minHoldPoints} 点并保持至少 0.5τ（${(limits.minHoldTau * spec.tauUs).toFixed(1)} µs）。`,
+      raw, [raw[lastOut], raw[raw.length - 1]]);
+  }
+  // Interpolate the boundary actually crossed, even if the next point has
+  // passed the centre of the band.
+  const boundary = finalV + Math.sign(va - finalV) * band;
+  const tSettle = ta + (boundary - va) / (vb - va) * (tb - ta);
   const settleUs = Math.max(1e-3, tSettle - t0Us);
 
   const metrics: ScopeMetrics = { baselineV, finalV, peakV, riseUs, overshootPct, settleUs };
@@ -395,6 +439,8 @@ export function analyzeScope(table: ScopeTable, spec: ProductSpec, sel: ScopeSel
   });
 
   return {
+    sample: table.sample,
+    specKey: spec.key,
     points,
     model,
     count: raw.length,

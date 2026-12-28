@@ -292,6 +292,16 @@ export function parseBoardHistory(history: string[]): BoardRevisionRecord[] {
 
 // Only strip an explicit revision suffix. Digits or letters in a board ID
 // (e.g. CTRL-1 and CTRL-2) must never be interpreted as revision numbers.
+// Cross-revision history intentionally uses sameBoard. Acceptance requires an
+// explicit revision on both sides, including any suffix such as B1 or B.2.
+export function sameBoardRevision(a: string, b: string): boolean {
+  const key = (name: string) => {
+    const match = /^(.+?)\s+REV[. _-]*([A-Z0-9]+(?:\.[A-Z0-9]+)*)$/.exec(name.trim().replace(/\s+/g, ' ').toUpperCase());
+    return match ? match[1] + '/' + match[2] : '';
+  };
+  return !!key(a) && key(a) === key(b);
+}
+
 export function sameBoard(a: string, b: string) {
   const id = (code: string) => code.trim().replace(/\s+rev(?:[.\s_-]+[a-z0-9.]+|[a-z]\d*|[0-9.]+)$/i, '').trim().toUpperCase();
   return Boolean(id(a)) && id(a) === id(b);

@@ -1,12 +1,13 @@
 import { CheckCircle2, Cpu, Download, Layers } from 'lucide-react';
 import type { ProductSpec } from '../data/productSpec';
 import {
-  BOARD_AFE_PARTS,
   BOARD_TEST_POINTS,
   PRODUCT_CHECKS,
   productBoardState,
   productDeliverableText,
 } from '../data/productBoard';
+import { AfePath, AfeFaultLab } from './AfeTraining';
+import { faultProgress } from '../data/afeFault';
 import { downloadRecord, fmt } from '../data/studio';
 
 function BoardZoneMap({ spec }: { spec: ProductSpec }) {
@@ -60,10 +61,10 @@ function BoardZoneMap({ spec }: { spec: ProductSpec }) {
         {/* Signal flow boxes */}
         {[
           { x: 40, w: 62, t1: 'J_AIN', t2: 'D_AIN' },
-          { x: 118, w: 68, t1: `R1 ${spec.r1}k`, t2: 'TP_VIN' },
-          { x: 202, w: 72, t1: `R2 ${spec.r2}k`, t2: `C1 ${spec.c1}nF` },
+          { x: 118, w: 68, t1: `R1 ${fmt(spec.r1, 2)}k`, t2: 'TP_VIN' },
+          { x: 202, w: 72, t1: `R2 ${fmt(spec.r2, 2)}k`, t2: `C1 ${fmt(spec.c1, 2)}nF` },
           { x: 290, w: 72, t1: 'U_BUF', t2: 'TP_SENSE' },
-          { x: 376, w: 62, t1: '49.9Ω', t2: '1nF→PA0' },
+          { x: 376, w: 62, t1: '49.9Ω', t2: 'PA0 · 1nF' },
         ].map((b, idx, arr) => (
           <g key={b.t1}>
             <rect x={b.x} y="182" width={b.w} height="44" rx="5" fill="#0b1420" stroke="#34d399" />
@@ -88,6 +89,8 @@ function BoardZoneMap({ spec }: { spec: ProductSpec }) {
 export function ProductBoard({
   spec,
   answers,
+  faultAnswers,
+  saveFault,
   save,
   openLevel2,
   goDesign,
@@ -97,6 +100,8 @@ export function ProductBoard({
 }: {
   spec: ProductSpec;
   answers: string[];
+  faultAnswers: string[];
+  saveFault: (next: string[]) => void;
   save: (next: string[]) => void;
   openLevel2: () => void;
   goDesign: () => void;
@@ -135,7 +140,7 @@ export function ProductBoard({
             <button
               type="button"
               className="btn btn-sm"
-              onClick={() => downloadRecord('HW-4L-AFE-交付包', productDeliverableText(answers, spec))}
+              onClick={() => downloadRecord('HW-4L-AFE-交付包', [productDeliverableText(answers, spec), faultProgress(faultAnswers).text].join('\n\n'))}
             >
               <Download size={14} /> 导出整板交付清单
             </button>
@@ -164,44 +169,12 @@ export function ProductBoard({
 
         <BoardZoneMap spec={spec} />
 
-        <div className="stack-sm">
-          <h3>01　关键器件 BOM 选型依据与删件/改值/失效判别表</h3>
-          <div className="st-table">
-            <table aria-label="0-15V 采集通道关键器件 BOM 与失效判别表">
-              <thead>
-                <tr>
-                  <th>位号 / 封装</th>
-                  <th>规格值</th>
-                  <th>选型依据</th>
-                  <th>删件 / 改值后果</th>
-                  <th>实板失效判别</th>
-                </tr>
-              </thead>
-              <tbody>
-                {BOARD_AFE_PARTS.map(p => (
-                  <tr key={p.ref}>
-                    <td style={{ textAlign: 'left' }}>
-                      <strong>{p.ref}</strong>
-                      <div style={{ fontSize: '12px', color: 'var(--muted)' }}>{p.name} · {p.pkg}</div>
-                    </td>
-                    <td className="mono" style={{ fontSize: '12.5px' }}>{p.value(spec)}</td>
-                    <td style={{ textAlign: 'left', fontSize: '12.5px' }}>{p.selectionBasis}</td>
-                    <td style={{ textAlign: 'left', fontSize: '12.5px' }}>
-                      <div><b>删件：</b>{p.ifRemoved}</div>
-                      <div><b>改值：</b>{p.ifChanged}</div>
-                    </td>
-                    <td style={{ textAlign: 'left', fontSize: '12.5px' }}>{p.faultCheck}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
+        <AfePath key={spec.key} spec={spec} />
 
         <div className="stack-sm">
           <h3>02　上电调试与示波器测点验收表</h3>
           <div className="st-table">
-            <table aria-label="实板测点验收表">
+            <table className="afe-testpoints" aria-label="实板测点验收表">
               <thead>
                 <tr>
                   <th>测点</th>
@@ -215,10 +188,10 @@ export function ProductBoard({
                 {BOARD_TEST_POINTS.map(tp => (
                   <tr key={tp.tp}>
                     <td className="mono"><strong>{tp.tp}</strong></td>
-                    <td className="mono" style={{ fontSize: '12.5px' }}>{tp.net} / {tp.refGnd}</td>
-                    <td style={{ textAlign: 'left', fontSize: '13px' }}>{tp.expected(spec)}</td>
-                    <td style={{ textAlign: 'left', fontSize: '12.5px' }}>{tp.tool}</td>
-                    <td style={{ textAlign: 'left', fontSize: '12.5px' }}>{tp.purpose}</td>
+                    <td data-title="网络及参考地" className="mono" style={{ fontSize: '12.5px' }}>{tp.net} / {tp.refGnd}</td>
+                    <td data-title="预期读数" style={{ textAlign: 'left', fontSize: '13px' }}>{tp.expected(spec)}</td>
+                    <td data-title="测量方法" style={{ textAlign: 'left', fontSize: '12.5px' }}>{tp.tool}</td>
+                    <td data-title="排障目的" style={{ textAlign: 'left', fontSize: '12.5px' }}>{tp.purpose}</td>
                   </tr>
                 ))}
               </tbody>
@@ -226,8 +199,10 @@ export function ProductBoard({
           </div>
         </div>
 
+        <AfeFaultLab answers={faultAnswers} save={saveFault} />
+
         <div className="stack-sm">
-          <h3>03　整板设计独立自检（5 项硬件机制 + 交付说明）</h3>
+          <h3>04　整板设计独立自检（5 项硬件机制 + 交付说明）</h3>
           {st.fresh && (
             <div className="callout callout-amber">
               检测到 Rev B 参数或板卡号已更新，请重新核对并提交与新参数对应的整板说明。
@@ -283,7 +258,7 @@ export function ProductBoard({
               <textarea
                 rows={3}
                 maxLength={400}
-                placeholder="写出冷态阻值复核顺序、限流值及 TP_SENSE/TP_BUF 合格线"
+                placeholder="写出冷态阻值复核顺序、限流值及 TP_SENSE、TP_AMP、TP_ADC 合格线"
                 value={st.benchNote}
                 onChange={e => save(st.update(8, e.target.value))}
               />

@@ -1,7 +1,7 @@
-import { evidenceStatus, sameBoard } from './boardEvidence';
+import { evidenceStatus, sameBoardRevision } from './boardEvidence';
 import { productBoardState } from './productBoard';
 import type { ProductSpec } from './productSpec';
-import { scopeStatus } from './scopeRecord';
+import { scopeEvidenceKey, scopeStatus } from './scopeRecord';
 import { assessDesign, assessTradeoff, fmt, put, writeup } from './studio';
 
 export interface ReviewGateQuestion {
@@ -19,24 +19,24 @@ export const REVIEW_CHECKLIST: ReviewGateQuestion[] = [
     dimension: 'BOM 成本与二供可替代性',
     prompt: 'Rev B 从直采改为「分压 + 1× RRIO 缓冲」后，面向批量生产最稳妥的 BOM 选型策略是？',
     options: [
-      '选通用 SOT23-5 脚位兼容的工业级 RRIO 运放（预留 2 家二供料号），R1/R2 选 E96 1% 低温漂薄膜，C1 保留 C0G/NP0',
+      '按完整料号核对主备运放的脚位、共模、摆幅、功耗、失调和温漂，R1/R2 选 1% 低温漂薄膜，C1 保留 C0G/NP0',
       '为了省几毛钱把 C1 改回 Y5V 10 nF，运放选单源冷门封装以降低贴片种类',
       '直接去掉 U_BUF 去耦电容 C_BUF 和 R_ISO，把板面空位留给丝印',
     ],
     expected: 0,
-    why: '通用 SOT23-5 脚位兼容 RRIO 运放（如 OPA376 / MCP6001 / TP2271 级）兼顾成本、二供与交付安全；C0G/NP0 10 nF 成本极低却能消除全温直流偏压漂移。',
+    why: 'OPA376 与 MCP6001 仅作候选。前者需复核静态电流，后者需复核失调。封装相同也须核对引脚，在 3.3 V 供电、接近 3 V 输出和目标温度下验证摆幅、精度、功耗和容性驱动。可在「手册选型」逐项核算。',
   },
   {
     id: 'rv-wcca',
     dimension: 'WCCA 最坏容差与 12 位建立',
     prompt: '为什么高级工程师在设计评审中拒绝只看「25 °C 标称分压 3.000 V」和「t90 ≤ 460 µs」就签字放行？',
     options: [
-      '因为 1% 电阻极端同向叠加、85 °C 漏电与运放失调会同步吃掉精度，且 t90 仍残留 10% 误差（远超 12 位 0.5 LSB 的 0.012%）',
+      'R1 偏高而 R2 偏低时分压最低，还需核对高温漏电与失调。t90 仍残留阶跃幅度的 10%，满量程阶跃下远超 12 位半 LSB',
       '因为示波器无法测量直流电压，只能看交流纹波',
       '因为分压电阻阻值越大，RC 时间常数越小',
     ],
     expected: 0,
-    why: 'WCCA 必须按最坏角点同向叠加电阻公差、高温最大漏电与运放失调；动态采集须区分外部一阶建立与 12 位半 LSB 所需时间（约 9·τ）。',
+    why: '两臂等比例变化不改变分压比。输出最低取 R1 高、R2 低，最高反之。分压电流最大取两臂都低。分别计入高温漏电与失调的最坏方向。满量程一阶响应进入 12 位半 LSB 约需 9τ。',
   },
   {
     id: 'rv-derating',
@@ -44,7 +44,7 @@ export const REVIEW_CHECKLIST: ReviewGateQuestion[] = [
     prompt: '在 −40~+85 °C 工业温宽下，对本采集通道器件降额表述最准确的是？',
     options: [
       '所有元件只核对 25 °C 额定值即可，工业温宽不会影响漏电与耐压',
-      'R1 选 0805 保证脉冲耐压与爬电，C1 选 50 V C0G 降额充分，D_AIN 选 VRWM=18 V 留出 15 V 满量程余量并复核 85 °C 反向漏电',
+      'R1 选型须按手册核对脉冲耐压并按布局复核爬电距离，C1 选 50 V C0G 降额充分，D_AIN 选 VRWM=18 V 留出 15 V 满量程余量并复核 85 °C 反向漏电',
       '把 TVS 选为 VRWM=12 V 以获得更低钳位电压，15 V 正常工作时漏电可以忽略',
     ],
     expected: 1,
@@ -81,9 +81,9 @@ export const REVIEW_VERDICT_META: Record<
     summary: '检测到未闭环硬阻塞项（如 Rev B 未过、网表严重错误、非零/未知 DRC、实测波形超差或评审项未通过），禁止进入试产放行。',
   },
   conditional: {
-    label: '有条件试产 · 待补齐同板实测/复验闭环',
+    label: '待复核 · 暂不进入试产评审',
     tone: 'amber',
-    summary: '设计与评审说明无活跃阻塞项，但尚缺同板 Cadence 零缺陷复验或真实示波器实测通过记录，仅可限范围打样摸底，禁止批量放行。',
+    summary: '请核对板卡版本、工程复验、实测记录和本轮评审，补足证据并重新提交。',
   },
   approved_pvt: {
     label: '准予进入 PVT 试产评审（站内证据齐备）',
@@ -144,14 +144,14 @@ export function buildRevDeltaRows(spec: ProductSpec, designA: string[], designB:
     {
       item: '静态电流与功耗',
       revA: Number.isFinite(a.current) ? `分压上界 ${fmt(a.current, 1)} µA` : '≤ 180 µA 预算',
-      revB: `分压上界 ${Number.isFinite(b.current) ? fmt(b.current, 1) : '151.5'} µA + 运放静态 50~200 µA`,
+      revB: `分压上界 ${Number.isFinite(b.current) ? fmt(b.current, 1) : '151.5'} µA + 运放静态电流须按料号核算`,
       impact: '分压支路满足 ≤ 180 µA 指标；评审须单独把运放静态功耗计入 +3V3_ANA 整板预算。',
     },
     {
       item: 'WCCA 满量程最坏输出窗',
       revA: Number.isFinite(a.low) ? `${fmt(a.low, 3)} ～ ${fmt(a.high, 3)} V` : '目标 2.90–3.10 V',
       revB: Number.isFinite(b.low) ? `${fmt(b.low, 3)} ～ ${fmt(b.high, 3)} V` : '参考 2.948 ～ 3.053 V',
-      impact: '缓冲级将高阻侧漏电从 1 µA 降至 0.1 µA，明显拓宽高温 85 °C 裕度。',
+      impact: '缓冲方案假定漏电上限 0.1 µA、失调 ±3 mV。需按具体料号与工作点验证高温误差。',
     },
     {
       item: 'EMC / 降额与版图风险',
@@ -162,56 +162,58 @@ export function buildRevDeltaRows(spec: ProductSpec, designA: string[], designB:
   ];
 }
 
-// Stored in studio50-review (14 slots, each <= 400 chars):
-// [0] spec.key
-// [1..4] checklist answers ('0'|'1'|'2'|'')
-// [5] rejectSchemeA (>=12 chars)
-// [6] rejectSchemeC (>=12 chars)
-// [7] costDeratingNote (>=12 chars)
-// [8] emcNote (>=12 chars)
-// [9] openIssues (>=12 chars)
-// [10] owner (>=2 chars)
-// [11] releaseGate (>=12 chars)
-// [12] 'submitted' | ''
-// [13] timestamp ISO | ''
+// Stored in studio50-review. The first 14 fields keep v53 drafts readable.
+// [0] spec.key; [1..4] answers; [5..11] rationale, risk, owner and gate;
+// [12..13] submitted flag and date; [14..19] risk state, priority, due,
+// proof, reviewer, confirmation; [20] measured capture identity;
+// [21..30] board receipt and [31..39] product answers without the spec key.
+// No raw files or config enter the backup. Limit: 40 fields of 400 chars.
+const width = 40;
+const validDue = (due: string) => /^\d{4}-\d\d-\d\d$/.test(due) &&
+  Number.isFinite(Date.parse(due)) && new Date(due).toISOString().slice(0, 10) === due;
+
 export function computeDesignReview(input: DesignReviewInput) {
   const { spec, designA, designB, tradeoff, productRaw, boardRaw, scopeRaw, reviewRaw } = input;
-  const fresh = Boolean(reviewRaw[0]) && reviewRaw[0] !== spec.key;
+  const fresh = reviewRaw.length > 0 && (!reviewRaw[0] || reviewRaw[0] !== spec.key);
   const a = fresh ? [] : reviewRaw;
-
   const chosen = [0, 1, 2, 3].map(i => a[1 + i] ?? '');
   const marks = REVIEW_CHECKLIST.map((q, i) => chosen[i] === String(q.expected));
-  const rejectSchemeA = a[5] ?? '';
-  const rejectSchemeC = a[6] ?? '';
-  const costDeratingNote = a[7] ?? '';
-  const emcNote = a[8] ?? '';
-  const openIssues = a[9] ?? '';
-  const owner = a[10] ?? '';
-  const releaseGate = a[11] ?? '';
-  const submitted = a[12] === 'submitted';
-  const submittedAt = a[13] ?? '';
-
-  const notesComplete =
-    writeup(rejectSchemeA) &&
-    writeup(rejectSchemeC) &&
-    writeup(costDeratingNote) &&
-    writeup(emcNote) &&
-    writeup(openIssues) &&
-    owner.trim().length >= 2 &&
-    writeup(releaseGate);
-
-  const formReady = chosen.every(v => v !== '') && notesComplete;
-  const formPassed = submitted && formReady && marks.every(Boolean);
+  const [rejectSchemeA, rejectSchemeC, costDeratingNote, emcNote, openIssues, owner, releaseGate] =
+    Array.from({length: 7}, (_, i) => a[5 + i] ?? '');
 
   const b = assessDesign(designB, 'B');
   const tf = assessTradeoff(tradeoff);
   const product = productBoardState(productRaw, spec);
   const board = evidenceStatus(boardRaw);
   const boardNameSaved = (boardRaw[0] ?? '').trim();
-  const boardMatches = board.complete && Boolean(spec.board) && sameBoard(boardNameSaved, spec.board);
+  const boardMatches = board.complete && sameBoardRevision(boardNameSaved, spec.board) &&
+    !/\srev[. _-]*a(?:\d|\.|$)/i.test(spec.board.trim());
   const boardVerifiedSame = board.verifiedPass && boardMatches;
   const scope = scopeStatus(scopeRaw, spec);
   const scopeFailed = scope.measured && !scope.passed;
+  const capture = scopeEvidenceKey(scopeRaw, spec);
+  const evidence = [capture, ...Array.from({length: 10}, (_, i) => boardRaw[i] ?? ''),
+    ...Array.from({length: 9}, (_, i) => productRaw[i + 1] ?? '')];
+  const submitted = a[12] === 'submitted';
+  const evidenceChanged = a.length !== width || evidence.some((v, i) => v !== a[20 + i]);
+  const stale = submitted && (evidenceChanged || !Number.isFinite(Date.parse(a[13])));
+  const submittedAt = submitted && !stale ? a[13] : '';
+
+  const risk = a[14] ?? '';
+  const severity = a[15] ?? '';
+  const due = a[16] ?? '';
+  const proof = a[17] ?? '';
+  const reviewer = a[18] ?? '';
+  const confirmed = a[19] === 'verified' && !evidenceChanged;
+  const tracked = risk === 'open' || risk === 'closed';
+  const assigned = (severity === 'critical' || severity === 'major') && validDue(due) && owner.trim().length >= 2;
+  const closureReady = assigned && writeup(proof) && proof.trim() !== openIssues.trim() && reviewer.trim().length >= 2;
+  const riskBlocked = tracked && !(risk === 'closed' && closureReady && confirmed);
+  const notesComplete = [rejectSchemeA, rejectSchemeC, costDeratingNote, emcNote, openIssues, releaseGate]
+    .every(writeup) && owner.trim().length >= 2;
+  const formReady = chosen.every(v => v !== '') && notesComplete &&
+    (risk === 'clear' || (risk === 'open' && assigned) || (risk === 'closed' && closureReady && confirmed));
+  const formPassed = submitted && !stale && formReady && !riskBlocked && marks.every(Boolean);
 
   const pillars: ReviewEvidencePillar[] = [
     {
@@ -247,7 +249,7 @@ export function computeDesignReview(input: DesignReviewInput) {
         : board.complete && !board.verifiedPass
           ? `存在阻塞项：${board.blockers.join('；')}`
           : board.complete && !boardMatches
-            ? `已验板卡「${boardNameSaved}」与当前评审板号「${spec.board || '未填'}」不一致，禁止跨板放行`
+            ? `已验板卡「${boardNameSaved}」与本轮「${spec.board || '未填'}」不匹配或缺有效版本。两侧须写同一板号及明确修订版，如 CTRL-MAIN Rev B`
             : '尚未提交同版原理图、OrCAD 网表与 Allegro DRC 复核',
       actionTab: 'board',
       actionLabel: '前往工程验收',
@@ -263,9 +265,11 @@ export function computeDesignReview(input: DesignReviewInput) {
     {
       id: 'form',
       title: '5. 六维设计评审（成本/降额/EMC/否决理由/放行门禁）',
-      status: formPassed ? 'pass' : submitted && !formPassed ? 'block' : 'pending',
+      status: formPassed ? 'pass' : riskBlocked || (submitted && !stale) ? 'block' : 'pending',
       detail: formPassed
         ? `4/4 评审核查通过，责任人：${owner.trim()}`
+        : riskBlocked ? '存在阻塞项，须完成整改复验并人工确认关闭'
+        : stale ? '旧评审或依据已变更，请核对后重新提交'
         : submitted
           ? `评审自检 ${marks.filter(Boolean).length}/4，请修正未通过项或补全说明`
           : '待完成 4 项评审核查与 6 项评审写明项并提交',
@@ -278,13 +282,15 @@ export function computeDesignReview(input: DesignReviewInput) {
   if (!spec.ready) hardBlockers.push('Rev B 缓冲方案、直采不可行性证明或有效板号未就绪');
   if (board.complete && !board.verifiedPass) hardBlockers.push(...board.blockers);
   if (scopeFailed) hardBlockers.push(`TP_SENSE 实测波形超差（${scope.summary}），必须整改复测`);
-  if (submitted && !formPassed) hardBlockers.push('设计评审自检题未全部通过或评审写明项不完整');
+  if (riskBlocked) hardBlockers.push('尚有阻塞项未关闭，须提供整改证据并人工复核');
+  if (submitted && !stale && (!formReady || !marks.every(Boolean))) hardBlockers.push('设计评审自检题未全部通过或评审写明项不完整');
 
   const pendingItems: string[] = [];
   if (!product.passed) pendingItems.push('四层工业控制板整板核对（5/5）未完成');
   if (!board.complete) pendingItems.push('同板 Cadence 原理图、网表与 Allegro DRC 尚未提交');
-  else if (!boardMatches) pendingItems.push(`工程验收板卡「${boardNameSaved}」与当前板号「${spec.board || '未填'}」不一致`);
+  else if (!boardMatches) pendingItems.push(`工程验收板卡「${boardNameSaved}」与当前板号「${spec.board || '未填'}」不一致或缺少有效修订版（Rev B 方案须用 Rev B 或后续版）`);
   if (!scope.passed && !scopeFailed) pendingItems.push(`尚缺同板真实示波器实测通过记录（当前：${scope.summary}）`);
+  if (stale) pendingItems.push('旧版评审或所依据的记录已变化，须重新核对并提交');
   if (!submitted) pendingItems.push('尚未提交本轮高级工程师设计评审结论');
 
   let verdict: ReviewVerdict;
@@ -298,27 +304,34 @@ export function computeDesignReview(input: DesignReviewInput) {
     verdict = 'approved_pvt';
   }
 
-  const update = (slot: number, value: string): string[] => {
-    const base = fresh ? Array(14).fill('') : Array.from({ length: 14 }, (_, k) => a[k] ?? '');
+  const draft = () => {
+    const base = Array.from({ length: width }, (_, k) => a[k] ?? '');
     base[0] = spec.key;
-    const next = put(base, slot, value, 14);
-    if (slot !== 12 && slot !== 13) {
-      next[12] = '';
-      next[13] = '';
-    }
+    if (evidenceChanged) base[19] = '';
+    base.splice(20, evidence.length, ...evidence);
+    return base;
+  };
+
+  const update = (slot: number, value: string): string[] => {
+    const next = put(draft(), slot, value, width);
+    next[12] = next[13] = '';
+    // An explicitly opened blocker cannot be erased by changing the selector.
+    if (slot === 14 && tracked && value !== 'closed' && value !== 'open') next[14] = risk;
+    if (slot === 9 && risk === 'clear') next[14] = '';
+    if (slot !== 19) next[19] = '';
     return next;
   };
 
   const submit = (): string[] => {
-    const base = fresh ? Array(14).fill('') : Array.from({ length: 14 }, (_, k) => a[k] ?? '');
-    base[0] = spec.key;
+    if (!formReady) return a;
+    const base = draft();
     base[12] = 'submitted';
     base[13] = new Date().toISOString();
     return base.map(v => v.slice(0, 400));
   };
 
   return {
-    fresh,
+    fresh, stale, risk, severity, due, proof, reviewer, tracked, closureReady, confirmed, riskBlocked,
     chosen,
     marks,
     score: marks.filter(Boolean).length,
@@ -369,7 +382,13 @@ export function designReviewReport(input: DesignReviewInput): string {
     '',
     '【四、遗留问题、责任人与放行条件】',
     `遗留问题：${rv.openIssues || '未填'}`,
+    `阻塞项：${rv.riskBlocked ? '未关闭' : rv.risk === 'closed' ? '已复验关闭' : rv.risk === 'clear' ? '已明确声明无阻塞' : '待核对'}`,
     `责任人：${rv.owner || '未填'}`,
+    ...(rv.tracked ? [
+      `等级：${rv.severity === 'critical' ? '严重' : rv.severity === 'major' ? '主要' : '待定'}，整改期限：${rv.due || '未填'}`,
+      `整改与复验凭证：${rv.proof || '未填'}，复核人：${rv.reviewer || '未填'}`,
+    ] : []),
+    `本轮工程报告提交时间：${input.boardRaw[9] || '未提交'}，实测标识：${scopeEvidenceKey(input.scopeRaw, spec) || '无当前通过记录'}`,
     `明确放行条件：${rv.releaseGate || '未填'}`,
   ].join('\n');
 }

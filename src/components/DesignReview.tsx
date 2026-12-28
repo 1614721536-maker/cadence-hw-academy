@@ -35,6 +35,16 @@ export function DesignReview({
     '请站在严格硬件总监/主任工程师的立场审查这份评审纪要：重点挑出其中最薄弱的一个论据（例如 85 °C 漏电边界、二供替代、EMC 泄放或放行条件不够量化），提出 1 个尖锐的工程追问，要求我补充量化依据，不要替我补写答案。',
   ].join('\n');
 
+  const readyHint = !rv.chosen.every(Boolean)
+    ? '请先完成上方 4 项评审判断。'
+    : !rv.risk
+      ? '请在下方明确勾选“无阻塞项 / 存在阻塞项 / 已复验关闭”状态声明后再提交。'
+      : rv.risk === 'open'
+        ? '登记未关闭阻塞项须同时选择风险等级、填写有效整改期限（YYYY-MM-DD）、责任人及全部 6 项说明（每项 ≥ 12 字）。'
+        : rv.risk === 'closed'
+          ? '关闭阻塞项须填齐风险等级、整改期限、独立整改与复验凭证（≥ 12 字且与问题描述不同）、复核人（≥ 2 字）并勾选确认关闭。'
+          : '请完成责任人（≥ 2 字）及全部 6 项说明（每项 ≥ 12 字）后再提交。';
+
   return (
     <div className="stack-md">
       <section className="card stack-md">
@@ -42,7 +52,7 @@ export function DesignReview({
           <div>
             <h2>高级工程师综合设计评审（Rev A → Rev B 放行门禁）</h2>
             <p className="text-muted" style={{ fontSize: '13.5px', marginTop: '4px' }}>
-              围绕同一块四层工业控制板，将 BOM 成本与二供、WCCA 容差、−40~+85 °C 降额、EMC/回流、否决备选方案理由、网表/DRC 复验与实测波形纳入统一放行门禁。
+              围绕同一块四层工业控制板，将 BOM 成本与二供、WCCA 容差、−40~+85 °C 降额、EMC/回流、否决备选方案理由、网表/DRC 复验、实测波形与阻塞项关闭凭证纳入统一放行门禁。
             </p>
           </div>
           <div className="flex-row flex-wrap" style={{ gap: '8px' }}>
@@ -85,6 +95,13 @@ export function DesignReview({
             </div>
           )}
         </div>
+
+        {rv.stale && (
+          <div className="callout callout-amber" role="alert">
+            <strong>评审依据已变更：</strong>
+            检测到当前绑定的工程验收报告、示波器实测或整板核对与上次提交时不一致（或为旧版评审记录），原有放行结论已暂停，请逐项核对并重新提交。
+          </div>
+        )}
 
         {/* 1. Same-board Rev A -> Rev B Delta Table */}
         <div className="stack-sm">
@@ -170,7 +187,7 @@ export function DesignReview({
                   </label>
                 ))}
               </div>
-              {rv.submitted && (
+              {rv.submitted && !rv.stale && (
                 <div className={`callout ${rv.marks[idx] ? 'callout-green' : 'callout-amber'}`} style={{ marginTop: '4px' }}>
                   <b>{rv.marks[idx] ? '审查通过' : '需修正'}：</b>{q.why}
                 </div>
@@ -231,7 +248,7 @@ export function DesignReview({
               <textarea
                 rows={3}
                 maxLength={400}
-                placeholder="列出尚未实板验证的项（如 85 °C 高低温箱漂移、IEC 61000-4-2 接触放电摸底）"
+                placeholder="列出尚未实板验证的项或存在的阻塞风险（如 85 °C 温漂、短路/过温等）"
                 value={rv.openIssues}
                 onChange={e => save(rv.update(9, e.target.value))}
               />
@@ -259,6 +276,122 @@ export function DesignReview({
             </label>
           </div>
 
+          {/* 5. Explicit Blocker Declaration & Closure Gate (slots 14..19) */}
+          <div className="st-block stack-sm" aria-label="阻塞项状态声明与关闭闭环">
+            <div className="st-bar">
+              <strong>05　阻塞项状态声明与整改关闭门禁</strong>
+              <span className={`badge ${rv.riskBlocked ? 'badge-accent' : rv.risk === 'clear' || rv.risk === 'closed' ? 'badge-green' : ''}`}>
+                {rv.risk === 'clear'
+                  ? '已声明无阻塞'
+                  : rv.risk === 'open'
+                    ? '存在未关闭阻塞（暂缓放行）'
+                    : rv.risk === 'closed'
+                      ? rv.confirmed && rv.closureReady
+                        ? '已复验确认关闭'
+                        : '待补齐关闭凭证与确认'
+                      : '待声明风险状态'}
+              </span>
+            </div>
+            <small>
+              遗留问题是否含严重/主要阻塞必须由工程师显式定级；一旦登记阻塞项，不可直接改回“无阻塞”，须经整改复验凭证与复核人确认关闭。
+            </small>
+
+            <div className="st-switch" role="group" aria-label="阻塞项状态选择">
+              <button
+                type="button"
+                className="btn btn-sm"
+                disabled={rv.tracked}
+                aria-pressed={rv.risk === 'clear'}
+                onClick={() => save(rv.update(14, 'clear'))}
+              >
+                无阻塞项（仅余非阻塞待测项）
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm"
+                aria-pressed={rv.risk === 'open'}
+                onClick={() => save(rv.update(14, 'open'))}
+              >
+                存在未关闭阻塞项（暂缓放行）
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm"
+                aria-pressed={rv.risk === 'closed'}
+                onClick={() => save(rv.update(14, 'closed'))}
+              >
+                阻塞项已整改并复验关闭
+              </button>
+            </div>
+
+            {rv.tracked && (
+              <div className="stack-sm" style={{ marginTop: '6px' }}>
+                <div className="st-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))' }}>
+                  <label className="st-field">
+                    阻塞等级
+                    <select
+                      aria-label="阻塞等级"
+                      value={rv.severity}
+                      onChange={e => save(rv.update(15, e.target.value))}
+                    >
+                      <option value="">请选择风险等级</option>
+                      <option value="critical">严重（CRITICAL · 短路/过温/功能失效）</option>
+                      <option value="major">主要（MAJOR · 裕量越界/EMC/合规缺口）</option>
+                    </select>
+                  </label>
+                  <label className="st-field">
+                    整改期限（YYYY-MM-DD）
+                    <input
+                      type="date"
+                      aria-label="整改期限"
+                      value={rv.due}
+                      onChange={e => save(rv.update(16, e.target.value))}
+                    />
+                  </label>
+                </div>
+
+                {rv.risk === 'closed' && (
+                  <div className="stack-sm">
+                    <div className="st-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))' }}>
+                      <label className="st-field">
+                        整改与复验凭证（≥ 12 字，须与遗留问题不同）
+                        <textarea
+                          rows={3}
+                          maxLength={400}
+                          placeholder="写明改板版本、重跑网表/DRC 结果、实测波形复测数据及对比结论"
+                          value={rv.proof}
+                          onChange={e => save(rv.update(17, e.target.value))}
+                        />
+                      </label>
+                      <label className="st-field">
+                        独立复核人（≥ 2 字）
+                        <input
+                          type="text"
+                          maxLength={80}
+                          placeholder="如 硬件主任工程师 · 李工"
+                          value={rv.reviewer}
+                          onChange={e => save(rv.update(18, e.target.value))}
+                        />
+                        <small>核对整改凭证并签字关闭阻塞项的复核人员</small>
+                      </label>
+                    </div>
+                    <label className="flex-row" style={{ gap: '8px', cursor: 'pointer', fontSize: '13.5px' }}>
+                      <input
+                        type="checkbox"
+                        checked={rv.confirmed}
+                        disabled={!rv.closureReady}
+                        onChange={e => save(rv.update(19, e.target.checked ? 'verified' : ''))}
+                      />
+                      <span>
+                        我已核对最新同版工程验收报告、示波器实测记录与整改凭证一致，确认关闭上述阻塞项（变更上游证据将自动撤销本确认）
+                      </span>
+                    </label>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
           <div className="st-bar">
             <div className="flex-row flex-wrap" style={{ gap: '8px' }}>
               <button
@@ -268,13 +401,13 @@ export function DesignReview({
                 onClick={() => save(rv.submit())}
               >
                 <ClipboardCheck size={15} />
-                {rv.submitted ? '重新提交评审结论' : '提交高级工程师设计评审'}
+                {rv.submitted && !rv.stale ? '重新提交评审结论' : '提交高级工程师设计评审'}
               </button>
               <button type="button" className="btn" onClick={() => preview(directorPrompt)}>
                 预览 AI 总监级评审追问
               </button>
             </div>
-            {!rv.formReady && <small>请完成 4 项评审判断、责任人及全部 6 项说明（每项不少于 12 字）后再提交</small>}
+            {!rv.formReady && <small>{readyHint}</small>}
           </div>
         </div>
       </section>

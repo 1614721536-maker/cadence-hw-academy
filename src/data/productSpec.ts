@@ -1,4 +1,5 @@
 import { assessDesign, assessTradeoff } from './studio';
+import { sameBoardRevision } from './boardEvidence';
 
 /** Nominal, unloaded divider. R in kΩ, C in nF, τ in µs. */
 export type ProductSpec = {
@@ -15,7 +16,11 @@ export type ProductSpec = {
 
 export const DEFAULT_BOARD = 'CTRL-MAIN Rev B';
 export const boardName = (raw: string) => raw.trim().replace(/\s+/g, ' ');
-export const validBoard = (value: string) => /^[\p{L}\d][\p{L}\d ._-]{1,39}$/u.test(boardName(value));
+export function validBoard(value: string) {
+  const name = boardName(value);
+  return /^[\p{L}\d][\p{L}\d ._-]{1,39}$/u.test(name) && sameBoardRevision(name, name)
+    && !/\srev[. _-]*a(?:[.\d].*)?$/i.test(name);
+}
 
 export function productSpec(boardInput: string, design: string[], proof: string[]): ProductSpec {
   const b = assessDesign(design, 'B');

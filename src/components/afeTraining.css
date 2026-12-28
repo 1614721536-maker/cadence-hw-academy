@@ -1,0 +1,30 @@
+ .afe-lab .afe-circuit {background:#0d1c2d;border:1px solid #314659;border-radius:var(--radius-md);overflow:auto;min-width:0;max-width:100%}
+.afe-lab .afe-circuit svg {display:block;width:100%;min-width:605px;max-width:875px;margin:auto}
+.afe-lab {font-size:14px;min-width:0}
+.afe-lab .afe-route,.afe-hypotheses,.afe-questions,.afe-probes {display:grid;gap:8px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.afe-lab .afe-route {grid-template-columns:repeat(4,minmax(0,1fr))}
+.afe-lab .st-choice {padding:11px;line-height:1.5;min-width:0;min-height:44px;overflow-wrap:anywhere}
+.afe-lab .st-choice b {font:600 14px var(--font-mono)}
+.afe-lab .st-choice span {font-size:13px}
+.afe-lab .st-choice[aria-pressed=true] {color:var(--accent);border-color:var(--accent);background:var(--accent-soft)}
+.afe-lab .st-choice[aria-pressed=true] span {color:inherit}
+.afe-lab .st-switch button {min-height:42px}
+.afe-lab .st-callout {font-variant-numeric:tabular-nums}
+.afe-lab .st-block > .btn {align-self:flex-start}
+.afe-lab .afe-reveal {display:grid;gap:9px}
+.afe-lab .afe-reveal b {color:var(--accent);margin-right:.9em}
+.afe-lab .afe-links {display:flex;gap:10px 18px;flex-wrap:wrap}
+.afe-lab .afe-links a {color:var(--accent)}
+.afe-lab .afe-hypotheses span {padding:9px 12px;background:var(--accent-soft);border-radius:var(--radius-sm)}
+.afe-lab .afe-probes .st-choice {color:var(--text)}
+.afe-lab .afe-probes svg {vertical-align:-3px;color:var(--accent);margin-right:6px}
+.afe-lab .afe-probes .st-choice span {color:var(--accent);font:600 16px var(--font-mono);margin-top:8px}
+.afe-lab .afe-probes .st-choice[disabled] {cursor:default;border-color:var(--border);opacity:1}
+.afe-lab .afe-radio {display:flex;gap:9px;align-items:center;min-height:36px;cursor:pointer}
+.afe-lab .afe-radio input {flex-shrink:0}
+.afe-lab .callout p {margin:6px 0}
+@media(max-width:680px){
+  .afe-lab .afe-route {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .afe-lab .st-block .st-grid,.afe-hypotheses,.afe-questions,.afe-probes {grid-template-columns:minmax(0,1fr)}
+  .afe-lab .st-choice {padding:9px}
+}

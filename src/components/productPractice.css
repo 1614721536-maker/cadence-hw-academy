@@ -1,0 +1,33 @@
+.studio .afe-lab .st-switch button {background:var(--panel);border:1px solid var(--border);border-radius:var(--radius-sm);color:var(--text);font:inherit;font-size:14px;min-height:40px;padding:6px 10px;cursor:pointer}
+.studio .afe-lab .st-switch button[aria-pressed=true] {background:var(--accent-soft);color:var(--accent);border-color:var(--accent)}
+@media(min-width:359px) and (max-width:680px){
+  .studio .st-tabs {grid-template-columns:repeat(3,minmax(0,1fr))}
+  .studio .st-tabs button {padding:6px 3px;min-height:39px}
+  .studio .st-tabs button:last-child {grid-column:span 2}
+}
+@media(max-width:700px){
+  .st-table table.afe-testpoints,.afe-testpoints tbody,.afe-testpoints tr,.afe-testpoints td {display:block;width:100%}
+  .afe-testpoints thead {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+  .afe-testpoints tr {padding:10px;background:var(--bg);border:1px solid var(--border);border-radius:var(--radius-md);margin-top:8px}
+  .st-table .afe-testpoints td {text-align:left;border:0;padding:5px}
+  .st-table .afe-testpoints td:first-child {font-size:15px;color:var(--accent)}
+  .st-table .afe-testpoints td[data-title] {display:grid;grid-template-columns:84px 1fr;gap:4px}
+  .afe-testpoints td[data-title]::before {content:attr(data-title);color:var(--muted)}
+}
+.st-practice .lab-source {display:inline-flex;gap:6px;align-items:center;color:var(--accent);font-size:14px}
+.st-practice .st-block>.st-row {padding:12px 0;margin-top:8px}
+.st-practice .lab-alert {color:var(--amber,#e29e30)}
+.lab-temp {display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+.lab-temp output {font:600 18px var(--font-mono);color:var(--accent);min-width:72px}
+.lab-temp input {flex:1;min-width:120px;accent-color:var(--accent)}
+.lab-volts {position:relative;height:26px;margin:14px 0 3px;border-radius:6px;background:repeating-linear-gradient(90deg,var(--border) 0 1px,transparent 1px 3.33333%)}
+.lab-volts::before {content:"";position:absolute;inset:0 16.6667%;background:var(--accent-soft);border-inline:1px dashed var(--accent)}
+.lab-volts>div {position:absolute;inset-block:7px;border-radius:6px;background:var(--accent)}
+.lab-scale {margin:0 calc(16.6667% - 21px);gap:4px}
+.lab-scale small {font-size:12px}
+.project-milestones {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
+.project-milestones button {padding:12px 5px;display:grid;justify-items:center;gap:6px;color:var(--text);background:var(--bg);font:inherit;font-size:14px;cursor:pointer;border-radius:var(--radius-md);border:1px solid var(--border)}
+.project-milestones button b {display:flex;align-items:center;color:var(--accent);font:600 16px/20px var(--font-mono)}
+.project-milestones button[aria-current=step],.project-milestones button:hover {background:var(--accent-soft);border-color:var(--accent)}
+@media(max-width:1100px){.project-milestones{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:580px){.project-milestones{grid-template-columns:repeat(2,minmax(0,1fr))}.st-practice .st-block .st-grid{grid-template-columns:1fr}.st-practice .lab-source{flex-wrap:wrap}}
