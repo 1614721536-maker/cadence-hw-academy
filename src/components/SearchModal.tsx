@@ -21,6 +21,7 @@ import { COMPOSITE_CIRCUITS } from '../data/compositeCircuits';
 import { COMPOSITE_DESIGN_GUIDES } from '../data/compositeDesignGuides';
 import { SENIOR_TOPICS } from '../data/seniorTopics';
 import { LABS } from '../data/engineeringLabs';
+import { WAVE_SCENES } from '../data/studioWave';
 import { studioTabs } from '../data/studio';
 import { DIFFERENTIAL } from '../data/differentialLab';
 import { PART_EXPERIMENTS } from '../data/partBench';
@@ -57,6 +58,7 @@ interface SearchResult {
   title: string;
   subtitle: string;
   targetId: string;
+  sceneIndex?: number;
   searchHint?: string;
 }
 
@@ -67,7 +69,7 @@ interface SearchModalProps {
   onOpenCircuitBlock: (blockId: CircuitBlockId) => void;
   onOpenCompositeCircuit?: (compositeId: CompositeCircuitId) => void;
   onOpenSeniorTopic?: (topicId: SeniorTopicId) => void;
-  onOpenStudio?: (id: string) => void;
+  onOpenStudio?: (id: string, sceneIndex?: number) => void;
   onOpenLab?: (id: string) => void;
   onOpenSimulation?: (id: string) => void;
   onOpenProject: (projectId: string, tab?: 'arch' | 'schematic' | 'stackup' | 'layout' | 'checklist' | 'practice') => void;
@@ -230,6 +232,15 @@ export const SearchModal: React.FC<SearchModalProps> = ({
       });
     }
 
+    WAVE_SCENES.forEach((scene, sceneIndex) => {
+      const title = scene.code + ' · ' + scene.title;
+      const subtitle = scene.id === 'afe-step' ? 'ADC 采样前建立误差 · t90 与 12 位半 LSB 预算' : scene.subtitle;
+      items.push({
+        result: { id: 'wave:' + scene.id, kind: 'studio', badge: '原理与波形', title, subtitle, targetId: 'wave', sceneIndex },
+        haystack: [title, subtitle, '原理与波形', ...scene.questions.map(q => q.gapTag),
+          ...scene.presets.map(p => p.label)].join(' ').toLowerCase(),
+      });
+    });
     for(const [id,title,subtitle] of studioTabs){
       const extra = id==='msa' ? ' ate 选修 grr 再现性 测量系统'
         : id==='wave' ? ' 波形 示波器 瞬态 米勒 相位裕度 振铃 反射 串阻 底层推导'
@@ -601,7 +612,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
         onOpenSeniorTopic?.(item.targetId as SeniorTopicId);
         break;
       case 'studio':
-        onOpenStudio?.(item.targetId);
+        onOpenStudio?.(item.targetId, item.sceneIndex);
         break;
       case 'lab':
         onOpenLab?.(item.targetId);

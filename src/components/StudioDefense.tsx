@@ -10,6 +10,7 @@ export function StudioDefense({
   b,
   a,
   probes = [],
+  proofPassed = false,
   i,
   save,
   saveProbes,
@@ -21,6 +22,7 @@ export function StudioDefense({
   b: string[];
   a: string[];
   probes?: string[];
+  proofPassed?: boolean;
   i: number;
   save: (v: string[]) => void;
   saveProbes?: (v: string[]) => void;
@@ -30,13 +32,18 @@ export function StudioDefense({
   onGaps?: (items: { id: string; label: string }[]) => void;
 }) {
   const all = defenseLabels.map((_, n) => defenseRound(b, a, n));
-  const allProbes = defenseLabels.map((_, n) => defenseProbesState(probes, n));
+  const allProbes = all.map((round, n) => defenseProbesState(probes, n, round));
   const r = all[i];
   const p = allProbes[i];
   const weak = all
     .map((q, k) => (q.issue || (allProbes[k].submitted && !allProbes[k].passed) ? k : -1))
     .filter(n => n >= 0);
-  const update = (patch: Record<number, string>) => save(r.update(patch));
+  const update = (patch: Record<number, string>) => {
+    save(r.update(patch));
+    if (patch[6] === 'repeat' || (patch[4] === 'review' && !r.math)) {
+      onGaps?.([{ id: 'def-math-' + i, label: '答辩 · ' + defenseLabels[i] + '定量推演' }]);
+    }
+  };
   const next = all.findIndex((q, k) => !(q.passed && allProbes[k].passed));
 
   const strictPassCount = all.filter((q, k) => q.passed && allProbes[k].passed).length;
@@ -46,7 +53,7 @@ export function StudioDefense({
     const nextProbes = p.update(3, 'checked');
     saveProbes(nextProbes);
     if (onGaps) {
-      const evaluated = defenseProbesState(nextProbes, i);
+      const evaluated = defenseProbesState(nextProbes, i, r);
       if (evaluated.missedGaps.length) {
         onGaps(evaluated.missedGaps.map(g => ({ id: 'def-' + g.id, label: `答辩 · ${g.tag}` })));
       }
@@ -57,7 +64,9 @@ export function StudioDefense({
     r.prompt,
     p.missedGaps.length
       ? '我在连续追问中暴露的薄弱点：' + p.missedGaps.map(g => g.tag).join('、') + '，请重点从这些漏洞切入追问。'
-      : '我已完成本地三连追问，请提高难度追问一个极端温度/成本降本 20% 或示波器证伪边界工况。',
+      : p.passed
+        ? '我已通过本地三连追问，请提高难度追问一个极端温度、降本 20% 或示波器证伪工况。'
+        : '本轮本地追问尚未完成，请先核对我的推演依据。',
   ].join('\n');
 
   return (
@@ -72,13 +81,19 @@ export function StudioDefense({
           </div>
           <div className="flex-row flex-wrap" style={{ gap: '6px' }}>
             <span className="badge badge-accent">定量自查 {all.filter(q => q.passed).length}/4</span>
-            <span className="badge badge-green">严格全过 {strictPassCount}/4</span>
+            <span className="badge badge-green">{!r.actual ? '示例演练' : proofPassed ? '正式通过' : '方案练习'} {strictPassCount}/4</span>
           </div>
         </div>
         <p>{r.header}</p>
+        {r.actual && !proofPassed && (
+          <div className="st-callout">
+            已载入你的 Rev B 参数。完成可行性证明后，合格轮次才计入能力档案。
+            <button className="btn btn-sm" onClick={design}>补充证明</button>
+          </div>
+        )}
         {!r.actual && (
           <div className="st-callout">
-            当前可用示例演练。通过 B 版客观检查后，答辩会改用你的参数重新出题。
+            示例演练单独保存，不计入正式成绩。通过 B 版客观检查后，答辩会改用你的参数重新出题。
             <button className="btn btn-sm" onClick={design}>
               去设计
             </button>
@@ -158,7 +173,8 @@ export function StudioDefense({
           </div>
         )}
 
-        {saveProbes && (
+        {saveProbes && !r.passed && <p className="text-muted">完成第一关计算与自查后，解锁本轮三道追问。</p>}
+        {saveProbes && r.passed && (
           <div className="stack-sm" style={{ borderTop: '1px solid var(--border)', paddingTop: '14px' }}>
             <div className="st-bar">
               <h3>第 {i + 1} 轮 · 第二关：严格连续技术追问（3 题全对才算过关）</h3>
@@ -170,19 +186,21 @@ export function StudioDefense({
                     : '待完成 3 连追问'}
               </span>
             </div>
+            {p.legacy && <p>旧版追问没有记录方案参数，已保留原选项。请按当前方案复核并重新提交。</p>}
             {p.list.map((item, idx) => (
               <div key={item.id} className="st-block stack-sm">
                 <strong>{item.question}</strong>
                 <div className="stack-sm">
-                  {item.options.map((opt, optIdx) => (
-                    <label key={opt} className="flex-row" style={{ gap: '8px', cursor: 'pointer', fontSize: '14px' }}>
+                  {[0, 1, 2].map(n => (n + i + idx) % 3).map(optIdx => (
+                    <label key={optIdx} className="flex-row" style={{ gap: '8px', cursor: 'pointer', fontSize: '14px' }}>
                       <input
                         type="radio"
                         name={`def-probe-${i}-${idx}`}
+                        disabled={p.submitted}
                         checked={p.chosen[idx] === String(optIdx)}
                         onChange={() => saveProbes(p.update(idx as 0 | 1 | 2, String(optIdx)))}
                       />
-                      <span>{opt}</span>
+                      <span>{item.options[optIdx]}</span>
                     </label>
                   ))}
                 </div>
@@ -199,14 +217,14 @@ export function StudioDefense({
               <button
                 type="button"
                 className="btn btn-primary"
-                disabled={!p.ready || p.passed}
+                disabled={!p.ready || p.submitted}
                 onClick={submitProbes}
               >
                 {p.passed ? '本轮三连追问已通过 ✓' : '提交三连追问核对'}
               </button>
               {p.submitted && !p.passed && (
                 <button type="button" className="btn" onClick={() => saveProbes(p.reset())}>
-                  清空本轮追注重答
+                  清空本轮追问重答
                 </button>
               )}
               {r.passed && p.passed && next >= 0 && (

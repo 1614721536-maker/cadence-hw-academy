@@ -1,7 +1,7 @@
 # Cadence Hardware Academy — Project Rules
 
 ## Content & Engineering Style (Mandatory)
-- Audience: Practicing ATE hardware board repair engineer advancing into Cadence schematic/PCB design and hardware automation.
+- Audience: Learner advancing toward senior hardware product development with Cadence. Teach component-level reasoning, analog/digital, power, embedded interfaces, SI/PI, EMC, board bring-up and production review. ATE is an optional specialization.
 - NEVER use shallow "reservoir / spillway / faucet" analogies as primary explanations.
 - Always ground explanations in: per-component role, failure mode if deleted/mis-sized, concrete node voltages & currents, and multimeter/oscilloscope bench checks.
 

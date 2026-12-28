@@ -23,7 +23,7 @@ import {
   X,
 } from 'lucide-react';
 import type { NavSection, UserProgress } from '../types';
-import { LESSONS } from '../data/curriculum';
+import { mainCourseProgress } from '../data/curriculum';
 import { CIRCUIT_BLOCKS } from '../data/circuitBlocks';
 import { COMPOSITE_CIRCUITS } from '../data/compositeCircuits';
 import { SENIOR_TOPICS } from '../data/seniorTopics';
@@ -56,8 +56,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onOpenSearch,
   onToggleTheme,
 }) => {
-  const totalLessons = LESSONS.length;
-  const completedLessonsCount = progress.completedLessons.length;
+  const { total: totalLessons, completed: completedLessonsCount } = mainCourseProgress(progress.completedLessons);
   const masteredCircuitsCount = CIRCUIT_BLOCKS.filter((b) =>
     (progress.masteredCircuits ?? []).includes(b.id)
   ).length;
@@ -291,7 +290,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <span className="mono" title={independent.detail}>{independent.earned}/{independent.total}</span>
             </div>
             <div className="flex-between" style={{ fontSize: '11.5px' }}>
-              <span className="text-muted">练习通过</span>
+              <span className="text-muted">练习通过（含选修）</span>
               <span className="mono" style={{ fontWeight: 700, color: 'var(--green)' }}>
                 {verifiedCapCount}/{totalCapCount}
               </span>
@@ -333,7 +332,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <span className="sidebar-offline-label">
               {typeof location !== 'undefined' && location.protocol === 'file:' ? '本地单文件' : '支持离线学习'}
             </span>
-            <span>v51</span>
+            <span>v52</span>
           </div>
         </div>
       </aside>

@@ -20,7 +20,7 @@ import {
   Upload,
 } from 'lucide-react';
 import type { NavSection, UserProgress } from '../types';
-import { LESSONS, STAGES } from '../data/curriculum';
+import { CORE_LESSONS, CORE_STAGES, LESSONS, STAGES, mainCourseProgress } from '../data/curriculum';
 import { CIRCUIT_BLOCKS } from '../data/circuitBlocks';
 import { COMPOSITE_CIRCUITS } from '../data/compositeCircuits';
 import { SENIOR_TOPICS } from '../data/seniorTopics';
@@ -153,8 +153,8 @@ export const Dashboard: React.FC<DashboardProps> = ({
   const resumeInfo = canResume && lastVisited ? describeLastVisited(lastVisited) : null;
 
   const completedSet = new Set(progress.completedLessons);
-  const completedLessonsCount = LESSONS.filter((l) => completedSet.has(l.id)).length;
-  const totalLessons = LESSONS.length;
+  const course = mainCourseProgress(progress.completedLessons);
+  const { completed: completedLessonsCount, total: totalLessons } = course;
 
   const masteredCircuitSet = new Set(progress.masteredCircuits ?? []);
   const masteredCircuitsCount = CIRCUIT_BLOCKS.filter((b) => masteredCircuitSet.has(b.id)).length;
@@ -184,7 +184,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
       ? Math.round((progress.quizHistory.totalCorrect / progress.quizHistory.totalAnswered) * 100)
       : 0;
 
-  const nextLesson = LESSONS.find((l) => !completedSet.has(l.id)) ?? LESSONS[LESSONS.length - 1];
+  const nextLesson = course.next ?? CORE_LESSONS[CORE_LESSONS.length - 1];
 
   const activeProject =
     PROJECTS.find((p) => {
@@ -282,7 +282,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
             onClick={() => onOpenLesson(nextLesson.id)}
           >
             <BookOpen size={15} />
-            <span>推荐下一课 {nextLesson.code}</span>
+            <span>{course.next ? '推荐下一课' : '主线已完成 · 复盘'} {nextLesson.code}</span>
           </button>
           <button type="button" className="btn" onClick={() => onNavigate('labs')}>
             <ClipboardCheck size={15} className="text-green" />
@@ -358,7 +358,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
         <div className="grid-2">
           <div className="card stack-md">
             <div className="flex-between flex-wrap" style={{ gap: '6px' }}>
-              <span className="badge badge-accent">推荐下一课</span>
+              <span className="badge badge-accent">{course.next ? '推荐下一课' : '主线已完成 · 复盘最后一课'}</span>
               <span className="badge">{nextLesson.difficulty} · 预计 {nextLesson.durationMin} 分钟</span>
             </div>
             <div className="stack-sm">
@@ -418,7 +418,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
       <div className="grid-4" data-testid="dashboard-kpi-grid">
         <div className="kpi-card">
           <div className="kpi-label">
-            <span>系统课程进度</span>
+            <span>系统课程进度 · 主线</span>
             <BookOpen size={15} className="text-accent" />
           </div>
           <div className="kpi-value text-accent">
@@ -431,7 +431,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
             />
           </div>
           <div className="kpi-sub">
-            {STAGES.length} 大阶段 · 核心电路 {masteredCircuitsCount}/{CIRCUIT_BLOCKS.length} · 进阶整图 {masteredCompositesCount}/{COMPOSITE_CIRCUITS.length} · 高级 {masteredSeniorCount}/{SENIOR_TOPICS.length}
+            {CORE_STAGES.length} 个主线阶段 · ATE 选修 {course.electiveDone}/{course.electiveTotal} · 核心电路 {masteredCircuitsCount}/{CIRCUIT_BLOCKS.length} · 进阶整图 {masteredCompositesCount}/{COMPOSITE_CIRCUITS.length} · 高级 {masteredSeniorCount}/{SENIOR_TOPICS.length}
           </div>
         </div>
 
@@ -469,7 +469,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
 
         <div className="kpi-card">
           <div className="kpi-label">
-            <span>练习通过</span>
+            <span>练习通过（含选修）</span>
             <ClipboardCheck size={15} className="text-green" />
           </div>
           <div className="kpi-value text-green">
@@ -493,7 +493,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
       <div className="card stack-md">
         <div className="flex-between flex-wrap">
           <div>
-            <h2 className="card-title">{STAGES.length} 阶段 Cadence 硬件成长路线图（含阶段 0 电路原理基石）</h2>
+            <h2 className="card-title">Cadence 硬件成长路线图 · {CORE_STAGES.length} 个主线阶段与 ATE 选修</h2>
             <p className="text-muted" style={{ fontSize: '12.5px', marginTop: '4px' }}>
               建议先通读阶段 0 电路基础与电路积木图鉴，再从 Level 0 热身小板起步，逐步攻克高速板卡与上电 Debug
             </p>

@@ -1,3 +1,4 @@
+import { WAVE_SCENES } from '../data/studioWave';
 import { studioTab, studioTabs } from '../data/studio';
 import { defenseLabels, prompts as defensePrompts } from '../data/defense';
 import { PART_GUIDES } from '../data/partGuides';
@@ -304,8 +305,8 @@ function studioCoach(ctx: StudyContext) {
   const title = studioTabs.find(t=>t[0]===id)![1];
   const hint = {
     route:'以通用高级硬件研发工程师为主线（模拟/数字/电源/嵌入式/高速/Cadence/EMC/量产），ATE 为选修。先拿一个可验收指标，写出输入条件、计算、测点、合格线和异常时的处理。',
-    wave:'当前在电路底层原理推导与动态波形分析环节。先画出瞬态与稳态两条电流回路，写出微分方程或反射系数，预测波形拐点后再与示波器对照。',
-    design:'当前是 '+(revision==='B'?'B 版 15 V':'A 版 12 V')+' 通用模拟采集前端。先画 VIN 到地的直流回路，B 版须先数学证明直采最小源阻 13.13 kΩ > 12 kΩ 无解，再做多方案权衡与最坏边界核算。',
+    wave:'当前练习 '+WAVE_SCENES[idx].title+'。'+(idx === 0 ? '区分外部 RC 建立、采样开关闭合后的采集时间和静态偏差，不能用 t90 代替 12 位精度。' : '')+'先画出瞬态与稳态两条电流回路，写出微分方程或反射系数，预测波形拐点后再与示波器对照。',
+    design:'当前是 '+(revision==='B'?'B 版 15 V':'A 版 12 V')+' 通用模拟采集前端。先画 VIN 到地的直流回路，B 版先引导学员从电流上限和分压比推导源阻下限，核对直采是否可行，再做多方案权衡与最坏边界核算。',
     board:'先核对三份材料是否同一版。网表存在严重违规或 DRC 非零/未知时必须停在「存在待整改问题」，整改并对比前后两版清零后才能进入「已通过复验」。我没有读取本地文件，不能据此批准放行。',
     incident:'先给出两个能解释现象的假设，再挑一个能区分它们的测点，预测各自的结果。先不公布故障答案。',
     msa:'选修专题（ATE 测量系统分析）：先把同一条件的组内波动与换人后的差异分开。你手上有多个样件、多人交叉测量的结果，还是只有单块金板的重复数据？',
@@ -534,7 +535,7 @@ export function resolveStudyContext(ctx: StudyContext, question = ''): ResolvedS
           badge: `Level ${project.level} · 排故训练`,
           summaryText: [
             `【当前模式】Level ${project.level} 未知故障排故训练（${fc.code}：${fc.title}）`,
-            `【保密约束】严禁直接说出或泄露尚未被用户推导出的最终根因、标准答案或未测测点的模拟读数；仅基于已揭示测点按 ATE 排故思维引导下一步测量与排除逻辑！`,
+            `【保密约束】严禁直接说出或泄露尚未被用户推导出的最终根因、标准答案或未测测点的模拟读数；仅基于已揭示测点引导用户提出可区分假设的下一步测量与排除逻辑！`,
             `【故障现象】${fc.symptom}`,
             `【测试条件】${fc.testCondition}`,
             `【安全红线】${fc.safetyWarning}`,

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Activity, CheckCircle2, RotateCcw } from 'lucide-react';
-import { INCIDENTS, readIncident, type IncidentTrace } from '../data/incidentLab';
+import { INCIDENTS, isElectiveIncident, readIncident, type IncidentTrace } from '../data/incidentLab';
 import './incidentLab.css';
 
 const phases = ['取证与计算', '定位故障', '模拟修复', '复测与判定'];
@@ -32,8 +32,8 @@ function Trace({ trace }: { trace: IncidentTrace }) {
   </figure>;
 }
 
-export function IncidentLab({ answers, onChange }: { answers: string[]; onChange: (next: string[]) => void }) {
-  const [active, selectCase] = useState(0);
+export function IncidentLab({ answers, onChange, initialCase = 0 }: { initialCase?: number; answers: string[]; onChange: (next: string[]) => void }) {
+  const [active, selectCase] = useState(INCIDENTS[initialCase] ? initialCase : 0);
   const [checked, setChecked] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const records = INCIDENTS.map((_, i) => readIncident(answers, i));
@@ -58,7 +58,7 @@ export function IncidentLab({ answers, onChange }: { answers: string[]; onChange
     <div className="incident-cases">
       {INCIDENTS.map((c, i) => <button type="button" key={c.code} aria-pressed={active === i}
         onClick={() => { selectCase(i); setChecked(false); setConfirm(false); }}>
-        <span>{c.code}　{records[i].step === 4 ? '已通过' : records[i].step + ' / 4'}</span>
+        <span>{isElectiveIncident(c) && '选修 · '}{c.code}　{records[i].step === 4 ? '已通过' : records[i].step + ' / 4'}</span>
         <b>{c.title}</b>
       </button>)}
     </div>

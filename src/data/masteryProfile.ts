@@ -12,8 +12,9 @@ import { PROJECTS } from './projects';
 import { assessDesign, assessTradeoff, studioKey } from './studio';
 import { incidentStatus } from './incidentLab';
 import { evidenceStatus, parseBoardHistory } from './boardEvidence';
-import { allDefenseGaps, defenseLabels, defenseProbesState, defenseRound } from './defense';
-import { WAVE_SCENES, waveSummary } from './studioWave';
+import { DEFENSE_PROBES, defenseLabels, defenseProbesState, defenseRound } from './defense';
+import { WAVE_SCENES, waveState, waveSummary } from './studioWave';
+import { verifiedFault } from './faultRecheck';
 import { masteryKey, retryKey } from '../utils/independentProgress';
 
 export const SRS_INTERVALS = [1, 3, 7, 15, 30] as const;
@@ -39,9 +40,6 @@ export interface WeakItem {
   title: string;
   reason: string;
   priority: number;
-  targetLabId?: string;
-  targetPartRef?: string;
-  targetStudioTab?: 'wave' | 'design' | 'board' | 'defense' | 'incident';
 }
 
 export interface ErrorPatternStat {
@@ -58,7 +56,41 @@ function addDays(isoDay: string, days: number): string {
 }
 
 export function todayDay(now = new Date()): string {
-  return now.toISOString().slice(0, 10);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
+
+// Use the learner's calendar date. UTC here is just a day counter, independent of DST.
+function trainingWeek(today: string) {
+  const monday = new Date(today + 'T00:00:00Z');
+  monday.setUTCDate(monday.getUTCDate() - (monday.getUTCDay() + 6) % 7);
+  const thursday = new Date(monday);
+  thursday.setUTCDate(thursday.getUTCDate() + 3);
+  const year = thursday.getUTCFullYear();
+  const days = (thursday.getTime() - Date.UTC(year, 0, 1)) / 86400000;
+  return { year, number: Math.floor(days / 7) + 1, index: Math.floor(monday.getTime() / 604800000) };
+}
+
+// Match only known course IDs, including the manual gap IDs written in v51.
+export function reviewTarget(id: string) {
+  if (id === 'revb-tradeoff') return { kind: 'design' as const };
+  if (id === 'board-blocker') return { kind: 'board' as const };
+  if (id.startsWith('quiz-')) {
+    const quiz = QUIZ_QUESTIONS.find(q => 'quiz-' + q.id === id);
+    if (quiz) return { kind: 'quiz' as const, id: quiz.id };
+  }
+  if (id.startsWith('part-')) {
+    for (const exp of PART_EXPERIMENTS) {
+      const part = exp.parts.find(p => `part-${exp.id}-${p.ref}` === id);
+      if (part) return { kind: 'part' as const, id: exp.id, ref: part.ref };
+    }
+  }
+  const scene = WAVE_SCENES.findIndex(w => w.questions.some((q, i) =>
+    id === `wave-${w.id}-${i}` || id === 'wave-gap-' + q.gapTag));
+  if (scene >= 0) return { kind: 'wave' as const, index: scene };
+  const round = DEFENSE_PROBES.findIndex((list, i) => id === 'def-math-' + i
+    || list.some(g => id === 'def-' + g.id || id === 'def-gap-' + g.id));
+  if (round >= 0) return { kind: 'defense' as const, index: round };
 }
 
 const cleanField = (s: string, maxLen: number) => s.replace(/[\r\n|]+/g, ' ').trim().slice(0, maxLen);
@@ -70,13 +102,16 @@ export function parseSrsQueue(raw: string[] = []): SrsEntry[] {
     if (parts.length < 5) continue;
     const stage = Number(parts[1]);
     const misses = Number(parts[3]);
-    if (!parts[0] || !Number.isInteger(stage) || stage < 0 || stage >= SRS_INTERVALS.length) continue;
+    if (!parts[0].trim() || !parts[1].trim() || !parts.slice(4).join('').trim() ||
+        out.some(e => e.id === parts[0]) || !Number.isInteger(stage) || stage < 0 || stage >= SRS_INTERVALS.length) continue;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(parts[2])) continue;
+    const date = new Date(parts[2] + 'T00:00:00Z');
+    if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== parts[2]) continue;
     out.push({
       id: parts[0],
       stage,
       dueDate: parts[2],
-      misses: Number.isFinite(misses) && misses >= 0 ? misses : 0,
+      misses: Number.isSafeInteger(misses) && misses >= 0 ? misses : 0,
       label: parts.slice(4).join(' '),
     });
   }
@@ -93,13 +128,14 @@ function encodeSrsEntry(e: SrsEntry): string {
   ].join('|');
 }
 
-export function enqueueSrsItem(raw: string[], id: string, label: string, today = todayDay()): string[] {
+export function enqueueSrsItem(raw: string[], id: string, label: string, today = todayDay(), missed = true): string[] {
   const safeId = cleanField(id, 36);
   const safeLabel = cleanField(label, 64);
   if (!safeId || !safeLabel) return raw;
   const list = parseSrsQueue(raw);
   const idx = list.findIndex(item => item.id === safeId);
   if (idx >= 0) {
+    if (!missed) return raw;
     const prev = list[idx];
     list[idx] = {
       ...prev,
@@ -113,7 +149,7 @@ export function enqueueSrsItem(raw: string[], id: string, label: string, today =
       id: safeId,
       stage: 0,
       dueDate: addDays(today, SRS_INTERVALS[0]),
-      misses: 1,
+      misses: missed ? 1 : 0,
       label: safeLabel,
     });
   }
@@ -126,6 +162,7 @@ export function reviewSrsItem(raw: string[], id: string, remembered: boolean, to
   const idx = list.findIndex(item => item.id === id);
   if (idx < 0) return raw;
   const cur = list[idx];
+  if (cur.dueDate > today) return raw;
   const nextStage = remembered ? Math.min(SRS_INTERVALS.length - 1, cur.stage + 1) : 0;
   list[idx] = {
     ...cur,
@@ -173,15 +210,20 @@ export function computeMasteryProfile(progress: UserProgress, today = todayDay()
   const designA = assessDesign(getStudio('A'), 'A');
   const designB = assessDesign(getStudio('B'), 'B');
   const tradeoff = assessTradeoff(getStudio('tradeoff'));
-  const wave = waveSummary(getStudio('wave'));
+  const waveRaw = getStudio('wave');
+  const wave = waveSummary(waveRaw);
+  const waveStates = WAVE_SCENES.map((_, idx) => waveState(waveRaw, idx));
+  const passedScenes = new Set(waveStates.filter(w => w.passed).map(w => w.scene.id));
+  const powerWaves = Number(passedScenes.has('pmos-miller')) + Number(passedScenes.has('buck-loop'));
   const board = evidenceStatus(getStudio('board'));
   const boardHistory = parseBoardHistory(getStudio('board-hist'));
-  const incidents = incidentStatus(getStudio('incident'));
+  const incidents = incidentStatus(getStudio('incident'), true);
   const defenseId = designB.passed ? 'defense' : 'demo';
   const defRounds = defenseLabels.map((_, idx) => defenseRound(getStudio('B'), getStudio(defenseId), idx));
-  const defProbes = defenseLabels.map((_, idx) => defenseProbesState(getStudio('probe'), idx));
-  const strictDefPassed = defRounds.filter((r, idx) => r.passed && defProbes[idx].passed).length;
-  const defGaps = allDefenseGaps(getStudio('probe'));
+  const defProbes = defRounds.map((round, idx) => defenseProbesState(getStudio('probe'), idx, round));
+  const passedRounds = defRounds.map((r, idx) => tradeoff.passed && r.actual && r.passed && defProbes[idx].passed);
+  const strictDefPassed = passedRounds.filter(Boolean).length;
+  const defGaps = defProbes.flatMap(p => p.missedGaps);
 
   // 8-Dimension General Hardware R&D Competency Radar
   const s0Lessons = LESSONS.filter(l => l.stageId === 'stage-0');
@@ -192,9 +234,9 @@ export function computeMasteryProfile(progress: UserProgress, today = todayDay()
   const hsLessons = LESSONS.filter(l => l.stageId === 'stage-4');
   const emcTopics = SENIOR_TOPICS.filter(t => ['sr-emc-debug-sop', 'sr-ems-surge-esd', 'sr-wcca-reliability'].includes(t.id));
   const l3Checks = PROJECTS.find(p => p.level === 3)?.checklist ?? [];
-  const l3Done = (progress.projectChecks['proj-l3'] ?? []).length;
+  const l3Done = l3Checks.filter(c => progress.projectChecks['proj-l3']?.includes(c.id)).length;
 
-  const passedFaults = PROJECT_FAULT_CASES.filter(c => progress.faultTraining?.[c.id]?.passed).length;
+  const passedFaults = PROJECT_FAULT_CASES.filter(c => verifiedFault(c.id, progress.faultTraining?.[c.id])).length;
   const passedDiff = DIFFERENTIAL.filter(d => comparePassed(d, labResp[d.id] ?? [])).length;
   const passedExams = DESIGN_EXAMS.filter(e => designRetryPassed(e.id, labResp[retryKey(e.id)] ?? [])).length;
   const cadenceLabIds = ['isolation', 'footprint', 'eco'];
@@ -208,10 +250,10 @@ export function computeMasteryProfile(progress: UserProgress, today = todayDay()
         masteredPartCount * 2 +
           s0Lessons.filter(l => completedLessons.has(l.id)).length +
           analogCircuits.filter(c => masteredCircuits.has(c.id)).length +
-          (wave.passed >= 1 ? 2 : 0),
+          (passedScenes.has('afe-step') ? 2 : 0),
         partItems.length * 2 + s0Lessons.length + analogCircuits.length + 2
       ),
-      detail: `器件吃透 ${masteredPartCount}/${partItems.length} · 阶段0 ${s0Lessons.filter(l => completedLessons.has(l.id)).length}/${s0Lessons.length}`,
+      detail: `器件吃透 ${masteredPartCount}/${partItems.length} · 阶段0 ${s0Lessons.filter(l => completedLessons.has(l.id)).length}/${s0Lessons.length} · W1 ${passedScenes.has('afe-step') ? '通过' : '待练'}`,
     },
     {
       id: 'power',
@@ -219,11 +261,11 @@ export function computeMasteryProfile(progress: UserProgress, today = todayDay()
       score: pct(
         powerCircuits.filter(c => masteredCircuits.has(c.id)).length +
           (labStatus['budget'] === 'guided' ? 2 : 0) +
-          (wave.passed >= 2 ? 3 : 0) +
-          (defProbes[1].passed ? 2 : 0),
+          (powerWaves * 1.5) +
+          (passedRounds[1] ? 2 : 0),
         powerCircuits.length + 7
       ),
-      detail: `电源电路 ${powerCircuits.filter(c => masteredCircuits.has(c.id)).length}/${powerCircuits.length} · PMOS/Buck 波形 ${Math.min(2, wave.passed)}/2`,
+      detail: `电源电路 ${powerCircuits.filter(c => masteredCircuits.has(c.id)).length}/${powerCircuits.length} · PMOS/Buck 波形 ${powerWaves}/2`,
     },
     {
       id: 'embedded',
@@ -232,7 +274,7 @@ export function computeMasteryProfile(progress: UserProgress, today = todayDay()
         embCircuits.filter(c => masteredCircuits.has(c.id)).length +
           (labStatus['fpga'] === 'guided' ? 2 : 0) +
           (labStatus['fault-eco'] === 'guided' ? 2 : 0) +
-          (incidents.summary.includes('BUS-12 4/4') ? 3 : 0),
+          (incidents.busPassed ? 3 : 0),
         embCircuits.length + 7
       ),
       detail: `MCU/总线电路 ${embCircuits.filter(c => masteredCircuits.has(c.id)).length}/${embCircuits.length} · 总线与启动排障`,
@@ -244,11 +286,11 @@ export function computeMasteryProfile(progress: UserProgress, today = todayDay()
         hsLessons.filter(l => completedLessons.has(l.id)).length * 2 +
           (masteredSeniors.has('sr-highspeed-ddr-serdes') ? 3 : 0) +
           (masteredSeniors.has('sr-pdn-thermal') ? 3 : 0) +
-          (wave.passed >= 4 ? 3 : 0) +
+          (passedScenes.has('txline-term') ? 3 : 0) +
           Math.min(3, Math.floor((l3Done / Math.max(1, l3Checks.length)) * 3)),
         hsLessons.length * 2 + 12
       ),
-      detail: `高速课 ${hsLessons.filter(l => completedLessons.has(l.id)).length}/${hsLessons.length} · Level 3 ${l3Done}/${l3Checks.length}`,
+      detail: `高速课 ${hsLessons.filter(l => completedLessons.has(l.id)).length}/${hsLessons.length} · Level 3 ${l3Done}/${l3Checks.length} · W4 ${passedScenes.has('txline-term') ? '通过' : '待练'}`,
     },
     {
       id: 'cadence',
@@ -267,12 +309,12 @@ export function computeMasteryProfile(progress: UserProgress, today = todayDay()
       label: 'EMC 与可靠性',
       score: pct(
         emcTopics.filter(t => masteredSeniors.has(t.id)).length * 3 +
-          (defProbes[2].passed ? 2 : 0) +
-          (defProbes[3].passed ? 3 : 0) +
+          (passedRounds[2] ? 2 : 0) +
+          (passedRounds[3] ? 3 : 0) +
           (board.verifiedPass ? 3 : 0),
         emcTopics.length * 3 + 8
       ),
-      detail: `高级专题 ${emcTopics.filter(t => masteredSeniors.has(t.id)).length}/${emcTopics.length} · 可靠性追问 ${(defProbes[2].passed ? 1 : 0) + (defProbes[3].passed ? 1 : 0)}/2`,
+      detail: `高级专题 ${emcTopics.filter(t => masteredSeniors.has(t.id)).length}/${emcTopics.length} · 可靠性追问 ${(passedRounds[2] ? 1 : 0) + (passedRounds[3] ? 1 : 0)}/2`,
     },
     {
       id: 'debug',
@@ -305,40 +347,40 @@ export function computeMasteryProfile(progress: UserProgress, today = todayDay()
     weakItems.push({
       id: 'board-blocker',
       kind: 'board',
-      title: '工程验收存在未关闭严重项',
+      title: '板卡复验条件尚未满足',
       reason: board.blockers.join('；'),
       priority: 100,
-      targetStudioTab: 'board',
     });
   }
   for (const g of defGaps) {
     weakItems.push({
-      id: 'def-gap-' + g.id,
+      id: 'def-' + g.id,
       kind: 'gap',
       title: `技术答辩漏洞 · ${g.tag}`,
       reason: g.hint,
       priority: 95,
-      targetStudioTab: 'defense',
     });
   }
-  for (const tag of wave.gaps) {
-    weakItems.push({
-      id: 'wave-gap-' + tag,
-      kind: 'gap',
-      title: `动态波形推导漏洞 · ${tag}`,
-      reason: '在「原理与波形」中答错定量或波形判别题，建议重做物理推导。',
-      priority: 90,
-      targetStudioTab: 'wave',
+  for (const state of waveStates) {
+    if (!state.submitted) continue;
+    state.scene.questions.forEach((q, idx) => {
+      if (idx === 0 ? state.ok0 : state.ok1) return;
+      weakItems.push({
+        id: `wave-${state.scene.id}-${idx}`,
+        kind: 'gap',
+        title: `${state.scene.code} 第 ${idx + 1} 题 · ${q.gapTag}`,
+        reason: q.prompt,
+        priority: 90,
+      });
     });
   }
-  if (!tradeoff.passed) {
+  if (tradeoff.submitted && !tradeoff.passed) {
     weakItems.push({
       id: 'revb-tradeoff',
       kind: 'gap',
       title: 'Rev B 不可行性数学证明待完成',
-      reason: '需亲自证明 15 V / 180 µA 下直采源阻下限 13.13 kΩ > 12 kΩ，完成多方案权衡。',
+      reason: '先从 15 V、180 µA 和 1% 负偏差求总阻下限，再用分压比算源阻并与 12 kΩ 比较。',
       priority: 82,
-      targetStudioTab: 'design',
     });
   }
   for (const qId of progress.quizHistory.wrongQuestionIds.slice(0, 6)) {
@@ -359,8 +401,6 @@ export function computeMasteryProfile(progress: UserProgress, today = todayDay()
       title: `待吃透器件 · ${p.ref}（${p.expTitle.split(' · ')[0]}）`,
       reason: p.role,
       priority: 65,
-      targetLabId: p.expId,
-      targetPartRef: p.ref,
     });
   }
   weakItems.sort((a, b) => b.priority - a.priority);
@@ -407,22 +447,23 @@ export function computeMasteryProfile(progress: UserProgress, today = todayDay()
     },
     {
       category: '排故取证不足或跳步猜根因',
-      count: faultRetries + (incidents.complete ? 0 : 1),
+      count: faultRetries,
       advice: '严格按“先测分界点 → 排除替代假设 → 复测验真”执行，不凭单点现象下结论。',
     },
   ].sort((a, b) => b.count - a.count);
 
   // Spaced Repetition Queue (1/3/7/15/30 days)
-  const srsEntries = parseSrsQueue(getStudio('srs'));
+  const srsEntries = parseSrsQueue(getStudio('srs')).sort((a, b) => a.dueDate.localeCompare(b.dueDate));
   const dueSrs = srsEntries.filter(item => item.dueDate <= today);
 
   // Weekly Comprehensive Design Exam (deterministic by week number)
-  const weekNum = Math.floor(Date.parse(today + 'T00:00:00Z') / (7 * 86400 * 1000));
+  const { year, number, index: weekNum } = trainingWeek(today);
   const weeklyPart = partItems[Math.abs(weekNum) % partItems.length];
-  const weeklyWave = WAVE_SCENES[Math.abs(weekNum) % WAVE_SCENES.length];
+  const sceneIdx = Math.abs(weekNum) % WAVE_SCENES.length;
+  const weeklyWave = WAVE_SCENES[sceneIdx];
   const weeklyDefIdx = Math.abs(weekNum) % defenseLabels.length;
   const weeklyExam = {
-    weekTag: `第 ${(Math.abs(weekNum) % 52) + 1} 周综合抽考`,
+    weekTag: `${year} 年第 ${number} 周综合抽考`,
     tasks: [
       {
         title: `器件底层拆解 · ${weeklyPart.ref}（${weeklyPart.expTitle.split(' · ')[0]}）`,
@@ -433,18 +474,20 @@ export function computeMasteryProfile(progress: UserProgress, today = todayDay()
       },
       {
         title: `动态波形推导 · ${weeklyWave.code} ${weeklyWave.title.split('：')[0]}`,
-        done: wave.passed > 0 && wave.gaps.length === 0,
+        done: waveStates[sceneIdx].passed,
+        sceneIdx,
         actionKind: 'wave' as const,
       },
       {
         title: `技术追问答辩 · ${defenseLabels[weeklyDefIdx]}`,
-        done: defRounds[weeklyDefIdx].passed && defProbes[weeklyDefIdx].passed,
+        done: passedRounds[weeklyDefIdx],
         actionKind: 'defense' as const,
         roundIdx: weeklyDefIdx,
       },
       {
         title: 'Rev B 不可行性证明与板卡复验闭环',
-        done: tradeoff.passed && board.verifiedPass,
+        done: tradeoff.passed && designB.passed && board.verifiedPass,
+        needsDesign: !tradeoff.passed || !designB.passed,
         actionKind: 'board' as const,
       },
     ],
@@ -456,12 +499,14 @@ export function computeMasteryProfile(progress: UserProgress, today = todayDay()
       name: '模拟采集前端 Rev A（12 V 基线方案）',
       status: designA.passed ? '已通过客观核算' : designA.submitted ? '待修订' : '未完成',
       done: designA.passed,
+      rev: 'A' as const,
       tab: 'design' as const,
     },
     {
       name: '模拟采集前端 Rev B（15 V 不可行性证明 + 多方案改版）',
       status: tradeoff.passed && designB.passed ? '证明与客观项双通过' : tradeoff.passed ? '已证明，待交 Rev B 计算' : '待完成证明与设计',
       done: tradeoff.passed && designB.passed,
+      rev: 'B' as const,
       tab: 'design' as const,
     },
     {
@@ -494,6 +539,8 @@ export function computeMasteryProfile(progress: UserProgress, today = todayDay()
 
   return {
     radar,
+    defense: { defenseId, rounds: defRounds, probeStates: defProbes, passedRounds },
+    nextWave: Math.max(0, waveStates.findIndex(s => !s.passed)),
     overallReadiness,
     weakItems,
     errorPatterns,

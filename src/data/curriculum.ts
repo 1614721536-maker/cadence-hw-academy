@@ -2365,3 +2365,18 @@ OL (超量程)     | 表的测试电压不足、反偏、无下钳位或断路�
   },
   ...ATE_DIGITAL_LESSONS,
 ];
+
+export const CORE_LESSONS = LESSONS.filter(lesson => lesson.stageId !== STAGE_7.id);
+export const CORE_STAGES = STAGES.filter(stage => stage.id !== STAGE_7.id);
+
+export function mainCourseProgress(completed: string[]) {
+  const done = new Set(completed);
+  const pending = CORE_LESSONS.filter(l => !done.has(l.id));
+  return {
+    total: CORE_LESSONS.length,
+    completed: CORE_LESSONS.length - pending.length,
+    electiveDone: ATE_DIGITAL_LESSONS.filter(l => done.has(l.id)).length,
+    electiveTotal: ATE_DIGITAL_LESSONS.length,
+    next: pending[0],
+  };
+}

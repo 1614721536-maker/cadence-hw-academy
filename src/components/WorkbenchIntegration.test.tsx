@@ -116,7 +116,7 @@ describe('v47 interactive workbenches end-to-end integration', () => {
     const searchInput = el.querySelector<HTMLInputElement>('.modal-search-input')!;
     setInputValue(searchInput, '高边电流检测通道');
     const hit = [...el.querySelectorAll<HTMLButtonElement>('.search-result-item')].find(b =>
-      b.textContent?.includes('ATE 高边电流检测通道')
+      b.textContent?.includes('5 V 电源高边电流检测通道')
     )!;
     act(() => hit.click());
     expect(el.textContent).toContain('独立设计闭卷考 · E3');
@@ -197,7 +197,7 @@ describe('v47 interactive workbenches end-to-end integration', () => {
     // 5. Verify Dashboard "接着上次学" accurately describes & restores the active DesignExam
     clickButton('学习总览');
     expect(el.textContent).toContain('接着上次学 · 独立设计闭卷考');
-    expect(el.textContent).toContain('ATE 高边电流检测通道');
+    expect(el.textContent).toContain('5 V 电源高边电流检测通道');
     act(() => el.querySelector<HTMLButtonElement>('[data-testid="resume-last-btn"]')!.click());
     expect(el.textContent).toContain('本次方案通过');
   });

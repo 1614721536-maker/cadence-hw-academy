@@ -6,6 +6,7 @@ import {
   enqueueSrsItem,
   removeSrsItem,
   reviewSrsItem,
+  reviewTarget,
   todayDay,
   type RadarAxis,
 } from '../data/masteryProfile';
@@ -14,7 +15,11 @@ import { downloadRecord, type StudioTab } from '../data/studio';
 function RadarChart({ axes }: { axes: RadarAxis[] }) {
   const cx = 220;
   const cy = 158;
-  const radius = 92;
+  const radius = 94;
+  const labels: Record<string, string> = {
+    analog: '模拟器件', power: '电源保护', embedded: '嵌入接口', highspeed: '高速互连',
+    cadence: 'Cadence', emc: '可靠性', debug: '波形排障', review: '量产评审',
+  };
   const n = axes.length;
   const pt = (idx: number, frac: number): [number, number] => {
     const angle = -Math.PI / 2 + (idx * 2 * Math.PI) / n;
@@ -23,7 +28,7 @@ function RadarChart({ axes }: { axes: RadarAxis[] }) {
   const ring = (frac: number) =>
     axes.map((_, i) => pt(i, frac).map(v => v.toFixed(1)).join(',')).join(' ');
   const dataPoly = axes
-    .map((a, i) => pt(i, Math.max(0.06, a.score / 100)).map(v => v.toFixed(1)).join(','))
+    .map((a, i) => pt(i, a.score / 100).map(v => v.toFixed(1)).join(','))
     .join(' ');
 
   return (
@@ -34,7 +39,7 @@ function RadarChart({ axes }: { axes: RadarAxis[] }) {
       style={{ width: '100%', maxWidth: '440px', height: 'auto', display: 'block', margin: '0 auto' }}
     >
       {[0.25, 0.5, 0.75, 1].map(f => (
-        <polygon key={f} points={ring(f)} fill="none" stroke="#2c4157" strokeWidth={1} />
+        <polygon key={f} points={ring(f)} fill="none" stroke="var(--border-strong)" strokeWidth={1} />
       ))}
       {axes.map((a, i) => {
         const [ex, ey] = pt(i, 1);
@@ -42,11 +47,11 @@ function RadarChart({ axes }: { axes: RadarAxis[] }) {
         const anchor = Math.abs(lx - cx) < 12 ? 'middle' : lx > cx ? 'start' : 'end';
         return (
           <g key={a.id}>
-            <line x1={cx} y1={cy} x2={ex} y2={ey} stroke="#2c4157" strokeWidth={1} />
-            <text x={lx} y={ly} textAnchor={anchor} fill="#c8d8e8" fontSize="11.5" fontWeight="600">
-              {a.label}
+            <line x1={cx} y1={cy} x2={ex} y2={ey} stroke="var(--border-strong)" strokeWidth={1} />
+            <text x={lx} y={ly} textAnchor={anchor} fill="var(--text)" fontSize="16" fontWeight="600">
+              {labels[a.id] ?? a.label}
             </text>
-            <text x={lx} y={ly + 13} textAnchor={anchor} fill="#38bdf8" fontSize="10.5">
+            <text x={lx} y={ly + 18} textAnchor={anchor} fill="var(--accent)" fontSize="15">
               {a.score}%
             </text>
           </g>
@@ -54,7 +59,7 @@ function RadarChart({ axes }: { axes: RadarAxis[] }) {
       })}
       <polygon points={dataPoly} fill="rgba(56, 189, 248, 0.24)" stroke="#38bdf8" strokeWidth={2.2} />
       {axes.map((a, i) => {
-        const [dx, dy] = pt(i, Math.max(0.06, a.score / 100));
+        const [dx, dy] = pt(i, a.score / 100);
         return <circle key={a.id} cx={dx} cy={dy} r={3.6} fill="#38bdf8" />;
       })}
     </svg>
@@ -67,25 +72,40 @@ export function StudioProfile({
   saveSrs,
   goTab,
   openLab,
+  openQuiz,
 }: {
   progress: UserProgress;
   srsRaw: string[];
   saveSrs: (next: string[]) => void;
   goTab: (tab: StudioTab, rev?: 'A' | 'B', round?: number) => void;
+  openQuiz: (id: string) => void;
   openLab: (id: string, ref?: string) => void;
 }) {
   const today = todayDay();
   const profile = computeMasteryProfile(progress, today);
+
+  function actionFor(id: string) {
+    const target = reviewTarget(id);
+    if (!target) return;
+    switch (target.kind) {
+      case 'quiz': return () => openQuiz(target.id);
+      case 'part': return () => openLab(target.id, target.ref);
+      case 'wave': return () => goTab('wave', undefined, target.index);
+      case 'defense': return () => goTab('defense', 'B', target.index);
+      case 'design': return () => goTab('design', 'B');
+      case 'board': return () => goTab('board');
+    }
+  }
 
   const exportPortfolio = () => {
     downloadRecord(
       'Cadence-个人硬件研发能力档案-' + today,
       [
         `Cadence 高级硬件研发工程师 · 个人能力与作品档案（${today}）`,
-        `综合就绪度：${profile.overallReadiness}%`,
+        `站内综合进度：${profile.overallReadiness}%`,
         '【八维能力评估】',
         ...profile.radar.map(a => `- ${a.label}：${a.score}%（${a.detail}）`),
-        '【待补强薄弱项 Top 8】',
+        '【错题与待练器件 Top 8】',
         ...profile.weakItems.slice(0, 8).map((w, i) => `${i + 1}. ${w.title} — ${w.reason}`),
         '【1/3/7/15/30 天间隔复习队列】',
         ...(profile.srsEntries.length
@@ -106,11 +126,11 @@ export function StudioProfile({
           <div>
             <h2>个人硬件研发能力档案与长期掌握系统</h2>
             <p className="text-muted" style={{ fontSize: '13.5px', marginTop: '4px' }}>
-              围绕通用高级硬件研发 8 大能力域实时聚合数据，按 1 / 3 / 7 / 15 / 30 天间隔驱动定向复习。
+              分数来自课程打卡、练习与提交记录，仅反映站内学习进度。答辩须用自己的 Rev B 并完成可行性证明。
             </p>
           </div>
           <div className="flex-row flex-wrap" style={{ gap: '8px' }}>
-            <span className="badge badge-accent">综合掌握度 {profile.overallReadiness}%</span>
+            <span className="badge badge-accent">站内综合进度 {profile.overallReadiness}%</span>
             <button type="button" className="btn btn-sm" onClick={exportPortfolio}>
               <Download size={14} /> 导出个人成长档案
             </button>
@@ -126,7 +146,7 @@ export function StudioProfile({
             <RadarChart axes={profile.radar} />
           </div>
           <div className="st-block stack-sm">
-            <h3>各维度明细与下一步建议</h3>
+            <h3>各维度明细</h3>
             {profile.radar.map(axis => (
               <div key={axis.id} style={{ padding: '6px 0', borderBottom: '1px solid var(--border)' }}>
                 <div className="flex-between" style={{ fontSize: '13.5px' }}>
@@ -151,7 +171,7 @@ export function StudioProfile({
               1 / 3 / 7 / 15 / 30 天间隔复习队列
             </h3>
             <p className="text-muted" style={{ fontSize: '13px', marginTop: '4px' }}>
-              答辩漏洞与波形错题会自动入队；回忆准确自动升级至下一间隔，遗忘则重置回 1 天强化。
+              答错波形或答辩题会自动加入。随时可回原题练习，到期后自评一次，记住则延长间隔，遗忘则次日再练。
             </p>
           </div>
           <span className={`badge ${profile.dueSrs.length > 0 ? 'badge-accent' : 'badge-green'}`}>
@@ -162,13 +182,14 @@ export function StudioProfile({
         {profile.srsEntries.length === 0 ? (
           <div className="st-callout">
             <p style={{ margin: 0 }}>
-              队列为空。你可以从下方「薄弱器件与知识漏洞排行」一键加入，或在「原理与波形 / 技术答辩」中做题自动捕获薄弱点。
+              队列为空。你可以从下方「错题与待练器件」一键加入，或在「原理与波形 / 技术答辩」中做题自动捕获薄弱点。
             </p>
           </div>
         ) : (
           <div className="stack-sm">
             {profile.srsEntries.map(entry => {
               const due = entry.dueDate <= today;
+              const review = actionFor(entry.id);
               const curDays = SRS_INTERVALS[entry.stage];
               const nextDays = SRS_INTERVALS[Math.min(SRS_INTERVALS.length - 1, entry.stage + 1)];
               return (
@@ -186,20 +207,23 @@ export function StudioProfile({
                   <div className="flex-between flex-wrap" style={{ gap: '8px' }}>
                     <span>{entry.label}</span>
                     <div className="flex-row flex-wrap" style={{ gap: '6px' }}>
-                      <button
-                        type="button"
-                        className="btn btn-sm btn-primary"
-                        onClick={() => saveSrs(reviewSrsItem(srsRaw, entry.id, true, today))}
-                      >
-                        <CheckCircle2 size={14} /> 已掌握（→ {nextDays} 天）
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-sm"
-                        onClick={() => saveSrs(reviewSrsItem(srsRaw, entry.id, false, today))}
-                      >
-                        <RotateCcw size={14} /> 仍模糊（重置 1 天）
-                      </button>
+                      {review && <button type="button" className="btn btn-sm" onClick={review}>回到原题</button>}
+                      {due && <>
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-primary"
+                          onClick={() => saveSrs(reviewSrsItem(srsRaw, entry.id, true, today))}
+                        >
+                          <CheckCircle2 size={14} /> 能独立复述（{nextDays} 天后）
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          onClick={() => saveSrs(reviewSrsItem(srsRaw, entry.id, false, today))}
+                        >
+                          <RotateCcw size={14} /> 仍模糊（重置 1 天）
+                        </button>
+                      </>}
                       <button
                         type="button"
                         className="btn btn-sm"
@@ -220,45 +244,39 @@ export function StudioProfile({
         <section className="card stack-sm" aria-label="薄弱器件与知识点排行">
           <h3>
             <Target size={16} style={{ verticalAlign: '-2px', marginRight: '6px' }} />
-            薄弱器件与知识漏洞排行
+            错题与待练器件
           </h3>
-          {profile.weakItems.slice(0, 8).map((item, idx) => (
-            <div key={item.id} className="st-block stack-sm">
-              <div className="flex-between flex-wrap" style={{ gap: '6px' }}>
-                <strong>
-                  #{idx + 1} {item.title}
-                </strong>
-                <div className="flex-row" style={{ gap: '6px' }}>
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    onClick={() => saveSrs(enqueueSrsItem(srsRaw, item.id, item.title, today))}
-                  >
-                    + 加入间隔复习
-                  </button>
-                  {item.targetLabId && (
+          <small>待练表示尚未通过独立练习，不计入错误次数。</small>
+          {profile.weakItems.length === 0 && <p>当前没有错题或待练器件，可进入每周抽考。</p>}
+          {profile.weakItems.slice(0, 8).map((item, idx) => {
+            const queued = profile.srsEntries.some(entry => entry.id === item.id);
+            const practice = actionFor(item.id);
+            return (
+              <div key={item.id} className="st-block stack-sm">
+                <div className="flex-between flex-wrap" style={{ gap: '6px' }}>
+                  <strong>
+                    #{idx + 1} {item.title}
+                  </strong>
+                  <div className="flex-row flex-wrap" style={{ gap: '6px' }}>
                     <button
                       type="button"
-                      className="btn btn-sm btn-primary"
-                      onClick={() => openLab(item.targetLabId!, item.targetPartRef)}
+                      className="btn btn-sm"
+                      disabled={queued}
+                      onClick={() => saveSrs(enqueueSrsItem(srsRaw, item.id, item.title, today, false))}
                     >
-                      去攻克
+                      {queued ? '已在复习队列' : '+ 加入间隔复习'}
                     </button>
-                  )}
-                  {item.targetStudioTab && (
-                    <button
-                      type="button"
-                      className="btn btn-sm btn-primary"
-                      onClick={() => goTab(item.targetStudioTab!)}
-                    >
-                      去补强
-                    </button>
-                  )}
+                    {practice && (
+                      <button type="button" className="btn btn-sm btn-primary" onClick={practice}>
+                        {item.kind === 'quiz' ? '重做错题' : item.kind === 'part' ? '练习器件' : '去补强'}
+                      </button>
+                    )}
+                  </div>
                 </div>
+                <small>{item.reason}</small>
               </div>
-              <small>{item.reason}</small>
-            </div>
-          ))}
+            );
+          })}
         </section>
 
         <section className="card stack-sm" aria-label="错误原因归因分析与每周抽考">
@@ -275,7 +293,8 @@ export function StudioProfile({
             </div>
           ))}
 
-          <h3 style={{ marginTop: '12px' }}>{profile.weeklyExam.weekTag}（跨模块综合检查）</h3>
+          <h3 style={{ marginTop: '12px' }}>{profile.weeklyExam.weekTag}</h3>
+          <small>每周一轮换。勾选表示已有合格记录，可重新抽练，不代表本周已重考。</small>
           {profile.weeklyExam.tasks.map(t => (
             <div key={t.title} className="flex-between flex-wrap" style={{ gap: '8px', padding: '6px 0', borderBottom: '1px solid var(--border)' }}>
               <span style={{ fontSize: '13.5px' }}>
@@ -287,8 +306,9 @@ export function StudioProfile({
                 className="btn btn-sm"
                 onClick={() => {
                   if (t.actionKind === 'part' && t.labId) openLab(t.labId, t.partRef);
-                  else if (t.actionKind === 'wave') goTab('wave');
+                  else if (t.actionKind === 'wave') goTab('wave', undefined, t.sceneIdx);
                   else if (t.actionKind === 'defense') goTab('defense', 'B', t.roundIdx ?? 0);
+                  else if (t.needsDesign) goTab('design', 'B');
                   else goTab('board');
                 }}
               >
@@ -310,7 +330,7 @@ export function StudioProfile({
                   <small className={item.done ? 'text-green' : ''}>{item.status}</small>
                 </div>
               </div>
-              <button type="button" className="btn btn-sm" onClick={() => goTab(item.tab)}>
+              <button type="button" className="btn btn-sm" onClick={() => goTab(item.tab, item.rev, item.tab === 'wave' ? profile.nextWave : 0)}>
                 打开
               </button>
             </div>

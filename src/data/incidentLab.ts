@@ -300,9 +300,15 @@ export function readIncident(answers: string[], index: number) {
     advance: () => update(7, ''), correct: verified[step] };
 }
 
-export function incidentStatus(a: string[]): { complete: boolean; summary: string } {
-  const states = INCIDENTS.map((_, index) => readIncident(a, index));
+export const isElectiveIncident = (item: Incident) => item.code.startsWith('ATE-');
+
+export function incidentStatus(a: string[], coreOnly = false) {
+  // Read by original slot so selecting an elective never shifts saved answers.
+  const states = INCIDENTS.map((item, index) => ({ item, index, step: readIncident(a, index).step }))
+    .filter(s => !coreOnly || !isElectiveIncident(s.item));
   const count = states.filter(s => s.step === 4).length;
-  const progress = states.map((s, i) => INCIDENTS[i].code + ' ' + s.step + '/4').join(' · ');
-  return { complete: count === INCIDENTS.length, summary: '排障复测 ' + count + '/' + INCIDENTS.length + ' 案通过 · ' + progress };
+  const progress = states.map(s => s.item.code + ' ' + s.step + '/4').join(' · ');
+  return { complete: count === states.length, next: states.find(s => s.step < 4)?.index ?? 0,
+    busPassed: states.some(s => s.item.code === 'BUS-12' && s.step === 4),
+    summary: '排障复测 ' + count + '/' + states.length + ' 案通过 · ' + progress };
 }

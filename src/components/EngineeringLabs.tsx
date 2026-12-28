@@ -3,6 +3,8 @@ import { Activity, ArrowRight, BookOpen, CheckCircle2, Download, FileCheck2, Git
 import type { CircuitBlockId, CompositeCircuitId, UserProgress } from '../types';
 import {
   LABS,
+  CORE_LABS,
+  ELECTIVE_LABS,
   LAB_GROUP,
   LAB_ADDITIONS,
   WORKBENCH_IDS,
@@ -224,7 +226,8 @@ export function EngineeringLabs({
   const grades = lab.checks.map((q, i) => correctLabAnswer(q, answers[i]));
   const score = grades.filter(Boolean).length;
   const allDone = score === grades.length;
-  const next = LABS[index + 1] ?? LABS.find(l => status[l.id] !== 'guided' && l.id !== lab.id);
+  const track = CORE_LABS.includes(lab) ? CORE_LABS : ELECTIVE_LABS;
+  const next = track[track.indexOf(lab) + 1] ?? track.find(l => status[l.id] !== 'guided' && l.id !== lab.id);
   const edit = (i: number, value: string) => {
     setChecked(false);
     onAnswers(lab.id, answers.map((old, idx) => idx === i ? value : old));
@@ -291,7 +294,7 @@ export function EngineeringLabs({
         <p className="page-subtitle">共 {LABS.length} 组工程自测、{PART_EXPERIMENTS.length} 组逐件拆改实验、{SHEET_TASKS.length} 组原厂手册查表与 {DESIGN_EXAMS.length} 场独立设计考试。另有 {DIFFERENTIAL.length} 组同症状排故。</p>
       </div>
       <div className="flex-row flex-wrap">
-        <span className="badge badge-green">已通过 {completed} / {LABS.length} 组自测</span>
+        <span className="badge badge-green">已通过 {completed} / {LABS.length} 组自测（主线 {CORE_LABS.filter(l => status[l.id] === 'guided').length}/{CORE_LABS.length}）</span>
         <span className="badge badge-accent">实战台 {benchCompleted} / {WORKBENCH_IDS.length} 项通过</span>
       </div>
     </div>
@@ -299,8 +302,8 @@ export function EngineeringLabs({
       <summary>切换训练 · 全部 {LABS.length + WORKBENCH_IDS.length + DIFFERENTIAL.length} 项
         <span>当前　{dual?.title.split(' · ')[0] ?? WORKBENCH_NAV_LABELS[labId] ?? lab.phase}</span>
       </summary>
-    {[{ title: '通用硬件工程与排故实训（主线）', labs: LABS.filter(l => !l.designGuide) },
-      { title: '选修专题 · ATE 模拟与系统专项设计', labs: LABS.filter(l => l.designGuide && l.group !== 'ate-digital') },
+    {[{ title: '通用硬件工程与排故实训（主线）', labs: CORE_LABS },
+      { title: '选修专题 · ATE 夹具、模拟与系统设计', labs: ELECTIVE_LABS.filter(l => l.group !== 'ate-digital') },
       { title: '选修专题 · ATE 数字测试（PE/DPS/PMU/向量/校准/OS）', labs: LABS.filter(l => l.group === 'ate-digital') }].map(group =>
       <section className="stack-sm" key={group.title}>
         <h3>{group.title}</h3>

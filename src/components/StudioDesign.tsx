@@ -77,7 +77,7 @@ export function StudioDesign({
               联动动态波形分析
             </button>
           )}
-          <button className="btn btn-sm" onClick={() => downloadRecord('HW-AFE-Rev-' + rev, designText(a, rev))}>
+          <button className="btn btn-sm" onClick={() => downloadRecord('HW-AFE-Rev-' + rev, designText(a, rev, tradeoff))}>
             导出本版记录
           </button>
         </div>
@@ -92,7 +92,7 @@ export function StudioDesign({
             </span>
           </div>
           <p>
-            面对新需求（15 V 满量程、输出 2.90～3.10 V、分压电流 ≤ 180 µA、直采允许源阻 ≤ 12 kΩ），高级硬件工程师不会盲目试电阻值，而是先用不等式验证<strong>当前架构是否存在可行解</strong>。
+            输入满量程 15 V，输出须在 2.90～3.10 V 内。R1、R2 各有 ±1% 容差，最坏空载分压电流 ≤ 180 µA，直采源阻 ≤ 12 kΩ。先判断这两只电阻能否同时满足要求。
           </p>
 
           <div className="st-table">
@@ -100,7 +100,7 @@ export function StudioDesign({
               <thead>
                 <tr>
                   <th>候选架构</th>
-                  <th>可行性</th>
+                  <th>评审结论</th>
                   <th>BOM 成本</th>
                   <th>耗流与功耗</th>
                   <th>精度与可靠性权衡</th>
@@ -115,12 +115,16 @@ export function StudioDesign({
                     </td>
                     <td>
                       <span className={`badge ${sc.feasible ? 'badge-green' : ''}`}>
-                        {sc.feasible ? '可行' : '无可行解'}
+                        {tf.submitted ? (sc.feasible ? (sc.id === 'ext-adc' ? '待选型验证' : '模型可行') : '无可行解') : '待评审'}
                       </span>
                     </td>
                     <td>{sc.bomCost}</td>
                     <td>{sc.quiescentCurrent}</td>
-                    <td style={{ textAlign: 'left', fontSize: '13px' }}>{sc.verdict}</td>
+                    <td style={{ textAlign: 'left', fontSize: '13px' }}>
+                      {tf.submitted && <div>{sc.accuracy}</div>}
+                      <div>{sc.reliability}</div>
+                      {tf.submitted && <p>{sc.verdict}</p>}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -145,6 +149,7 @@ export function StudioDesign({
                   <input
                     aria-label="最小总阻值 R_total,min"
                     inputMode="decimal"
+                    maxLength={15}
                     value={tradeoff[0] ?? ''}
                     placeholder="保留两位小数"
                     onChange={e => editTf(0, e.target.value)}
@@ -156,6 +161,7 @@ export function StudioDesign({
                   <input
                     aria-label="标称源阻理论下限 R_th,min"
                     inputMode="decimal"
+                    maxLength={15}
                     value={tradeoff[1] ?? ''}
                     placeholder="保留两位小数"
                     onChange={e => editTf(1, e.target.value)}
@@ -184,7 +190,7 @@ export function StudioDesign({
                   </div>
                 </div>
                 <div className="st-block stack-sm">
-                  <strong>最终选定方案</strong>
+                  <strong>推荐的候选架构</strong>
                   <div className="st-switch">
                     {REV_B_SCHEMES.map(sc => (
                       <button
@@ -201,7 +207,7 @@ export function StudioDesign({
                 </div>
               </div>
               <label className="st-field">
-                多方案权衡说明（至少 12 字：说明为何淘汰其他两项以及新架构引入的代价）
+                多方案权衡说明（至少 12 字，解释取舍和新架构的代价。文字由你自行复核）
                 <textarea
                   rows={2}
                   maxLength={400}
@@ -270,6 +276,7 @@ export function StudioDesign({
               你可以先试 B 版。完成 A 版后，这里会自动比较原设计在新条件下的风险。
             </p>
           ))}
+        {rev === 'B' && <p className="st-callout">外置 ADC 可作为候选架构。以下统一用 MCU 片内 ADC 模型做定量验证，比较直采和缓冲两种接法。完整的 B 版训练还需通过上方的可行性证明。</p>}
         <h3>01　选输入级，定元件值</h3>
         <div className="st-grid">
           {[

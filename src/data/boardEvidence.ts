@@ -1,7 +1,7 @@
 import { auditOrcadDesign, getOrcadAuditScope, getOrcadRuleStatuses, parseOrcadNetlist } from '../utils/orcadAuditor';
 
 export const evidenceFields = [
-  ['板卡代号与版本', '如 CTRL-MAIN Rev B，使用脱敏代号'],
+  ['板卡代号与版本', '如 CTRL-MAIN Rev B，同板改版请只更改 Rev 后的版本号'],
   ['原理图核对', '页码、位号、引脚和预期电压。沿供电与回流路径各核一次。'],
   ['网表发现', '记录规则编号、位号、网络和风险。若无提示，写出抽查的两个端点及连接关系。'],
   ['PCB 核对', '记录报告行号、规则、层与坐标，核实未布线数及豁免项。缺失的项目写明待查。'],
@@ -90,9 +90,11 @@ export function inspectDrc(text: string) {
   const totals = new Set<number>();
   let recognized = false;
   let hasDetail = false;
+  let skipped = false;
   const excerpts: string[] = [];
   for (const [index, raw] of lines.entries()) {
     const line = raw.trim();
+    if (/^(?:DRC(?: check| status)?|设计规则检查)\s*(?:[:=：-]\s*|is )?(?:disabled|skipped|not (?:run|performed)|已禁用|未运行|未执行|已跳过)[.。!！]?$/i.test(line)) skipped = true;
     if (/\bDRCs?\b|design rule check|设计规则检查|违规总数|违例总数/i.test(line)) recognized = true;
     const total = /^(?:total (?:number of )?DRC(?:s| violations?)?|DRC violations? total|(?:DRC\s*)?(?:违规|违例)总数)\s*[:=：]\s*(\d{1,8})$/i.exec(line);
     if (total) totals.add(Number(total[1]));
@@ -102,7 +104,7 @@ export function inspectDrc(text: string) {
     }
   }
   recognized = recognized && (hasDetail || totals.size > 0);
-  const count = totals.size === 1 ? [...totals][0] : null;
+  const count = !skipped && totals.size === 1 ? [...totals][0] : null;
   const summary = lines.length + ' 行 · DRC 报告总数 ' + (count ?? '未知');
   return { summary, recognized, excerpts, count, text };
 }
@@ -141,7 +143,7 @@ export function missingNotes(a: string[]) {
 
 function parseNetCounts(netSummary = '') {
   const m = /^([1-9]\d*) 个器件 · ([1-9]\d*) 个网络 · 严重 (\d+) · 警告 (\d+) · 未检查规则 (\d+)$/.exec(netSummary);
-  if (!m) return null;
+  if (!m || !m.slice(1).every(validCount) || Number(m[5]) > 14) return null;
   return {
     parts: Number(m[1]),
     nets: Number(m[2]),
@@ -153,8 +155,17 @@ function parseNetCounts(netSummary = '') {
 
 function parseDrcCount(drcSummary = ''): { ok: boolean; count: number | null } {
   const m = /^[1-9]\d* 行 · DRC 报告总数 (\d{1,8}|未知)$/.exec(drcSummary);
-  if (!m) return { ok: false, count: null };
+  if (!m || Number.parseInt(drcSummary, 10) > 10 * 1024 * 1024 + 1) return { ok: false, count: null };
   return { ok: true, count: m[1] === '未知' ? null : Number(m[1]) };
+}
+
+function validCount(value: string) {
+  return /^(0|[1-9]\d*)$/.test(value) && Number.isSafeInteger(Number(value));
+}
+
+function validTimestamp(value: string) {
+  return /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(value)
+    && Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value;
 }
 
 // Entries 0–5 are human annotations. Entries 6–8 are bounded aggregate
@@ -175,12 +186,13 @@ export function evidenceStatus(a: string[]): {
 } {
   const net = parseNetCounts(a[7]);
   const drc = parseDrcCount(a[8]);
+  const drawing = /^(?:PDF|PNG|JPEG) · ([1-9]\d{1,7}) 字节$/.exec(a[6]);
   const complete = a.length === 10 && a.every(v => typeof v === 'string' && v.length <= 400)
-    && !missingNotes(a).length
-    && /^(PDF|PNG|JPEG) · [1-9]\d{1,7} 字节$/.test(a[6])
+    && a[0]?.length <= 80 && !missingNotes(a).length
+    && drawing !== null && Number(drawing[1]) >= 32 && Number(drawing[1]) <= 30 * 1024 * 1024
     && net !== null
     && drc.ok
-    && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(a[9]) && Number.isFinite(Date.parse(a[9]));
+    && validTimestamp(a[9]);
 
   if (!complete || !net) {
     return {
@@ -229,7 +241,7 @@ export function appendBoardHistory(history: string[], submission: string[]): str
   const net = parseNetCounts(submission[7]);
   if (!st.complete || !net) return history;
   const entry = [
-    cleanPipe(submission[0], 40),
+    cleanPipe(submission[0], 80),
     submission[9],
     String(net.parts),
     String(net.nets),
@@ -249,15 +261,19 @@ export function parseBoardHistory(history: string[]): BoardRevisionRecord[] {
   const out: BoardRevisionRecord[] = [];
   for (const row of history) {
     const parts = row.split('|');
-    if (parts.length < 10) continue;
+    if (parts.length !== 10 || !parts[0].trim() || !validTimestamp(parts[1])
+      || !parts.slice(2, 7).every(validCount)
+      || (parts[7] !== 'unknown' && !/^\d{1,8}$/.test(parts[7]))) continue;
     const pCount = Number(parts[2]);
     const nCount = Number(parts[3]);
     const crit = Number(parts[4]);
     const warn = Number(parts[5]);
     const unchk = Number(parts[6]);
     const drc = parts[7] === 'unknown' ? null : Number(parts[7]);
-    const stage = parts[8] as BoardReviewStage;
-    if (!Number.isFinite(pCount) || !Number.isFinite(crit) || !(stage in BOARD_STAGE_LABELS)) continue;
+    if (!pCount || !nCount || unchk > 14 || !Object.prototype.hasOwnProperty.call(BOARD_STAGE_LABELS, parts[8])) continue;
+    // A saved label cannot override the numeric blockers in a restored snapshot.
+    const stage = parts[8] === 'verified' && (crit > 0 || drc !== 0)
+      ? 'action_required' : parts[8] as BoardReviewStage;
     out.push({
       revCode: parts[0],
       timestamp: parts[1],
@@ -266,12 +282,19 @@ export function parseBoardHistory(history: string[]): BoardRevisionRecord[] {
       critical: crit,
       warnings: warn,
       unchecked: unchk,
-      drcCount: drc !== null && Number.isFinite(drc) ? drc : null,
+      drcCount: drc,
       stage,
-      fixNote: parts.slice(9).join(' '),
+      fixNote: parts[9],
     });
   }
   return out;
+}
+
+// Only strip an explicit revision suffix. Digits or letters in a board ID
+// (e.g. CTRL-1 and CTRL-2) must never be interpreted as revision numbers.
+export function sameBoard(a: string, b: string) {
+  const id = (code: string) => code.trim().replace(/\s+rev(?:[.\s_-]+[a-z0-9.]+|[a-z]\d*|[0-9.]+)$/i, '').trim().toUpperCase();
+  return Boolean(id(a)) && id(a) === id(b);
 }
 
 export function diffBoardRevisions(prev: BoardRevisionRecord, curr: BoardRevisionRecord) {
@@ -282,8 +305,9 @@ export function diffBoardRevisions(prev: BoardRevisionRecord, curr: BoardRevisio
   const deltaDrc =
     prev.drcCount !== null && curr.drcCount !== null ? curr.drcCount - prev.drcCount : null;
   const remediated =
-    (prev.stage === 'action_required' || prev.critical > 0 || (prev.drcCount ?? 1) > 0) &&
-    curr.stage === 'verified';
+    sameBoard(prev.revCode, curr.revCode) && prev.timestamp < curr.timestamp &&
+    prev.stage === 'action_required' && (prev.critical > 0 || prev.drcCount !== 0) &&
+    curr.stage === 'verified' && curr.critical === 0 && curr.drcCount === 0;
   return {
     deltaParts,
     deltaNets,

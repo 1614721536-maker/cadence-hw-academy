@@ -96,11 +96,11 @@ export const DESIGN_EXAMS: DesignExamSpec[] = [
     challenge: '若两只电阻同时放大十倍，电压比例、支路电流以及采样保持电容的充电时间会怎样变化？',
   },
   {
-    id: 'exam-ate', title: 'ATE 高边电流检测通道', subtitle: '综合 · Kelvin 取样、误差预算与量程',
+    id: 'exam-ate', title: '5 V 电源高边电流检测通道', subtitle: '综合 · Kelvin 取样、误差预算与量程',
     limits: { kind: 'ate', load: 400, tol: 1, gainTol: 1, offset: .5, drop: 28, power: 50, min: 1.8, max: 2.6 },
     keywords: 'ATE INA180 高边 检流 开尔文 Kelvin 分流器 共模 增益 DUT',
     requirements: [
-      '给 5V_BUS 到 DUT+ 的供电路径加高边电流检测，电流单向流向 DUT。U1 只能用 +3V3 供电，ADC_IN 为高阻输入，各端共地。U1 旁有一颗 100 nF 无极性去耦电容 C1。',
+      '给 5V_BUS 到负载板 DUT+ 的供电路径加高边电流检测，电流单向流向负载板。U1 只能用 +3V3 供电，ADC_IN 为高阻输入，各端共地。U1 旁有一颗 100 nF 无极性去耦电容 C1。',
       '满载 400 mA 时，分流电阻压降 ≤ 28 mV。计入误差后的 ADC 输入必须在 1.80～2.60 V 内。RS 可定制为 5～200 mΩ，容差 ±1%，允许耗散 50 mW。',
       '按课程预算取增益偏差 ±1%、等效输入失调 ±0.5 mV，独立取最坏方向，忽略偏置和 ADC 误差。预算仅为题设，实物须按共模、温度与手册另核。标称输出按理想线性值填写，超出供电也填理论需求。',
       'U1 固定为 INA180A 系列 DBV 封装、引脚排列 A。设计仅验收直流满载，另需在实板确认零点、输出摆幅、带宽与布线。',

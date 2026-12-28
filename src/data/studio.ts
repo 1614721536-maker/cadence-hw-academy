@@ -50,7 +50,7 @@ export const REV_B_SCHEMES: ArchitectureOption[] = [
     quiescentCurrent: '≈ 233 µA（超 180 µA 上限！）',
     accuracy: '受 ADC 1 µA 高温漏电影响大',
     reliability: '直连 MCU 引脚，无源限流但欠压/过压余量紧',
-    verdict: '数学不可行：满足 2.90~3.10 V 与 ≤180 µA 时，最小总阻 ≥ 84.18 kΩ，标称等效源阻下限 ≥ 13.13 kΩ（+1% 后 ≥ 13.26 kΩ > 12 kΩ），纯改阻值无解。',
+    verdict: '标称总阻下界约为 84.18 kΩ，标称源阻下界约为 13.13 kΩ。两臂同时 +1% 时下界约为 13.26 kΩ，已超过 12 kΩ。',
   },
   {
     id: 'buffer',
@@ -58,21 +58,21 @@ export const REV_B_SCHEMES: ArchitectureOption[] = [
     topology: '80 kΩ / 20 kΩ + 10 nF → 低失调轨到轨运放跟随 → ADC',
     feasible: true,
     bomCost: '中等（增加 1 颗 SOT23-5 运放 + 100 nF 去耦）',
-    quiescentCurrent: '分压 151.5 µA + 运放静态 50~200 µA（前端支路达标）',
+    quiescentCurrent: '分压最大 151.5 µA。运放另耗约 50～200 µA，不计入本题的分压电流限制',
     accuracy: '漏电降为 0.1 µA、失调 ±3 mV，最坏总窗口 2.948~3.053 V',
     reliability: '隔离 ADC 采样回冲；需核对运放输入共模、轨到轨摆幅及串联保护',
-    verdict: '单通道最优解：用架构变更打破源阻与耗流的物理耦合，余量充足且 BOM 增量可控。',
+    verdict: '本题采用此方案进行单通道设计。缓冲器隔离 ADC 负载，仍需验证真实器件的驱动和建立能力。',
   },
   {
     id: 'ext-adc',
     name: '方案 C · 高阻分压 + 外置高阻 PGA/Σ-Δ ADC',
-    topology: '120 kΩ / 30 kΩ → 外置高输入阻抗 I2C/SPI ADC（内置 PGA）',
+    topology: '120 kΩ / 30 kΩ + 6.8 nF → 外置高输入阻抗 I2C/SPI ADC（内置 PGA）',
     feasible: true,
     bomCost: '较高（外置精密 ADC + 独立基准源）',
     quiescentCurrent: '分压 ≈ 101 µA，ADC 间歇休眠低功耗',
-    accuracy: '16-bit 高分辨率、低温漂，抗工频干扰强',
+    accuracy: '示例 RC 网络的标称 τ 为 163.2 µs。须另查输入负载、量程及转换器总误差',
     reliability: '接口增加数字通信线，布局布线与软件驱动复杂度上升',
-    verdict: '适合多通道高精度工业仪表，但单通道成本与面积偏高，超过通用控制器性价比边界。',
+    verdict: '可作为候选。须用具体器件验证采样速率、数字滤波延迟及整链路响应，不能只用 RC 建立时间判定通过。',
   },
 ];
 
@@ -90,7 +90,7 @@ export function assessTradeoff(a: string[]) {
   const submitted = ready && a[5] === 'checked';
   const checks: [string, boolean, string][] = [
     ['最小总阻值 R_total,min', okTotal, `15 V / (180 µA × 0.99) ≈ ${fmt(expectedTotal, 2)} kΩ（−1% 最坏偏差下不超耗流）。`],
-    ['标称源阻理论下限 R_th,min', okRth, `k_min = 2.90/15 ≈ 0.1933，k(1−k)·R_total,min ≈ ${fmt(expectedRth, 2)} kΩ（+1% 后 ≥ 13.26 kΩ > 12 kΩ）。`],
+    ['标称源阻理论下限 R_th,min', okRth, `k_min = 2.90/15 ≈ 0.1933，k(1−k)·R_total,min ≈ ${fmt(expectedRth, 2)} kΩ（+1% 时下界约为 ${fmt(expectedRth * 1.01, 2)} kΩ > 12 kΩ）。`],
     ['可行性工程判定', okInfeasible, '必须明确证明“纯调阻直采在数学上不可行”，而非盲目试阻值。'],
     ['架构重选', okScheme, '改变架构（加单位增益缓冲或高阻外置 ADC）才能解除源阻与耗流冲突。'],
   ];
@@ -142,9 +142,17 @@ export function assessDesign(a:string[], rev:Rev) {
 export function editDesign(a:string[],i:number,value:string) {
   return put(put(a,i,value,17),16,'',17);
 }
-export const designText = (a:string[],rev:Rev) => {
+export const designText = (a:string[],rev:Rev,tradeoff:string[] = []) => {
   const g=assessDesign(a,rev);
+  const proof = assessTradeoff(tradeoff);
+  const scheme = REV_B_SCHEMES.find(s => s.id === tradeoff[3]);
   return ['Rev '+rev+' · '+brief(rev).vin+' V · '+(g.passed ? '客观项已通过' : g.submitted ? '需修订' : '草稿'),
+    ...(rev === 'B' && tradeoff.length ? [
+      '直采可行性证明　' + (proof.passed ? '客观项已通过' : proof.submitted ? '需修订' : '草稿'),
+      '总阻下界 / 标称源阻下界　' + (tradeoff[0] || '—') + ' / ' + (tradeoff[1] || '—') + ' kΩ',
+      '直采判定　' + (tradeoff[2] === 'infeasible' ? '无解' : tradeoff[2] === 'feasible' ? '可行' : '未选'),
+      '候选架构　' + (scheme?.name ?? '未选') + '　' + (tradeoff[4] || '未填'),
+    ] : []),
     '输入级 '+(g.buffer?'缓冲':a[0]==='direct'?'直采':'未选')+'，R1 / R2 = '+(a[1]||'—')+' / '+(a[2]||'—')+' kΩ，C1 = '+(a[3]||'—')+' nF',
     pins.map((p,i)=>p+' → '+(a[i+4]||'—')).join('，'),
     ...designFields.map((label,i)=>label+'　'+(a[10+i]||'—')),

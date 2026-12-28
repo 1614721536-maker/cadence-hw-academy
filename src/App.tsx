@@ -26,6 +26,7 @@ import {
   saveRollbackSnapshot,
   saveSidebarCollapsed,
   updateProgressInStorage,
+  hasUnsavedProgress,
   type LastVisitedState,
 } from './utils/storage';
 import { Sidebar } from './components/Sidebar';
@@ -148,7 +149,7 @@ export const App: React.FC = () => {
   // Hydrate concurrent progress updates made in other browser tabs
   useEffect(() => {
     const handleStorage = (e: StorageEvent) => {
-      if (e.key !== STORAGE_KEY || !e.newValue) return;
+      if (e.key !== STORAGE_KEY || !e.newValue || hasUnsavedProgress(progressRef.current)) return;
       const parsed = parseProgressBackup(e.newValue);
       if (parsed.ok) {
         progressRef.current = parsed.data;
@@ -216,7 +217,8 @@ export const App: React.FC = () => {
     const y = pendingRestoreScrollRef.current;
     pendingRestoreScrollRef.current = null;
     if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
-      window.requestAnimationFrame(() => window.scrollTo({ top: y, behavior: 'auto' }));
+      const frame = window.requestAnimationFrame(() => window.scrollTo({ top: y, behavior: 'auto' }));
+      return () => window.cancelAnimationFrame(frame);
     }
   }, [activeSection, projectTab, selectedProjectId, selectedLessonId]);
 
@@ -473,8 +475,10 @@ export const App: React.FC = () => {
     progressRef.current = restored;
     setProgress(restored);
     setSaveFailed(!saved);
-    clearRollbackSnapshot();
-    setRollbackSnapshot(null);
+    if (saved) {
+      clearRollbackSnapshot();
+      setRollbackSnapshot(null);
+    }
   }, [rollbackSnapshot]);
 
   const handleResetProgress = useCallback(() => {
@@ -637,6 +641,7 @@ export const App: React.FC = () => {
   }, []);
 
   const handleOpenQuizQuestion = useCallback((questionId: string) => {
+    setQuizProjectFilter(null);
     setFocusQuestionId(questionId);
     setActiveSection('quiz');
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -799,7 +804,7 @@ export const App: React.FC = () => {
           )}
 
           {activeSection === 'studio' && <EngineerStudio progress={progress} save={saveStudio}
-            open={handleOpenLab} preview={handlePreviewTutor} />}
+            open={handleOpenLab} openLayout={() => handleOpenProject('proj-l2', 'layout')} openQuiz={handleOpenQuizQuestion} preview={handlePreviewTutor} />}
           {activeSection === 'labs' && (
             <EngineeringLabs
               key={labId}
@@ -882,7 +887,10 @@ export const App: React.FC = () => {
       </div>
 
       <SearchModal
-        onOpenStudio={id => { saveStudio('view',[id,...studioView.slice(1)]); handleNavigate('studio'); }}
+        onOpenStudio={(id, scene) => {
+          saveStudio('view', [id, studioView[1] ?? 'A', String(scene ?? 0)]);
+          handleNavigate('studio');
+        }}
         open={searchOpen}
         onClose={() => setSearchOpen(false)}
         onOpenLesson={handleOpenLesson}

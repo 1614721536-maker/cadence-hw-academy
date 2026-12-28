@@ -14,7 +14,7 @@ import {
   type StudioTab,
 } from '../data/studio';
 import { msaStatus } from '../data/studioMsa';
-import { defenseLabels, defenseProbesState, defenseRound } from '../data/defense';
+import { defenseLabels } from '../data/defense';
 import { waveSummary } from '../data/studioWave';
 import { computeMasteryProfile, enqueueSrsItem } from '../data/masteryProfile';
 import { StudioDesign } from './StudioDesign';
@@ -30,11 +30,15 @@ export function EngineerStudio({
   progress,
   save,
   open,
+  openQuiz,
+  openLayout,
   preview,
 }: {
   progress: UserProgress;
   save: (key: string, a: string[]) => void;
   open: (id: string, ref?: string) => void;
+  openLayout: () => void;
+  openQuiz: (id: string) => void;
   preview: (s: string) => void;
 }) {
   const data = progress.labResponses ?? {};
@@ -62,13 +66,12 @@ export function EngineerStudio({
   const wave = waveSummary(waveRaw);
   const board = evidenceStatus(get('board'));
   const boardHistory = parseBoardHistory(boardHistRaw);
-  const incidents = incidentStatus(get('incident'));
+  const incidents = incidentStatus(get('incident'), true);
   const measurements = [msaStatus(get('msa')), msaStatus(get('msa').slice(6), true)].filter(s => s.passed).length;
-  const defenseId = bc.passed ? 'defense' : 'demo';
-  const rounds = defenseLabels.map((_, idx) => defenseRound(b, get(defenseId), idx));
-  const probeStates = defenseLabels.map((_, idx) => defenseProbesState(probeRaw, idx));
-  const defended = rounds.filter((q, idx) => q.passed && q.actual && probeStates[idx].passed).length;
   const profile = computeMasteryProfile(progress);
+  const { defenseId, rounds, probeStates, passedRounds } = profile.defense;
+  const defended = profile.counts.strictDefPassed;
+  const nextRound = Math.max(0, passedRounds.indexOf(false));
 
   const parts = PART_EXPERIMENTS.flatMap(t => {
     const done = masteredParts(t.id, data[masteryKey(t.id)] ?? []);
@@ -91,15 +94,15 @@ export function EngineerStudio({
       desc: '吃透每颗核心器件的物理机理、参数依据、换参后果与实测证伪，并完成底层方程与动态波形推导。',
       status: `器件吃透 ${parts.filter(p => p.done).length}/${parts.length} · 波形推导 ${wave.passed}/${wave.total}`,
       done: !pending && wave.passed === wave.total,
-      action: () => (pending ? open(pending.id, pending.ref) : go('wave')),
+      action: () => (pending ? open(pending.id, pending.ref) : go('wave', rev, profile.nextWave)),
       label: pending ? '吃透 ' + pending.ref : '进入原理与波形',
     },
     {
       title: '第二阶段 · 单元电路设计与波形排障',
-      desc: '独立完成通用 12 V 采集前端 Rev A 的选型、接线、最坏边界计算，以及示波器/日志现场排障复测。',
+      desc: '独立完成通用 12 V 采集前端 Rev A 的选型、接线、最坏边界计算，以及电源和总线两项现场排障复测。ATE 夹具案例为选修。',
       status: (ac.passed ? 'Rev A 客观项通过' : 'Rev A 待完成') + ' · ' + incidents.summary,
       done: ac.passed && incidents.complete,
-      action: () => (ac.passed ? go('incident') : go('design', 'A')),
+      action: () => (ac.passed ? go('incident', rev, incidents.next) : go('design', 'A')),
       label: ac.passed ? '进入现场排障' : '设计 Rev A',
     },
     {
@@ -128,8 +131,8 @@ export function EngineerStudio({
       desc: '围绕自己的 Rev B 方案完成 4 轮定量推演与 12 道连续工程追问，把暴露的知识漏洞闭环进 1/3/7/15/30 天复习。',
       status: `严格答辩 ${defended}/4 · 能力雷达 ${profile.overallReadiness}% · 到期复习 ${profile.dueSrs.length} 项`,
       done: defended === 4,
-      action: () => (defended < 4 ? go('defense') : go('profile')),
-      label: defended < 4 ? '进入严格答辩' : '查看能力档案',
+      action: () => !tf.passed || !bc.passed ? go('design', 'B') : defended < 4 ? go('defense', 'B', nextRound) : go('profile'),
+      label: !tf.passed || !bc.passed ? '先完成 Rev B 与证明' : defended < 4 ? '进入严格答辩' : '查看能力档案',
     },
   ];
 
@@ -142,7 +145,7 @@ export function EngineerStudio({
         '动态波形推导：' + wave.passed + '/' + wave.total,
         'Rev B 可行性证明：' + (tf.passed ? '已通过（证明纯调阻下限 13.13 kΩ > 12 kΩ）' : '待完成'),
         designText(a, 'A'),
-        designText(b, 'B'),
+        designText(b, 'B', tradeoffRaw),
         '板卡五态验收状态：' + board.stageLabel + '（累计提交 ' + boardHistory.length + ' 版）',
         ...rounds.map(
           (q, n) =>
@@ -158,7 +161,7 @@ export function EngineerStudio({
             '　' +
             q.text +
             '\n' +
-            (q.passed && probeStates[n].passed
+            (!q.actual ? '示例演练，未计入正式答辩' : !tf.passed ? '待提交 Rev B 可行性证明' : passedRounds[n]
               ? '定量与三连追问全部通过'
               : q.issue || (probeStates[n].submitted && !probeStates[n].passed)
                 ? '待补强漏洞'
@@ -186,7 +189,7 @@ export function EngineerStudio({
       </div>
       <nav className="st-tabs" aria-label="工程训练模块">
         {studioTabs.map(([id, t]) => (
-          <button key={id} aria-current={id === tab ? 'page' : undefined} onClick={() => go(id)}>
+          <button key={id} aria-current={id === tab ? 'page' : undefined} onClick={() => go(id, rev, id === 'wave' ? profile.nextWave : id === 'incident' ? incidents.next : id === 'defense' ? nextRound : i)}>
             {t}
             {id === 'defense' && weak ? ' · ' + weak : ''}
             {id === 'profile' && profile.dueSrs.length ? ' · 到期 ' + profile.dueSrs.length : ''}
@@ -200,11 +203,11 @@ export function EngineerStudio({
               <span className="badge badge-accent">通用产品研发主线 · 工业智能控制器模拟采集前端</span>
               <h2>输入从 12 V 升级到 15 V，为什么纯改电阻无解？</h2>
               <p>
-                把器件底层推导、动态示波器波形、不可行性数学证明、多方案架构权衡、Cadence 五态工程复验与连续技术追问答辩串在同一个真实产品迭代项目里。
+                把器件底层推导、动态示波器波形、不可行性数学证明、多方案架构权衡、Cadence 五态工程复验与连续技术追问答辩串在同一个教学项目里。
               </p>
               <div className="flex-row flex-wrap" style={{ gap: '8px', marginTop: '14px' }}>
-                <button className="btn btn-primary" onClick={() => go('wave')}>
-                  从原理与波形开始 →
+                <button className="btn btn-primary" onClick={() => go('wave', rev, 0)}>
+                  先看波形与 ADC 采样 →
                 </button>
                 <button className="btn" onClick={() => go('design', ac.passed ? 'B' : 'A')}>
                   {ac.passed ? '进入 Rev B 可行性证明' : '开始 Rev A 设计'}
@@ -263,6 +266,9 @@ export function EngineerStudio({
       )}
       {tab === 'wave' && (
         <StudioWave
+          sceneIndex={i}
+          pick={n => save('view', ['wave', rev, String(n)])}
+          openLayout={openLayout}
           answers={waveRaw}
           designA={a}
           designB={b}
@@ -280,11 +286,11 @@ export function EngineerStudio({
           save={v => save(rev, v)}
           saveTradeoff={v => save('tradeoff', v)}
           go={r => go('design', r)}
-          defend={() => go('defense')}
-          openWave={() => go('wave')}
+          defend={() => go('defense', 'B', nextRound)}
+          openWave={() => go('wave', rev, 0)}
         />
       )}
-      {tab === 'incident' && <IncidentLab answers={get('incident')} onChange={v => save('incident', v)} />}
+      {tab === 'incident' && <IncidentLab initialCase={i} answers={get('incident')} onChange={v => save('incident', v)} />}
       {tab === 'board' && (
         <BoardEvidence
           answers={get('board')}
@@ -298,6 +304,7 @@ export function EngineerStudio({
       )}
       {tab === 'defense' && (
         <StudioDefense
+          proofPassed={tf.passed}
           a={get(defenseId)}
           b={b}
           probes={probeRaw}
@@ -317,6 +324,7 @@ export function EngineerStudio({
           saveSrs={v => save('srs', v)}
           goTab={(to, r, n) => go(to, r ?? rev, n ?? i)}
           openLab={open}
+          openQuiz={openQuiz}
         />
       )}
       <small>

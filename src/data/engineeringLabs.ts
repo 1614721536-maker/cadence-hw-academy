@@ -333,6 +333,11 @@ export const LAB_ADDITIONS = new Map([
   ['ate-digital-vector', '保持时间和波形格式'],
 ]);
 
+// Keep the original array order and IDs for saved progress and deep links.
+export const CORE_LABS = LABS.filter(l => !l.designGuide && l.group !== 'ate-digital'
+  && !['fixture', 'pmu', 'relay'].includes(l.id));
+export const ELECTIVE_LABS = LABS.filter(l => !CORE_LABS.includes(l));
+
 export const labById = (id?: string) => LABS.find(lab => lab.id === id) ?? LABS[0];
 
 export const WORKBENCH_NAV_LABELS: Record<string, string> = {
@@ -350,7 +355,7 @@ export const WORKBENCH_NAV_LABELS: Record<string, string> = {
   'sheet-sense': 'INA180 变体与失调',
   'exam-led': '3.3V 指示灯限流',
   'exam-adc': 'ADC 分压采样前端',
-  'exam-ate': 'ATE 高边检流通道',
+  'exam-ate': '5 V 电源高边检流通道',
 };
 
 export const WORKBENCH_IDS: readonly string[] = [

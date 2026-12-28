@@ -20,7 +20,7 @@ import {
   Wrench,
 } from 'lucide-react';
 import type { CalcTab, CircuitBlockId, CompositeCircuitId, SeniorTopicId, UserProgress } from '../types';
-import { LESSONS, STAGES } from '../data/curriculum';
+import { CORE_STAGES, LESSONS, STAGES, mainCourseProgress } from '../data/curriculum';
 import { CIRCUIT_BLOCKS } from '../data/circuitBlocks';
 import { COMPOSITE_CIRCUITS } from '../data/compositeCircuits';
 import { SENIOR_TOPICS } from '../data/seniorTopics';
@@ -93,6 +93,7 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
   const lesson = LESSONS[currentIndex] ?? LESSONS[0];
   const currentStage = STAGES.find((s) => s.id === lesson.stageId) ?? STAGES[0];
   const completedSet = new Set(progress.completedLessons);
+  const course = mainCourseProgress(progress.completedLessons);
   const isCompleted = completedSet.has(lesson.id);
 
   const [expandedStages, setExpandedStages] = useState<Record<string, boolean>>(() => {
@@ -132,7 +133,7 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
         <div>
           <h1 className="page-title">系统化 Cadence 硬件课程体系</h1>
           <p className="page-subtitle">
-            {STAGES.length} 大工程阶段 · {LESSONS.length} 节高密度精讲课程（从电路原理基石到 Cadence 实操与 SI-V300 实战）
+            {CORE_STAGES.length} 个主线阶段 · {course.total} 节硬件研发课程 · 另有 {course.electiveTotal} 节 ATE 选修
           </p>
         </div>
         <div className="flex-row flex-wrap">
@@ -145,7 +146,7 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
             <span>{showToc ? '收起目录（全宽阅读）' : '展开课程目录'}</span>
           </button>
           <span className="badge badge-green mono">
-            已掌握 {completedSet.size} / {LESSONS.length} 节
+            主线 {course.completed}/{course.total} · 选修 {course.electiveDone}/{course.electiveTotal}
           </span>
         </div>
       </div>
@@ -160,7 +161,7 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
             <span style={{ fontWeight: 700, fontSize: '13.5px' }}>
               课程目录{' '}
               <span className="text-muted mono" style={{ fontSize: '11.5px', fontWeight: 500 }}>
-                {Math.round((completedSet.size / LESSONS.length) * 100)}%
+                主线 {Math.round((course.completed / course.total) * 100)}%
               </span>
             </span>
             <button
@@ -682,7 +683,7 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
               disabled={!nextLesson}
               onClick={() => nextLesson && selectLessonAndScroll(nextLesson.id)}
             >
-              <span>{nextLesson ? `下一节：${nextLesson.code}` : '已是最后一节'}</span>
+              <span>{nextLesson ? `${nextLesson.stageId === 'stage-7' ? '选修' : '下一节'}：${nextLesson.code}` : '已是最后一节'}</span>
               <ArrowRight size={15} />
             </button>
           </div>

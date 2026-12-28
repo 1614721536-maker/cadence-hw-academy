@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ClipboardCheck, Download, FileImage, FileSearch, GitCompare, Network } from 'lucide-react';
 import {
   BOARD_PIPELINE,
@@ -14,6 +14,7 @@ import {
   readDrawing,
   readDrc,
   readNetlist,
+  sameBoard,
 } from '../data/boardEvidence';
 import { SAMPLE_BUGGY_ORCAD_TRIPLE } from '../utils/orcadAuditor';
 import './boardEvidence.css';
@@ -106,6 +107,7 @@ export function BoardEvidence({ answers, onChange, history = [], onHistoryChange
   const [files, setFiles] = useState<Files>({});
   const [messages, setMessages] = useState<Partial<Record<Material, string>>>({});
   const ticket = useRef({ drawing: 0, netlist: 0, report: 0 });
+  const materialVersion = useRef('');
   const [confirmed, setConfirmed] = useState(false);
   const [showDemo, setShowDemo] = useState(false);
   const { drawing, netlist, report } = files;
@@ -116,24 +118,49 @@ export function BoardEvidence({ answers, onChange, history = [], onHistoryChange
   const ready = drawing && netlist && report?.recognized && !missing.length;
   const present = [drawing, netlist, report?.recognized].filter(Boolean).length;
   const revisions = parseBoardHistory(history);
-  const latestDiff =
-    revisions.length >= 2 ? diffBoardRevisions(revisions[revisions.length - 2], revisions[revisions.length - 1]) : null;
+  const latest = revisions[revisions.length - 1];
+  const previous = latest && revisions.slice(0, -1).reverse().find(r => sameBoard(r.revCode, latest.revCode));
+  const latestDiff = previous && diffBoardRevisions(previous, latest);
+  const prior = revisions.slice().reverse().find(r => sameBoard(r.revCode, draft[0]));
+  const reviewed = present === 3 && !missing.some(item => evidenceFields.indexOf(item) <= 3);
+  const corrected = prior?.stage === 'action_required' && ready && confirmed &&
+    report?.count === 0 && !netlist?.findings.some(f => f.severity === 'CRITICAL');
+  // File previews and the intermediate review steps only exist in this session.
+  const currentStage = complete ? stage : corrected ? 'remediated' : reviewed ? 'reviewed'
+    : present === 3 ? 'submitted' : 'draft';
+  const wasCorrected = verifiedPass && latest?.timestamp === answers[9] && latestDiff?.remediated;
 
-  const activePipelineIdx =
-    stage === 'verified' ? 4
-      : stage === 'remediated' ? 3
-        : stage === 'action_required' ? 2
-          : stage === 'reviewed' ? 1
-            : stage === 'submitted' ? 0 : -1;
+  const lastAnswers = useRef(JSON.stringify(answers));
+  const save = (next: string[]) => {
+    lastAnswers.current = JSON.stringify(next);
+    onChange(next);
+  };
+  const clearMaterials = () => {
+    materialVersion.current = '';
+    ticket.current.drawing++;
+    ticket.current.netlist++;
+    ticket.current.report++;
+    setFiles({});
+    setMessages({});
+    setConfirmed(false);
+  };
+  useLayoutEffect(() => {
+    // Backup restore and cross-tab changes must not inherit local files or a
+    // previously checked confirmation, including reads still in flight.
+    const incoming = JSON.stringify(answers);
+    if (lastAnswers.current !== incoming) clearMaterials();
+    lastAnswers.current = incoming;
+  }, [answers]);
 
   const read = async (kind: Material, selection: File[]) => {
     if (!selection.length) return;
+    materialVersion.current = draft[0].trim();
     const id = ++ticket.current[kind];
     // Invalidate any old receipt before starting I/O, including failed replacements.
     setFiles(prev => ({ ...prev, [kind]: undefined }));
     setMessages(prev => ({ ...prev, [kind]: '正在本机读取…' }));
     setConfirmed(false);
-    if (complete) onChange(draft);
+    if (complete) save(draft);
     try {
       const result = kind === 'drawing' ? await readDrawing(selection[0])
         : kind === 'netlist' ? await readNetlist(selection) : await readDrc(selection[0]);
@@ -167,7 +194,8 @@ export function BoardEvidence({ answers, onChange, history = [], onHistoryChange
         const next = [...draft];
         next[index] = event.currentTarget.value.slice(0, index ? 400 : 80);
         setConfirmed(false);
-        onChange(next);
+        if (index === 0 && materialVersion.current && materialVersion.current !== next[0].trim()) clearMaterials();
+        save(next);
       },
     };
     return <label className="be-field"><span>{title}</span>
@@ -183,11 +211,14 @@ export function BoardEvidence({ answers, onChange, history = [], onHistoryChange
       </div>
       <div className="st-switch" aria-label="工程验收五态流水线">
         {BOARD_PIPELINE.map((step, idx) => {
-          const isCurrent = idx === activePipelineIdx;
-          const isReached = activePipelineIdx >= idx;
+          const isCurrent = step.id === currentStage;
+          const isReached = step.id === 'submitted' ? currentStage !== 'draft'
+            : step.id === 'reviewed' ? reviewed || complete
+              : step.id === 'remediated' && wasCorrected;
           return (
             <span
               key={step.id}
+              aria-current={isCurrent ? 'step' : undefined}
               className={`badge ${
                 isCurrent
                   ? verifiedPass
@@ -204,7 +235,7 @@ export function BoardEvidence({ answers, onChange, history = [], onHistoryChange
           );
         })}
       </div>
-      <p>请准备同一版的原理图、网表和 PCB 检查报告。只有当网表<strong>严重违规 = 0</strong>且 Allegro <strong>DRC 报告总数 = 0</strong>时，才计入「已通过复验」；否则状态将停在「存在待整改问题」，必须改版重传完成闭环。</p>
+      <p>选齐三类材料后填写第 01 至 03 项审查记录。提交时，只有网表<strong>严重违规 = 0</strong>且 Allegro <strong>DRC 报告总数 = 0</strong>才通过本次练习。首版达标可跳过整改，待整改板卡需补齐证据或修订后再提交。</p>
       {showDemo && <Example />}
       {complete && <div className={`be-note ${verifiedPass ? '' : 'be-note-warn'}`}>
         <strong>状态：{stageLabel}　|　{summary}</strong>
@@ -216,26 +247,28 @@ export function BoardEvidence({ answers, onChange, history = [], onHistoryChange
         <details><summary>查看已提交的复核摘要</summary><pre>{evidenceReport(answers)}</pre></details>
         <button className="btn" onClick={() => downloadReport(answers)}><Download size={16} />导出复核摘要</button>
       </div>}
-      <p>本页保留当前记录并自动把每次提交归入下方「改版对比轨迹」。换文件或修改文字会将原记录转为草稿，需重新核对后提交。</p>
+      <p>换文件或改文字会回到草稿，提交前的文件与审查状态仅在本页有效。历史保留最近 12 次提交的计数与整改摘要。请先填写板卡代号和版本，修改此项需重选材料。同板改版可写 CTRL-MAIN Rev A、CTRL-MAIN Rev B。</p>
       {field(0)}
     </section>
 
     {revisions.length > 0 && (
       <section className="card stack-sm" aria-label="改版前后对比与问题记录">
         <h3><GitCompare size={17} />改版前后对比与问题关闭轨迹（共 {revisions.length} 次提交）</h3>
-        {latestDiff && (
-          <div className={`callout ${latestDiff.remediated ? 'callout-green' : 'callout-amber'}`}>
+        {latestDiff && previous && (
+          <div className={`be-note ${latest.stage === 'action_required' ? 'be-note-warn' : ''}`}>
             <strong>
-              最近两次改版对比（{revisions[revisions.length - 2].revCode} → {revisions[revisions.length - 1].revCode}）：
+              同板最近两次提交（{previous.revCode} → {latest.revCode}）
             </strong>
             <span>
               {' '}器件 {latestDiff.deltaParts >= 0 ? '+' : ''}{latestDiff.deltaParts} ·
               网络 {latestDiff.deltaNets >= 0 ? '+' : ''}{latestDiff.deltaNets} ·
-              严重违规 {revisions[revisions.length - 2].critical} → {revisions[revisions.length - 1].critical}
-              {latestDiff.deltaCritical < 0 ? `（已关闭 ${Math.abs(latestDiff.deltaCritical)} 项）` : ''} ·
-              DRC {revisions[revisions.length - 2].drcCount ?? '未知'} → {revisions[revisions.length - 1].drcCount ?? '未知'}
-              {latestDiff.remediated ? ' · 已完成整改并通过复验！' : ''}
+              严重违规 {previous.critical} → {latest.critical} ·
+              警告 {previous.warnings} → {latest.warnings} ·
+              未检查规则 {previous.unchecked} → {latest.unchecked} ·
+              DRC {previous.drcCount ?? '未知'} → {latest.drcCount ?? '未知'}
+              {latestDiff.remediated ? ' · 本次复验已达标' : ''}
             </span>
+            <p>计数变化无法证明某条问题已关闭。请按规则编号、位号和网络逐条对照原报告，核实检查范围是否变化。</p>
           </div>
         )}
         <div className="st-table">
@@ -243,9 +276,9 @@ export function BoardEvidence({ answers, onChange, history = [], onHistoryChange
             <thead>
               <tr>
                 <th>版次</th>
-                <th>提交时间</th>
+                <th>提交时间 (UTC)</th>
                 <th>器件 / 网络</th>
-                <th>网表严重 / 警告</th>
+                <th>严重 / 警告 / 未查</th>
                 <th>DRC 总数</th>
                 <th>验收状态</th>
                 <th>整改说明</th>
@@ -257,7 +290,7 @@ export function BoardEvidence({ answers, onChange, history = [], onHistoryChange
                   <td><strong>{rev.revCode}</strong></td>
                   <td>{rev.timestamp.slice(0, 16).replace('T', ' ')}</td>
                   <td>{rev.parts} / {rev.nets}</td>
-                  <td>{rev.critical} / {rev.warnings}</td>
+                  <td>{rev.critical} / {rev.warnings} / {rev.unchecked}</td>
                   <td>{rev.drcCount ?? '未知'}</td>
                   <td>{BOARD_STAGE_LABELS[rev.stage]}</td>
                   <td style={{ textAlign: 'left', fontSize: '12.5px' }}>{rev.fixNote}</td>
@@ -303,7 +336,8 @@ export function BoardEvidence({ answers, onChange, history = [], onHistoryChange
         <button className="btn btn-primary" disabled={!ready || !confirmed} onClick={() => {
           if (ready && confirmed && drawing && netlist && report) {
             const nextSubmission = [...draft, drawing.summary, netlist.summary, report.summary, new Date().toISOString()];
-            onChange(nextSubmission);
+            materialVersion.current = draft[0].trim();
+            save(nextSubmission);
             if (onHistoryChange) {
               onHistoryChange(appendBoardHistory(history, nextSubmission));
             }

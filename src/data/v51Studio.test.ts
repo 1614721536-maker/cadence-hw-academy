@@ -169,17 +169,17 @@ describe('v51 capability radar, 1/3/7/15/30d SRS, and JSON backup round-trip', (
 
     // Step through 3, 7, 15, 30 days
     for (let s = 1; s < SRS_INTERVALS.length; s++) {
-      srs = reviewSrsItem(srs, 'gap-pmos', true, '2026-12-28');
+      srs = reviewSrsItem(srs, 'gap-pmos', true, parsed[0].dueDate);
       parsed = parseSrsQueue(srs);
       expect(parsed[0].stage).toBe(s);
     }
-    expect(parsed[0].dueDate).toBe('2027-01-27'); // +30 days from 2026-12-28
+    expect(parsed[0].dueDate).toBe('2027-02-21'); // +30 days from 2027-01-22
 
     // Miss resets back to stage 0 (+1 day)
-    srs = reviewSrsItem(srs, 'gap-pmos', false, '2027-01-27');
+    srs = reviewSrsItem(srs, 'gap-pmos', false, '2027-02-21');
     parsed = parseSrsQueue(srs);
     expect(parsed[0].stage).toBe(0);
-    expect(parsed[0].dueDate).toBe('2027-01-28');
+    expect(parsed[0].dueDate).toBe('2027-02-22');
     expect(parsed[0].misses).toBe(2);
 
     // Full backup round-trip with all v51 studio keys
@@ -194,7 +194,7 @@ describe('v51 capability radar, 1/3/7/15/30d SRS, and JSON backup round-trip', (
     const roundTrip = parseProgressBackup(exportProgressJson(p));
     expect(roundTrip.ok).toBe(true);
     if (roundTrip.ok) {
-      const profile = computeMasteryProfile(roundTrip.data, '2027-01-28');
+      const profile = computeMasteryProfile(roundTrip.data, '2027-02-22');
       expect(profile.radar.length).toBe(8);
       for (const axis of profile.radar) {
         expect(axis.score).toBeGreaterThanOrEqual(0);

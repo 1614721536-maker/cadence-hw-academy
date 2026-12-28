@@ -6,6 +6,7 @@ import {
   waveState,
   type WaveEvaluation,
 } from '../data/studioWave';
+import { SettlingLab } from './SettlingLab';
 
 function WaveScope({ ev }: { ev: WaveEvaluation }) {
   const [yMin, yMax] = ev.yRange;
@@ -13,7 +14,7 @@ function WaveScope({ ev }: { ev: WaveEvaluation }) {
   const xMax = ev.xTicks[ev.xTicks.length - 1];
   const x = (val: number) => 52 + ((val - xMin) / Math.max(1e-6, xMax - xMin)) * 520;
   const y = (val: number) => 18 + ((yMax - val) / Math.max(1e-6, yMax - yMin)) * 168;
-  const yTicks = [yMax, Number(((yMax + yMin) / 2).toFixed(2)), yMin];
+  const yTicks = [yMax, (yMax + yMin) / 2, yMin];
 
   return (
     <figure className="st-wave-scope">
@@ -42,9 +43,15 @@ function WaveScope({ ev }: { ev: WaveEvaluation }) {
         {yTicks.map((v, idx) => (
           <g key={idx}>
             <line x1={52} x2={572} y1={y(v)} y2={y(v)} stroke="#1f3247" strokeWidth={1} />
-            <text x={46} y={y(v) + 4} textAnchor="end" fill="#8ea4be" fontSize="11">{v}</text>
+            <text x={46} y={y(v) + 4} textAnchor="end" fill="#8ea4be" fontSize="11">{Number(v.toFixed(2))}</text>
           </g>
         ))}
+        {ev.event && (
+          <g>
+            <line x1={x(ev.event.time)} x2={x(ev.event.time)} y1={18} y2={186} stroke="#fbbf24" strokeDasharray="4 4" />
+            <text x={x(ev.event.time) + 5} y={175} fill="#fbbf24" fontSize="11">{ev.event.label}</text>
+          </g>
+        )}
         {ev.refLine && ev.refLine.value >= yMin && ev.refLine.value <= yMax && (
           <g>
             <line
@@ -82,6 +89,9 @@ function WaveScope({ ev }: { ev: WaveEvaluation }) {
 
 export function StudioWave({
   answers,
+  sceneIndex,
+  pick,
+  openLayout,
   designA,
   designB,
   save,
@@ -89,17 +99,20 @@ export function StudioWave({
   preview,
 }: {
   answers: string[];
+  sceneIndex: number;
+  pick: (index: number) => void;
+  openLayout: () => void;
   designA: string[];
   designB: string[];
   save: (next: string[]) => void;
   onGaps?: (items: { id: string; label: string }[]) => void;
   preview: (prompt: string) => void;
 }) {
-  const [sceneIdx, setSceneIdx] = useState(0);
+  const sceneIdx = WAVE_SCENES[sceneIndex] ? sceneIndex : 0;
   const [paramMap, setParamMap] = useState<Record<string, Record<string, number>>>({});
   const state = waveState(answers, sceneIdx);
   const scene = state.scene;
-  const designSync = scene.syncDesign ? designParamsForWave(designA, designB) : null;
+  const designs = scene.syncDesign ? [designParamsForWave(designA, []), designParamsForWave([], designB)] : [];
 
   const defaults = Object.fromEntries(scene.params.map(p => [p.key, p.initial]));
   const current = { ...defaults, ...(paramMap[scene.id] ?? {}) };
@@ -122,8 +135,8 @@ export function StudioWave({
     if (onGaps) {
       const checked = waveState(next, sceneIdx);
       const missed: { id: string; label: string }[] = [];
-      if (!checked.ok0) missed.push({ id: `wave-${scene.id}-0`, label: `${scene.code} · ${scene.questions[0].gapTag}` });
-      if (!checked.ok1) missed.push({ id: `wave-${scene.id}-1`, label: `${scene.code} · ${scene.questions[1].gapTag}` });
+      if (!checked.ok0) missed.push({ id: `wave-${scene.id}-0`, label: `${scene.code} 第 1 题 · ${scene.questions[0].gapTag}` });
+      if (!checked.ok1) missed.push({ id: `wave-${scene.id}-1`, label: `${scene.code} 第 2 题 · ${scene.questions[1].gapTag}` });
       if (missed.length) onGaps(missed);
     }
   };
@@ -151,7 +164,7 @@ export function StudioWave({
           </span>
         </div>
 
-        <div className="st-switch" role="tablist" aria-label="波形推导场景">
+        <div className="st-switch" role="group" aria-label="波形推导场景">
           {WAVE_SCENES.map((sc, idx) => {
             const passed = waveState(answers, idx).passed;
             return (
@@ -160,7 +173,7 @@ export function StudioWave({
                 type="button"
                 className="btn"
                 aria-pressed={idx === sceneIdx}
-                onClick={() => setSceneIdx(idx)}
+                onClick={() => pick(idx)}
               >
                 {sc.code} · {sc.title.split('：')[0]}
                 {passed ? ' ✓' : ''}
@@ -175,18 +188,18 @@ export function StudioWave({
             <span className="badge">{scene.domain}</span>
           </div>
           <p>{scene.subtitle}</p>
-          {designSync && (
-            <div className="flex-row flex-wrap" style={{ gap: '8px', marginTop: '8px' }}>
+          {designs.map(sync => sync && (
+            <div key={sync.rev} className="flex-row flex-wrap" style={{ gap: '8px', marginTop: '8px' }}>
               <button
                 type="button"
                 className="btn btn-sm btn-primary"
-                onClick={() => applyPreset(designSync.values)}
+                onClick={() => applyPreset(sync.values)}
               >
-                载入我的 Rev {designSync.rev} 参数 ({designSync.values.r1}k / {designSync.values.r2}k / {designSync.values.c1}nF)
+                载入我的 Rev {sync.rev} 参数 ({sync.values.r1}k / {sync.values.r2}k / {sync.values.c1}nF)
               </button>
-              <small>联动「从零设计」中你填写的真实产品参数，直接观察阶跃建立与采样回冲</small>
+              <small>直采源阻上限 {sync.values.directLimit} kΩ · {sync.passed ? '设计已通过' : '草稿，仅载入器件值和输入级'}</small>
             </div>
-          )}
+          ))}
         </div>
 
         <div className="stack-sm">
@@ -239,7 +252,7 @@ export function StudioWave({
                   type="range"
                   min={p.min}
                   max={p.max}
-                  step={p.step}
+                  step={Number.isInteger(Number(((current[p.key] - p.min) / p.step).toFixed(8))) ? p.step : 'any'}
                   value={current[p.key]}
                   aria-label={p.label}
                   onChange={e => setVal(p.key, Number(e.target.value))}
@@ -255,6 +268,7 @@ export function StudioWave({
             <div style={{ fontSize: '13px', marginTop: '6px' }}>
               <div><b>电流回路：</b>{ev.currentPath}</div>
               <div><b>示波器台架复核：</b>{ev.benchMethod}</div>
+              {ev.reference && <a href={ev.reference.url} target="_blank" rel="noreferrer">{ev.reference.title}（联网）</a>}
             </div>
           </div>
 
@@ -271,10 +285,12 @@ export function StudioWave({
           </div>
         </div>
 
+        {scene.id === 'afe-step' && <SettlingLab input={ev.precharge} openLayout={openLayout} />}
+
         <div className="stack-sm">
           <h3>03　定量推导与波形判读考核</h3>
           <p className="text-muted" style={{ fontSize: '13px' }}>
-            不看提示先手工列式，答错会自动把对应知识漏洞记入「能力档案」的间隔复习清单。
+            以下题目按题干给定的工况计算，与上方滑杆独立。先手工列式，错题会加入「能力档案」复习队列。
           </p>
           {scene.questions.map((q, qIdx) => {
             const val = qIdx === 0 ? state.a0 : state.a1;
@@ -330,10 +346,10 @@ export function StudioWave({
               <button
                 type="button"
                 className="btn btn-primary"
-                disabled={!state.ready}
+                disabled={!state.ready || state.submitted}
                 onClick={handleGrade}
               >
-                {state.passed ? <><CheckCircle2 size={15} /> 本场景推导已通过</> : '提交波形推导核对'}
+                {state.passed ? <><CheckCircle2 size={15} /> 本场景推导已通过</> : state.submitted ? '修改答案后再提交' : '提交波形推导核对'}
               </button>
               <button type="button" className="btn" onClick={() => preview(coachPrompt)}>
                 预览 AI 底层追问

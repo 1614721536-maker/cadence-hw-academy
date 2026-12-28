@@ -436,22 +436,53 @@ export function loadProgress(storage?: StorageLike | null): UserProgress {
   }
 }
 
+// Keep retry metadata out of backups. A null base means an explicit full
+// replacement (import, rollback or reset), not an edit to the stored version.
+const unsavedBases = new WeakMap<UserProgress, UserProgress | null>();
+
+export function hasUnsavedProgress(progress: UserProgress): boolean {
+  return unsavedBases.has(progress);
+}
+
 export function saveProgress(progress: UserProgress, storage?: StorageLike | null): boolean {
   const target = resolveStorage(storage);
-  if (!target) {
-    return false;
+  if (target) {
+    try {
+      target.setItem(STORAGE_KEY, JSON.stringify(progress));
+      unsavedBases.delete(progress);
+      return true;
+    } catch {
+      // Retain the in-memory version for emergency export and the next edit.
+    }
   }
-
-  try {
-    target.setItem(STORAGE_KEY, JSON.stringify(progress));
-    return true;
-  } catch {
-    return false;
-  }
+  unsavedBases.set(progress, null);
+  return false;
 }
 
 export function exportProgressJson(progress: UserProgress): string {
   return JSON.stringify(progress, null, 2);
+}
+
+// On retry, reapply only the edits made here. Independent changes made in a
+// different tab survive. Arrays and individual records are replaced as units.
+function applyEdits<T extends object>(before: T, local: T, stored: T): T {
+  const merged = { ...stored };
+  for (const key of Object.keys({ ...before, ...local }) as (keyof T)[]) {
+    if (JSON.stringify(before[key]) === JSON.stringify(local[key])) continue;
+    if (Object.prototype.hasOwnProperty.call(local, key)) merged[key] = local[key];
+    else delete merged[key];
+  }
+  return merged;
+}
+
+function retryProgress(before: UserProgress, local: UserProgress, stored: UserProgress) {
+  const merged = applyEdits(before, local, stored);
+  for (const key of ['lessonNotes', 'labResponses', 'projectChecks', 'projectStepStatus', 'faultTraining'] as const) {
+    if (local[key] && stored[key]) {
+      Object.assign(merged, { [key]: applyEdits(before[key] ?? {}, local[key], stored[key]) });
+    }
+  }
+  return merged;
 }
 
 /**
@@ -466,12 +497,17 @@ export function updateProgressInStorage(
 ): { next: UserProgress; saved: boolean } {
   const target = resolveStorage(storage);
   let base = fallback;
-  if (target) {
+  const pending = unsavedBases.get(fallback);
+  let origin = pending === undefined ? fallback : pending;
+  if (target && pending !== null) {
     try {
       const raw = target.getItem(STORAGE_KEY);
       if (raw) {
         const parsed = parseProgressBackup(raw);
-        if (parsed.ok) base = parsed.data;
+        if (parsed.ok) {
+          origin = parsed.data;
+          base = pending ? retryProgress(pending, fallback, parsed.data) : parsed.data;
+        }
       }
     } catch {
       // Keep fallback in memory if reading storage fails
@@ -482,6 +518,7 @@ export function updateProgressInStorage(
     updatedAt: new Date().toISOString(),
   };
   const saved = saveProgress(next, target);
+  if (!saved) unsavedBases.set(next, origin);
   return { next, saved };
 }
 

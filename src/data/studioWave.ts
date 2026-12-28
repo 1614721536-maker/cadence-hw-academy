@@ -1,4 +1,4 @@
-import { assessDesign, fmt, numberOf, put } from './studio';
+import { assessDesign, brief, fmt, numberOf, put } from './studio';
 
 export type WaveSceneId = 'afe-step' | 'pmos-miller' | 'buck-loop' | 'txline-term';
 
@@ -39,12 +39,15 @@ export interface WaveEvaluation {
   yLabel: string;
   yRange: [number, number];
   refLine?: { value: number; label: string };
+  event?: { time: number; label: string };
+  precharge?: { tauUs: number; finalV: number; t90Us: number };
   series: WaveSeries[];
   metrics: WaveMetric[];
   verdict: string;
   alert: boolean;
   currentPath: string;
   benchMethod: string;
+  reference?: { title: string; url: string };
 }
 
 export interface WaveQuestion {
@@ -73,6 +76,21 @@ export interface WaveScene {
   questions: [WaveQuestion, WaveQuestion];
 }
 
+// Include switching instants and extrema even when they fall between display samples.
+function sampleTimes(end: number, events: number[], count = 100) {
+  const uniform = Array.from({length: count + 1}, (_, i) => end * (i / count));
+  return [...new Set([...uniform, ...events.filter(t => t >= 0 && t <= end)])].sort((a,b) => a-b);
+}
+
+// Error relative to this front end's own final value, just BEFORE the ADC switch closes.
+// The reference and resolution describe a teaching budget, not a specific MCU's timing.
+export function prechargeBudget(input: NonNullable<WaveEvaluation['precharge']>, delayUs: number) {
+  const lsb = 3.3 / 4096;
+  const errorV = input.finalV * Math.exp(-delayUs / input.tauUs);
+  const requiredUs = Math.max(0, input.tauUs * Math.log(2 * input.finalV / lsb));
+  return { lsb, requiredUs, errorV, errorCodes: errorV / lsb, settled: delayUs >= requiredUs };
+}
+
 export const WAVE_SCENES: WaveScene[] = [
   {
     id: 'afe-step',
@@ -85,7 +103,7 @@ export const WAVE_SCENES: WaveScene[] = [
       {
         step: '01 戴维南等效回路',
         formula: 'V_TH = V_IN · R2 / (R1 + R2) ， R_TH = (R1 ∥ R2)',
-        physicalMeaning: '对滤波电容 C1 而言，上游两颗分压电阻与输入源可合并为等效电压源 V_TH 串联内阻 R_TH；所有充放电电流都受 R_TH 限制。',
+        physicalMeaning: '对滤波电容 C1 而言，上游两颗分压电阻与输入源可合并为等效电压源 V_TH 串联内阻 R_TH；在采样开关断开、钳位未导通时，R_TH 与 C1 决定阶跃响应。',
       },
       {
         step: '02 零状态阶跃微分方程',
@@ -94,15 +112,15 @@ export const WAVE_SCENES: WaveScene[] = [
       },
       {
         step: '03 ADC 采样回冲与缓冲对比',
-        formula: 'ΔV_kick ≈ −V_SENSE · C_SH / (C1 + C_SH) ，恢复时间常数 τ_rec ≈ R_drive · (C1 ∥ C_SH)',
-        physicalMeaning: 'SAR ADC 闭合采样开关瞬间，内部未充电的 C_SH (如 20 pF) 从 C1 瞬间抽走电荷；直采时靠 R_TH 慢速补电，若 C1 过小或 R_TH 过大，采样窗结束前电压恢复不及即产生采样误差。',
+        formula: '直采 ΔV_kick = −V_SENSE(t⁻) · C_SH / (C1 + C_SH)，τ_rec = R_TH · (C1 + C_SH)',
+        physicalMeaning: '假设 20 pF 采样电容初始为 0 V。直采时先共享电荷，开关保持闭合后两电容并联充电。理想缓冲隔离了上游 SENSE，图中不模拟缓冲输出端的瞬态',
       },
     ],
     params: [
       { key: 'vin', label: '输入阶跃 V_IN', unit: 'V', min: 5, max: 20, step: 1, initial: 15 },
-      { key: 'r1', label: '上臂 R1', unit: 'kΩ', min: 10, max: 160, step: 5, initial: 80 },
-      { key: 'r2', label: '下臂 R2', unit: 'kΩ', min: 5, max: 60, step: 1, initial: 20 },
-      { key: 'c1', label: '滤波电容 C1', unit: 'nF', min: 0.2, max: 50, step: 0.2, initial: 10 },
+      { key: 'r1', label: '上臂 R1', unit: 'kΩ', min: 1, max: 220, step: 0.1, initial: 80 },
+      { key: 'r2', label: '下臂 R2', unit: 'kΩ', min: 1, max: 220, step: 0.1, initial: 20 },
+      { key: 'c1', label: '滤波电容 C1', unit: 'nF', min: 0.2, max: 100, step: 0.1, initial: 10 },
       { key: 'buffer', label: '输入级 (0 直采 / 1 缓冲)', unit: '', min: 0, max: 1, step: 1, initial: 1 },
       { key: 'fault', label: '故障注入 (0正常 1:R2开路 2:C1开路 3:漏电2µA)', unit: '', min: 0, max: 3, step: 1, initial: 0 },
     ],
@@ -130,71 +148,72 @@ export const WAVE_SCENES: WaveScene[] = [
       const vLeakDrop = (leakUa * rth) / 1000;
       const vIdeal = r2Open ? vin : (vin * r2) / (r1 + r2);
       const vClamp = 3.6; // ESD clamp + 3.3V rail
-      const vTarget = r2Open ? Math.min(vIdeal, vClamp) : Math.max(0, vIdeal - vLeakDrop);
+      const unloaded = Math.max(0, vIdeal - vLeakDrop);
+      const vTarget = Math.min(unloaded, vClamp);
       const tauUs = rth * cEff;
-      const t90Us = Math.log(10) * tauUs;
-      const tMax = Math.max(600, Math.min(2000, Math.ceil((t90Us * 1.6) / 100) * 100));
-      const kickTime = Math.round(tMax * 0.72);
-      // Kickback magnitude (V) at ADC sampling switch closure
-      const kickAmp = buffer ? 0.008 : Math.min(0.45, (vTarget * 0.04) / (cEff + 0.04) + (rth / 100) * 0.05);
-
+      const t90Us = -tauUs * Math.log1p(-0.9 * vTarget / unloaded);
+      const tMax = Math.max(20, Math.ceil(t90Us * 2 / 4) * 4);
+      const kickTime = tMax * 0.75;
+      const preSample = (t: number) => Math.min(vClamp, unloaded * (1 - Math.exp(-t / tauUs)));
+      const before = preSample(kickTime);
+      const cSh = 0.02; // nF
+      const kickAmp = buffer ? 0 : before * cSh / (cEff + cSh);
+      const recTau = rth * (cEff + cSh);
       const sensePts: [number, number][] = [];
       const idealPts: [number, number][] = [];
-      const steps = 60;
-      for (let k = 0; k <= steps; k++) {
-        const t = (tMax * k) / steps;
-        const base = vTarget * (1 - Math.exp(-t / Math.max(0.5, tauUs)));
-        let actual = base;
-        if (t >= kickTime && t <= kickTime + tMax * 0.08) {
-          const dt = t - kickTime;
-          const recTau = buffer ? 6 : Math.max(12, rth * 1.1);
-          actual = Math.max(0, base - kickAmp * Math.exp(-dt / recTau));
-        }
-        sensePts.push([Number(t.toFixed(1)), Number(actual.toFixed(3))]);
-        const nomVal = ((vin * r2) / (r1 + r2)) * (1 - Math.exp(-t / Math.max(0.5, ((r1 * r2) / (r1 + r2)) * c1)));
-        idealPts.push([Number(t.toFixed(1)), Number(nomVal.toFixed(3))]);
+      const nominalTau = (r1 * r2) / (r1 + r2) * c1;
+      const nominalV = vin * r2 / (r1 + r2);
+      for (const t of sampleTimes(tMax, [t90Us, kickTime, kickTime + recTau])) {
+        if (t === kickTime && !buffer) sensePts.push([t, before]);
+        const actual = t < kickTime || buffer ? preSample(t)
+          : Math.min(vClamp, unloaded - (unloaded - before + kickAmp) * Math.exp(-(t - kickTime) / recTau));
+        sensePts.push([t, actual]);
+        idealPts.push([t, nominalV * (1 - Math.exp(-t / nominalTau))]);
       }
 
       const overVolt = r2Open || vTarget > 3.3;
       const slow = t90Us > 460;
-      const highZ = !buffer && rth > 12;
+      const limit = v.directLimit ?? brief('B').direct;
+      const highZ = !buffer && rth > limit;
       const alert = overVolt || slow || highZ || c1Open || hotLeak;
       const verdict = r2Open
-        ? `告警：R2 开路导致分压失效，SENSE 冲至 ${vClamp.toFixed(2)} V ESD 钳位线，经 R1 向 3.3 V 轨灌入 ${(((vin - vClamp) / r1) * 1000).toFixed(0)} µA`
+        ? `告警：R2 开路导致分压失效，SENSE 冲至 ${vClamp.toFixed(2)} V ESD 钳位线，经 R1 向 3.3 V 轨灌入 ${(((vin - vClamp) / r1) * 1000 - leakUa).toFixed(0)} µA`
         : c1Open
-          ? `告警：C1 开路失去局部电荷库，采样回冲深达 ${(kickAmp * 1000).toFixed(0)} mV 且失去低通滤波`
+          ? `告警：C1 开路仅余 50 pF 寄生电容，SENSE 回冲 ${(kickAmp * 1000).toFixed(0)} mV，失去低通滤波`
           : hotLeak
             ? `告警：高温 2 µA 漏电经 ${rth.toFixed(1)} kΩ 等效源阻产生 ${(vLeakDrop * 1000).toFixed(1)} mV 直流偏移`
             : overVolt
               ? `告警：稳态输出 ${vTarget.toFixed(2)} V 超过 3.3 V ADC 量程`
               : highZ
-                ? `告警：直采等效源阻 ${rth.toFixed(2)} kΩ 超过 12 kΩ 上限，采样窗口内回冲恢复不足`
+                ? `告警：直采等效源阻 ${rth.toFixed(2)} kΩ 超过 ${limit} kΩ 上限，需复核采样窗内的恢复误差`
                 : slow
                   ? `提示：建立时间 t90 = ${t90Us.toFixed(1)} µs 偏慢（> 460 µs），请缩小 C1 或优化阻抗`
-                  : `正常：${buffer ? '缓冲驱动' : '直采'}稳态 ${vTarget.toFixed(3)} V，t90 = ${t90Us.toFixed(1)} µs，采样回冲 ${(kickAmp * 1000).toFixed(1)} mV`;
+                  : `标称响应：${buffer ? '缓冲驱动' : '直采'}稳态 ${vTarget.toFixed(3)} V，t90 = ${t90Us.toFixed(1)} µs，采样回冲 ${(kickAmp * 1000).toFixed(1)} mV`;
 
       return {
-        xLabel: '时间 t / µs（虚线处模拟 ADC 采样开关闭合）',
+        xLabel: '时间 t / µs',
+        event: { time: kickTime, label: '采样闭合' },
+        precharge: fault === 0 && !overVolt ? { tauUs, finalV: vTarget, t90Us } : undefined,
         xTicks: [0, Math.round(tMax * 0.25), Math.round(tMax * 0.5), Math.round(tMax * 0.75), tMax],
         yLabel: '电压 / V',
-        yRange: [0, Math.max(3.8, Number((Math.max(vTarget, 3.4) + 0.3).toFixed(1)))],
+        yRange: [0, Math.max(3.8, Number((Math.max(vTarget, nominalV, 3.4) + 0.3).toFixed(1)))],
         refLine: { value: 3.3, label: 'ADC 上限 3.30 V' },
         series: [
           { label: '实际 SENSE 节点', color: '#38bdf8', unit: 'V', points: sensePts },
           { label: '标称参考曲线', color: '#94a3b8', unit: 'V', points: idealPts },
         ],
         metrics: [
-          { label: '等效源阻 R_TH', value: `${fmt(rth, 2)} kΩ`, status: highZ ? 'bad' : 'ok', detail: buffer ? '经 1× 缓冲隔离，ADC 看到的动态阻抗 < 100 Ω' : '直采直接受 R1∥R2 限制' },
-          { label: '时间常数 τ / t90', value: `${fmt(tauUs, 1)} / ${fmt(t90Us, 1)} µs`, status: slow || c1Open ? 'warn' : 'ok', detail: 't90 = 2.303 × R_TH × C1' },
-          { label: '稳态与漏电偏移', value: `${fmt(vTarget, 3)} V`, status: overVolt || hotLeak ? 'bad' : 'ok', detail: `漏电偏移 −${fmt(vLeakDrop * 1000, 1)} mV` },
-          { label: '采样瞬间回冲', value: `${fmt(kickAmp * 1000, 1)} mV`, status: kickAmp > 0.04 ? 'bad' : 'ok', detail: '在采样开关闭合时刻由 C_SH 瞬态抽流引起' },
+          { label: '等效源阻 R_TH', value: `${fmt(rth, 2)} kΩ`, status: highZ ? 'bad' : 'ok', detail: buffer ? '理想 1× 缓冲隔离 ADC 输入' : `直采源阻上限 ${limit} kΩ` },
+          { label: '时间常数 τ / t90', value: `${fmt(tauUs, 1)} / ${fmt(t90Us, 1)} µs`, status: slow || c1Open ? 'warn' : 'ok', detail: '标称响应，t90 相对实际稳态值计算，未计器件容差' },
+          { label: '稳态与漏电偏移', value: `${fmt(vTarget, 3)} V`, status: overVolt || hotLeak ? 'bad' : 'ok', detail: unloaded > vClamp ? '按 3.6 V 理想输入钳位估算' : `漏电偏移 −${fmt(vLeakDrop * 1000, 1)} mV` },
+          { label: '采样瞬间回冲', value: `${fmt(kickAmp * 1000, 1)} mV`, detail: buffer ? '理想缓冲隔离，观察的是上游 SENSE' : `共享电荷后 τ_rec = ${fmt(recTau, 2)} µs` },
         ],
         verdict,
         alert,
         currentPath: r2Open
-          ? 'VIN → R1 → SENSE → ADC 内部上钳位二极管 → +3V3 供电轨（无 R2 对地分压支路！）'
-          : '阶跃上升期：VIN → R1 → (R2 ∥ C1) → GND；稳态期：VIN → R1 → R2 → GND（C1 电流归零）',
-        benchMethod: '用 10× 探头配短接地弹簧测 SENSE 对局部 AGND；信号发生器给 0→VIN 方波，对比 ADC 触发采样瞬间是否出现尖刺回冲，并用热风枪局部加热 85 °C 复核漏电漂移。',
+          ? 'VIN → R1 → SENSE → 输入钳位二极管 → +3V3 供电轨（无 R2 对地分压支路）'
+          : `VIN → R1 → SENSE → R2 → GND；上升期同时给${c1Open ? '寄生电容' : ' C1 '}充电${unloaded > vClamp ? '，触及 3.6 V 后钳位支路分流' : ''}`,
+        benchMethod: '故障仅在模型中注入。先核对输入额定值与共地条件。在合规低压台架上同时观察 SENSE 和采样触发标记，比较开、关 ADC 时的尖刺。若稳态偏差始终存在，应先查分压比、漏电和探头负载。',
       };
     },
     questions: [
@@ -232,37 +251,37 @@ export const WAVE_SCENES: WaveScene[] = [
     derivations: [
       {
         step: '01 为何高边开关常用 PMOS 而非 NMOS',
-        formula: 'PMOS 导通条件 V_GS = V_G − V_S < V_GS(th)（如 −2.0 V）；NMOS 需 V_G > V_S + 4.5 V',
-        physicalMeaning: '高边开关导通后源/漏端接近 V_IN（如 12 V）。用 NMOS 必须额外加升压自举/电荷泵把栅极抬到 16.5 V 以上；用 PMOS 只需下拉栅极低于 V_IN 即可完全进入低阻欧姆区。',
+        formula: 'PMOS 开始导通：|V_GS| ≥ |V_GS(th)|。栅极下拉后 |V_GS|∞ = min(10 V, V_IN · R_PU / (R_PU + R_G))',
+        physicalMeaning: '高边 NMOS 通常要升压驱动，PMOS 可下拉栅极。阈值仅表示开始导通，低阻驱动要查 R_DS(on) 的测试条件。本例要求至少 4.5 V，假设 G-S 有 10 V 钳位。',
       },
       {
         step: '02 米勒平台与容性负载浪涌电流',
-        formula: 'I_G ≈ (V_IN − |V_GP|) / R_G ， dV_OUT/dt ≈ I_G / C_gd ， I_inrush = C_LOAD · dV_OUT/dt',
-        physicalMeaning: '当 |V_GS| 升至米勒平台 V_GP 后，栅极电流几乎全部用于对跨接栅漏的米勒电容 C_gd 充放电，V_GS 出现水平平台，同时 V_OUT 线性攀升。此时 PMOS 同时承受高 V_DS 与大 I_inrush，瞬时热应力最大。',
+        formula: 'I_G ≈ (V_IN − |V_GP|) / R_G − |V_GP| / R_PU，t_M = Q_GD / I_G，I_inrush ≈ C_LOAD · V_IN / t_M',
+        physicalMeaning: '示例取 |V_GP| = 2.8 V，Q_GD = 12 nC，C_iss = 1.5 nF。净电流须为正才能跨过平台。假设输出线性上升，忽略供电限流和寄生阻抗，所得浪涌是理想需求值。',
       },
       {
         step: '03 栅极上拉电阻 R_PU 与高温关断漏电约束',
-        formula: '关断残余 |V_GS,off| = I_leak(T_J) · R_PU < 0.5 · |V_GS(th,min)|',
-        physicalMeaning: 'R_PU 越大（如 100 kΩ），关断时泄放 C_iss 越慢，且高温下控制三极管/NMOS 或 PCB 污渍产生几十 µA 漏电就会在 R_PU 上抬出数伏压降，导致 PMOS 处于半导通线性区过热烧毁。',
+        formula: '关断残余 |V_GS,off| ≈ min(V_IN, 10 V, I_leak · R_PU)，本例目标 < 0.9 V',
+        physicalMeaning: '控制管关断后，R_PU 把栅极拉回源极。阻值越大，关断越慢，控制端漏电造成的压降也越大。删掉 R_PU 后栅极可能悬空，负载可能误上电。0.9 V 是本题按阈值幅度 1.8 V 的一半选的裕量。',
       },
     ],
     params: [
       { key: 'vin', label: '供电电压 V_IN', unit: 'V', min: 5, max: 24, step: 1, initial: 12 },
-      { key: 'rg', label: '栅极驱动/下拉电阻 R_G', unit: 'kΩ', min: 1, max: 100, step: 1, initial: 10 },
-      { key: 'cload', label: '后级容性负载 C_LOAD', unit: 'µF', min: 10, max: 470, step: 10, initial: 100 },
+      { key: 'rg', label: '栅极驱动/下拉电阻 R_G', unit: 'kΩ', min: 1, max: 100, step: 1, initial: 12 },
+      { key: 'cload', label: '后级容性负载 C_LOAD', unit: 'µF', min: 10, max: 470, step: 10, initial: 10 },
       { key: 'rpu', label: 'G-S 上拉关断电阻 R_PU', unit: 'kΩ', min: 10, max: 200, step: 10, initial: 10 },
       { key: 'ileak', label: '高温控制端漏电 I_leak', unit: 'µA', min: 0, max: 50, step: 2, initial: 2 },
     ],
     presets: [
-      { id: 'nominal', label: '推荐 10 kΩ 缓启 (12V/100µF)', note: '斜率适中、浪涌可控、高温关断余量充足', values: { vin: 12, rg: 10, cload: 100, rpu: 10, ileak: 2 } },
+      { id: 'nominal', label: '轻载开启 (12 V / 10 µF)', note: '比较栅极驱动余量和浪涌需求', values: { vin: 12, rg: 12, cload: 10, rpu: 10, ileak: 2 } },
       { id: 'fast-inrush', label: 'R_G 过小 (1 kΩ) 大浪涌', note: '开得太快导致 I_inrush 暴涨拉塌前级电源', values: { vin: 12, rg: 1, cload: 220, rpu: 10, ileak: 2 } },
-      { id: 'slow-soa', label: 'R_G=100 kΩ 过慢开关热应力', note: '米勒平台拉长数毫秒，器件长时间停在线性区过热', values: { vin: 12, rg: 100, cload: 220, rpu: 10, ileak: 2 } },
+      { id: 'slow-soa', label: 'R_G=100 kΩ 驱动不足', note: '上拉分压导致栅压无法达到米勒平台', values: { vin: 12, rg: 100, cload: 220, rpu: 10, ileak: 2 } },
       { id: 'hot-off-fail', label: 'R_PU=100 kΩ + 高温漏电 20 µA', note: '关断时 |V_GS|=2.0 V 踩到阈值，PMOS 关不断烧管', values: { vin: 12, rg: 10, cload: 100, rpu: 100, ileak: 20 } },
     ],
     evaluate: (v) => {
       const vin = v.vin ?? 12;
-      const rg = Math.max(1, v.rg ?? 10);
-      const cload = Math.max(10, v.cload ?? 100);
+      const rg = Math.max(1, v.rg ?? 12);
+      const cload = Math.max(10, v.cload ?? 10);
       const rpu = Math.max(10, v.rpu ?? 10);
       const ileak = Math.max(0, v.ileak ?? 2);
 
@@ -271,56 +290,54 @@ export const WAVE_SCENES: WaveScene[] = [
       const vgp = 2.8;
       const qgdNc = 12;
       const cissNf = 1.5;
-      const vDrive = Math.min(10, vin); // clamped by zener at 10V
-      const iGateMa = Math.max(0.05, (vDrive - vgp) / rg);
-      const tDelayUs = rg * cissNf * Math.log(vDrive / Math.max(0.5, vDrive - vgp));
-      const tMillerUs = (qgdNc / iGateMa); // nC / mA = us
-      const dvdtVms = vin / Math.max(0.01, tMillerUs / 1000); // V / ms
-      const inrushA = (cload * 1e-6) * (dvdtVms * 1e3); // F * V/s = A
-      const energyMj = 0.5 * vin * inrushA * (tMillerUs * 1e-3); // V*A*ms = mJ
-      const vgsLeakOff = (ileak * rpu) / 1000; // uA * kOhm = mV -> V
-
-      const tTotalMs = Math.max(0.5, Math.min(20, Number(((tDelayUs + tMillerUs * 2.4) / 1000).toFixed(2))));
+      const drive = vin * rpu / (rg + rpu);
+      const vDrive = Math.min(10, drive);
+      const tauUs = rg * rpu / (rg + rpu) * cissNf;
+      const iGateMa = (vin - vgp) / rg - vgp / rpu;
+      const stalled = iGateMa <= 1e-9;
+      const tDelayUs = stalled ? 0 : -tauUs * Math.log1p(-vgp / drive);
+      const tMillerUs = stalled ? 0 : qgdNc / iGateMa;
+      const inrushA = stalled ? 0 : cload * vin / tMillerUs;
+      const energyMj = 0.5 * cload * vin ** 2 / 1000;
+      const vgsLeakOff = Math.min(10, vin, ileak * rpu / 1000);
+      const tTotalUs = Math.ceil(tDelayUs + tMillerUs + 5 * tauUs);
       const voutPts: [number, number][] = [];
       const vgsMagPts: [number, number][] = [];
-      const steps = 60;
-      for (let k = 0; k <= steps; k++) {
-        const tMs = (tTotalMs * k) / steps;
-        const tUs = tMs * 1000;
+      for (const tUs of sampleTimes(tTotalUs, [tDelayUs, tDelayUs + tMillerUs])) {
         let vgsMag = 0;
         let vout = 0;
-        if (tUs < tDelayUs) {
-          vgsMag = vDrive * (1 - Math.exp(-tUs / Math.max(1, rg * cissNf)));
-          vout = 0;
+        if (stalled || tUs < tDelayUs) {
+          vgsMag = Math.min(vDrive, drive * (1 - Math.exp(-tUs / tauUs)));
         } else if (tUs < tDelayUs + tMillerUs) {
-          const frac = (tUs - tDelayUs) / Math.max(1, tMillerUs);
           vgsMag = vgp;
-          vout = vin * frac;
+          vout = vin * (tUs - tDelayUs) / tMillerUs;
         } else {
           const dt = tUs - (tDelayUs + tMillerUs);
-          vgsMag = vgp + (vDrive - vgp) * (1 - Math.exp(-dt / Math.max(1, rg * cissNf)));
+          vgsMag = Math.min(vDrive, vgp + (drive - vgp) * (1 - Math.exp(-dt / tauUs)));
           vout = vin;
         }
-        voutPts.push([Number(tMs.toFixed(3)), Number(vout.toFixed(2))]);
-        vgsMagPts.push([Number(tMs.toFixed(3)), Number(vgsMag.toFixed(2))]);
+        voutPts.push([tUs, vout]);
+        vgsMagPts.push([tUs, vgsMag]);
       }
 
-      const leakFail = vgsLeakOff >= vth * 0.65;
+      const leakFail = vgsLeakOff >= vth * 0.5;
       const inrushHigh = inrushA > 6;
-      const soaRisk = tMillerUs > 1500 && energyMj > 15;
-      const alert = leakFail || inrushHigh || soaRisk;
+      const weak = vDrive < 4.5;
+      const alert = weak || leakFail || inrushHigh;
 
-      const verdict = leakFail
-        ? `危险：关断态高温漏电在 R_PU 上产生 |V_GS| = ${vgsLeakOff.toFixed(2)} V（逼近或超过阈值 ${vth} V），PMOS 无法可靠关断，极易停在线性区过热！`
+      const verdict = stalled
+        ? `告警：上拉分压使 |V_GS| 最高仅 ${vDrive.toFixed(2)} V，无法跨过米勒平台。图中 V_OUT 保持初值，实际可能部分导通，需实测。`
+        : weak
+          ? `告警：|V_GS| 仅 ${vDrive.toFixed(2)} V，低于本例 4.5 V 驱动要求，无法保证低导通电阻`
+        : leakFail
+          ? `告警：关断残压 ${vgsLeakOff.toFixed(2)} V 达到或超过 ${vth / 2} V 设计限值，需复核高温漏电`
         : inrushHigh
           ? `告警：R_G 过小导致米勒过渡仅 ${tMillerUs.toFixed(0)} µs，容性负载浪涌高达 ${inrushA.toFixed(2)} A，可能拉塌前级电源触发欠压复位`
-          : soaRisk
-            ? `告警：R_G 过大将米勒平台拖长至 ${(tMillerUs / 1000).toFixed(2)} ms，单次开启线性区热耗散 ${energyMj.toFixed(1)} mJ，需核查芯片 SOA 曲线`
-            : `正常：米勒平台 ${tMillerUs.toFixed(0)} µs，浪涌 ${inrushA.toFixed(2)} A，关断漏电残压仅 ${vgsLeakOff.toFixed(2)} V（远低于 ${vth} V 阈值），完全进入低阻欧姆区`;
+          : `估算：米勒平台 ${tMillerUs.toFixed(1)} µs，浪涌 ${inrushA.toFixed(2)} A，关断残压 ${vgsLeakOff.toFixed(2)} V。需按实际器件复核 SOA。`;
 
       return {
-        xLabel: '开启时间 t / ms',
-        xTicks: [0, Number((tTotalMs * 0.25).toFixed(2)), Number((tTotalMs * 0.5).toFixed(2)), Number((tTotalMs * 0.75).toFixed(2)), tTotalMs],
+        xLabel: '开启时间 t / µs',
+        xTicks: [0, 0.25, 0.5, 0.75, 1].map(f => f * tTotalUs),
         yLabel: '电压 / V',
         yRange: [0, Math.max(14, vin + 2)],
         refLine: { value: vgp, label: `米勒平台 |V_GP| = ${vgp} V` },
@@ -329,15 +346,16 @@ export const WAVE_SCENES: WaveScene[] = [
           { label: '栅源压差 |V_GS|', color: '#fbbf24', unit: 'V', points: vgsMagPts },
         ],
         metrics: [
-          { label: '米勒平台时长', value: tMillerUs >= 1000 ? `${(tMillerUs / 1000).toFixed(2)} ms` : `${tMillerUs.toFixed(0)} µs`, status: soaRisk ? 'bad' : 'ok', detail: 'V_OUT 线性上升与最高开关热应力阶段' },
-          { label: '估算浪涌电流 I_inrush', value: `${inrushA.toFixed(2)} A`, status: inrushHigh ? 'bad' : 'ok', detail: 'I_inrush = C_LOAD × dV_OUT/dt' },
-          { label: '单次开关能量', value: `${energyMj.toFixed(2)} mJ`, status: soaRisk ? 'warn' : 'ok', detail: '需落在 MOSFET 手册单脉冲 SOA 安全区内' },
-          { label: '高温关断残压 |V_GS,off|', value: `${vgsLeakOff.toFixed(2)} V`, status: leakFail ? 'bad' : 'ok', detail: `由 I_leak × R_PU 决定，须远小于 V_GS(th)=${vth} V` },
+          { label: '米勒平台时长', value: stalled ? '未跨过' : `${fmt(tMillerUs, 2)} µs`, status: weak ? 'bad' : 'ok', detail: `最终 |V_GS| = ${fmt(vDrive, 2)} V，本例要求 ≥ 4.5 V` },
+          { label: '估算浪涌电流 I_inrush', value: stalled ? '无法估算' : `${inrushA.toFixed(2)} A`, status: stalled || inrushHigh ? 'bad' : 'ok', detail: 'I_inrush = C_LOAD × dV_OUT/dt，示例限值 6 A' },
+          { label: '单次开启耗散', value: stalled ? '无法估算' : `${energyMj.toFixed(2)} mJ`, detail: '纯容性负载约 ½ C_LOAD · V_IN²，另按脉宽、电压、电流查 SOA' },
+          { label: '高温关断残压 |V_GS,off|', value: `${vgsLeakOff.toFixed(2)} V`, status: leakFail ? 'bad' : 'ok', detail: `设计限值 < 0.5 × ${vth} V` },
         ],
         verdict,
         alert,
-        currentPath: '开启瞬态：V_IN → Q_PMOS(S→D) → C_LOAD → GND，同时栅极支路 V_IN → C_gd / C_gs → R_G → 低边控制 NMOS → GND',
-        benchMethod: '双通道示波器同时捕获 V_G（或差分测 V_GS）与 V_OUT，单次上升沿触发，核对米勒平台宽度与浪涌电流探头峰值；关断态下热风枪加热至 85 °C 测 V_GS 是否仍接近 0 V。',
+        currentPath: '开启瞬态：V_IN → Q_PMOS(S→D) → C_LOAD → GND，同时栅极支路 由 R_PU 及 C_gs、C_gd 的瞬态电流共同流入 R_G，经低边控制 NMOS 回到 GND',
+        reference: { title: 'Tektronix · 示波器浮地测量', url: 'https://www.tek.com/en/documents/technical-brief/floating-oscilloscope-measurements-and-operator-protection' },
+        benchMethod: '在限流低压台架用额定范围合适的差分探头测 V_GS，同步抓 V_OUT 和浪涌电流，核对平台宽度。普通台式示波器的接地夹不能接高边源极，保留保护接地。关断时再核对 V_GS 和输出漏电。',
       };
     },
     questions: [
@@ -352,7 +370,7 @@ export const WAVE_SCENES: WaveScene[] = [
         gapTag: 'MOSFET/开关驱动与漏电边界',
       },
       {
-        prompt: '把栅极串联电阻 R_G 从 10 kΩ 增大到 100 kΩ 后，开启波形最直接的变化和风险是？',
+        prompt: '假设上拉支路电流可忽略、平台电压与栅电荷不变，把栅极串联电阻 R_G 从 10 kΩ 增大到 100 kΩ 后，开启波形最直接的变化和风险是？',
         kind: 'choice',
         expected: 2,
         options: [
@@ -376,28 +394,28 @@ export const WAVE_SCENES: WaveScene[] = [
       {
         step: '01 电感伏秒平衡与峰峰纹波电流',
         formula: 'D = V_OUT / V_IN ， ΔI_L = (V_IN − V_OUT) · D / (L · f_sw)',
-        physicalMeaning: '开关管导通期电感储能斜率 (V_IN−V_OUT)/L，关断期续流释放斜率 −V_OUT/L；工程常取纹波率 r = ΔI_L / I_LOAD ∈ [0.2, 0.4]。',
+        physicalMeaning: '按理想同步 Buck 强制 PWM 估算，允许轻载电流反向。上管导通时电流斜率为 (V_IN−V_OUT)/L，续流时为 −V_OUT/L。轻载跳脉冲或断续导通时须重新分析。',
       },
       {
         step: '02 负载阶跃瞬态与相位裕度 PM',
-        formula: '阻尼比 ζ ≈ PM / 100° ， PM < 35° 时阶跃响应出现明显多次衰减振铃甚至持续振荡',
-        physicalMeaning: '突发加载瞬间电感电流来不及跃变，靠输出电容 COUT 顶住压降；随后误差放大器调大占空比拉回电压，相位裕度决定恢复过程是一拍稳住还是剧烈振铃。',
+        formula: '示意模型 ζ ≈ PM / 100°，ω_d = ω_n √(1 − ζ²)，ΔV(t) = −ΔI · exp(−ζω_n t) · sin(ω_d t) / (C_OUT · ω_d)',
+        physicalMeaning: '从负载阶跃起计时，取 C_OUT = 47 µF、自然频率 35 kHz，忽略 ESR。初始斜率为 −ΔI / C_OUT。电感仅用于估算稳态纹波和峰值，实际相位裕度需测量环路增益。',
       },
       {
         step: '03 电感饱和电流边界 I_sat',
         formula: 'I_peak = I_LOAD + ΔI_L / 2 < 0.8 × I_sat',
-        physicalMeaning: '一旦峰值电流越过磁芯饱和点，电感量断崖式跌落，di/dt 飙升产生尖峰电流触发逐周期限流或直接烧毁上管。',
+        physicalMeaning: 'I_sat 通常按电感量下降到规定比例定义。L 下降时相同电压下 di/dt 增大。查厂商的 L–I 曲线和温度条件，再按有效值核温升。0.8 是本题预留的裕量。',
       },
     ],
     params: [
       { key: 'vin', label: '输入电压 V_IN', unit: 'V', min: 8, max: 24, step: 1, initial: 12 },
       { key: 'vout', label: '输出电压 V_OUT', unit: 'V', min: 1.8, max: 5.0, step: 0.1, initial: 3.3 },
-      { key: 'luh', label: '功率电感 L', unit: 'µH', min: 2.2, max: 22, step: 0.2, initial: 4.7 },
+      { key: 'luh', label: '功率电感 L', unit: 'µH', min: 2.2, max: 22, step: 0.1, initial: 4.7 },
       { key: 'pm', label: '环路相位裕度 PM', unit: '°', min: 15, max: 75, step: 5, initial: 60 },
       { key: 'istep', label: '负载阶跃 ΔI_LOAD', unit: 'A', min: 0.5, max: 4.0, step: 0.5, initial: 1.5 },
     ],
     presets: [
-      { id: 'healthy', label: '健康环路 (PM=60°, 4.7µH)', note: '单次小幅下冲后迅速单调回稳，无持续振铃', values: { vin: 12, vout: 3.3, luh: 4.7, pm: 60, istep: 1.5 } },
+      { id: 'healthy', label: '健康环路 (PM=60°, 4.7µH)', note: '小幅下冲后迅速回稳，无持续振铃', values: { vin: 12, vout: 3.3, luh: 4.7, pm: 60, istep: 1.5 } },
       { id: 'ringing', label: '欠阻尼环路 (PM=20° 振铃)', note: '陶瓷电容 ESR 过低或补偿失配，阶跃后剧烈振铃', values: { vin: 12, vout: 3.3, luh: 4.7, pm: 20, istep: 1.5 } },
       { id: 'heavy-step', label: '重负载大阶跃 (4 A)', note: '峰值电流迫近饱和边界，瞬态跌落超 ±5%', values: { vin: 12, vout: 3.3, luh: 2.2, pm: 55, istep: 4.0 } },
     ],
@@ -415,20 +433,20 @@ export const WAVE_SCENES: WaveScene[] = [
 
       // Second-order transient deviation (mV) after step at t=20us
       const zeta = Math.max(0.12, pm / 100);
-      const wn = 2 * Math.PI * 0.035; // rad/us (~35kHz crossover)
-      const baseDropMv = (istep * 38) * (4.7 / Math.pow(luh, 0.35)) * (1 / Math.max(0.35, zeta));
+      const wn = 2 * Math.PI * 0.035; // rad/µs
+      const wd = wn * Math.sqrt(1 - zeta * zeta);
+      const baseDropMv = 1000 * istep / (47 * wd);
+      const firstPeak = Math.acos(zeta) / wd;
       const vPts: [number, number][] = [];
       const refPts: [number, number][] = [];
       const tMax = 160;
       let maxDropMv = 0;
       let maxOverMv = 0;
 
-      for (let k = 0; k <= 64; k++) {
-        const t = (tMax * k) / 64;
+      for (const t of sampleTimes(tMax, [20, 20 + firstPeak, 20 + firstPeak + Math.PI / wd])) {
         let dvMv = 0;
         if (t >= 20) {
           const dt = t - 20;
-          const wd = wn * Math.sqrt(Math.max(0.05, 1 - zeta * zeta));
           dvMv = -baseDropMv * Math.exp(-zeta * wn * dt) * Math.sin(wd * dt);
           if (-dvMv > maxDropMv) maxDropMv = -dvMv;
           if (dvMv > maxOverMv) maxOverMv = dvMv;
@@ -437,39 +455,42 @@ export const WAVE_SCENES: WaveScene[] = [
         refPts.push([Number(t.toFixed(1)), vout]);
       }
 
-      const ringBad = pm < 40;
+      const ringBad = pm < 45;
       const dropBad = maxDropMv > vout * 50; // >5%
-      const satBad = iPeak > isatLimit;
+      const satBad = iPeak >= 0.8 * isatLimit;
       const alert = ringBad || dropBad || satBad;
 
-      const verdict = satBad
-        ? `危险：峰值电流 ${iPeak.toFixed(2)} A 超过电感饱和边界 ${isatLimit} A，磁芯饱和将引发开关管过流`
+      const verdict = iPeak >= isatLimit
+        ? `危险：峰值电流 ${iPeak.toFixed(2)} A 达到或超过电感饱和边界 ${isatLimit} A，需检查限流与饱和后电流上升速率`
+        : satBad
+          ? `告警：峰值 ${iPeak.toFixed(2)} A 已用尽预留的 20% 饱和电流裕量，需复核电感选型`
         : ringBad
           ? `告警：相位裕度仅 ${pm}°（< 45° 红线），阶跃后出现明显过冲振铃 (+${maxOverMv.toFixed(0)} mV)，需重调补偿网络或 C_ff`
           : dropBad
             ? `告警：瞬态跌落 −${maxDropMv.toFixed(0)} mV 超过 ±5% 供电容差，应加大输出低 ESR 电容并检查带宽`
-            : `正常：相位裕度 ${pm}° 阻尼充分，下冲 −${maxDropMv.toFixed(0)} mV 后迅速单调回稳`;
+            : `正常：相位裕度 ${pm}° 阻尼充分，下冲 −${maxDropMv.toFixed(0)} mV 后振铃衰减`;
 
       return {
         xLabel: '时间 t / µs（t = 20 µs 施加电子负载阶跃）',
         xTicks: [0, 40, 80, 120, 160],
         yLabel: 'V_OUT / V',
-        yRange: [Number((vout - 0.35).toFixed(2)), Number((vout + 0.35).toFixed(2))],
-        refLine: { value: Number((vout * 0.95).toFixed(2)), label: '−5% 欠压红线' },
+        yRange: [vout - Math.max(0.35, maxDropMv / 1000 + 0.03), vout + Math.max(0.35, maxOverMv / 1000 + 0.03)],
+        refLine: { value: vout * 0.95, label: '−5% 欠压红线' },
         series: [
           { label: '输出轨 V_OUT(t)', color: '#38bdf8', unit: 'V', points: vPts },
           { label: '目标标称轨', color: '#94a3b8', unit: 'V', points: refPts },
         ],
         metrics: [
           { label: '电感纹波 ΔI_L', value: `${deltaIL.toFixed(2)} A`, status: deltaIL > 2.2 ? 'warn' : 'ok', detail: `f_sw = 500 kHz，占空比 D = ${(duty * 100).toFixed(1)}%` },
-          { label: '电感峰值 I_peak', value: `${iPeak.toFixed(2)} A`, status: satBad ? 'bad' : 'ok', detail: `示例电感饱和线 ${isatLimit} A` },
+          { label: '电感峰值 I_peak', value: `${iPeak.toFixed(2)} A`, status: satBad ? 'bad' : 'ok', detail: `初始负载 0.5 A，I_sat = ${isatLimit} A，预留 20% 裕量` },
           { label: '最大下冲 / 过冲', value: `−${maxDropMv.toFixed(0)} / +${maxOverMv.toFixed(0)} mV`, status: dropBad || ringBad ? 'bad' : 'ok', detail: `容差红线 ±${(vout * 50).toFixed(0)} mV` },
-          { label: '环路相位裕度', value: `${pm}°`, status: ringBad ? 'bad' : 'ok', detail: '工程量产目标 PM ≥ 45°（建议 55°~65°）' },
+          { label: '环路相位裕度', value: `${pm}°`, status: ringBad ? 'bad' : 'ok', detail: '本题取 PM ≥ 45°，实板还需覆盖电压、负载和器件偏差' },
         ],
         verdict,
         alert,
         currentPath: '导通期：C_IN → 上管 HS-FET → L → C_OUT/负载 → PGND；续流期：PGND → 下管 LS-FET → L → C_OUT/负载',
-        benchMethod: '示波器切 AC 耦合 + 20 MHz 带宽限制 + 探头接地弹簧直接点输出电容两端，施加 10%→90% 负载阶跃；数波形振铃周期判断相位裕度，并用 Bode 分析仪复核穿越频率与 PM。',
+        reference: { title: 'Coilcraft · 电感选型与饱和电流', url: 'https://www.coilcraft.com/getmedia/0216fb39-cc39-4cd9-a5b2-1578ce1c204e/Doc1189_Coilcraft_Basics-of-Inductor-Selection.pdf#page=2' },
+        benchMethod: '在额定范围内做负载阶跃，用直流耦合和合适的偏置观察输出电容两端的压降与恢复，同步记录电流和变化率。对照不同带宽排查尖峰。振铃只能提示阻尼，穿越频率与相位裕度需另测环路增益。',
       };
     },
     questions: [
@@ -484,7 +505,7 @@ export const WAVE_SCENES: WaveScene[] = [
         gapTag: '电源环路与电感计算',
       },
       {
-        prompt: '实测负载阶跃波形时，输出电压出现 4~5 个大幅往复振铃周期才逐渐稳定，最核心的根因是？',
+        prompt: '实测负载阶跃波形时，输出电压出现 4~5 个大幅往复振铃周期才逐渐稳定，应优先验证哪项原因？',
         kind: 'choice',
         expected: 0,
         options: [
@@ -492,8 +513,8 @@ export const WAVE_SCENES: WaveScene[] = [
           '输入滤波电容容量选得过大',
           '输出电压分压反馈电阻精度为 1% 而非 0.1%',
         ],
-        hint: '二阶闭环系统的振铃次数直接由阻尼比 ζ（对应相位裕度 PM）决定。',
-        explanation: '多次往复振铃说明相位裕度远低于 45°，闭环阻尼不足；改电阻精度无法改变环路相位，应结合波特图重新配置补偿零极点。',
+        hint: '先排除测量回路振铃，再问哪种电路行为可以解释衰减缓慢。仅凭周期数不能反算实板相位裕度。',
+        explanation: '多次往复振铃提示闭环阻尼可能不足；改电阻精度无法改变环路相位，应结合波特图重新配置补偿零极点。',
         gapTag: '环路稳定与动态波形',
       },
     ],
@@ -513,12 +534,12 @@ export const WAVE_SCENES: WaveScene[] = [
       {
         step: '02 源端匹配吸收二次反射',
         formula: 'Γ_S = (R_out + R_S − Z_0) / (R_out + R_S + Z_0) ；令 R_out + R_S = Z_0 则 Γ_S = 0',
-        physicalMeaning: '若 R_S = 0 Ω 且 R_out = 15 Ω，则 V_launch = 0.77 V_DD，终端冲至 1.54 V_DD（严重过冲！），反射波回源端再次负反射（Γ_S = −0.54），产生往复振铃与回勾。',
+        physicalMeaning: '以 Z_0 = 50 Ω、理想开路为例，若 R_S = 0 Ω 且 R_out = 15 Ω，则 V_launch = 0.77 V_DD，终端冲至 1.54 V_DD（严重过冲！），反射波回源端再次负反射（Γ_S = −0.54），产生往复振铃与回勾。',
       },
       {
-        step: '03 临界走线长度判据',
-        formula: 't_pd ≈ 6.5 ps/mm (FR-4) ；当 2 · t_pd > t_rise / 2 必须按传输线端接',
-        physicalMeaning: '时钟边沿 0.5 ns 时，走线超过 ~20 mm 即呈现显著传输线效应，源端串阻必须紧贴驱动端引脚（距芯片 < 5 mm）放置！',
+        step: '03 走线延时与边沿时间',
+        formula: '本例取 t_pd = 6.5 ps/mm × 线长，比较 2 · t_pd 与 0.35 ns 边沿时间',
+        physicalMeaning: '120 mm 的往返延时为 1.56 ns，边沿结束后反射才回到源端。比较 0 Ω、33 Ω 和 82 Ω 三组波形，看接收端何时跨过门限。换叠层、边沿或负载后须重算。',
       },
     ],
     params: [
@@ -529,8 +550,8 @@ export const WAVE_SCENES: WaveScene[] = [
       { key: 'len', label: 'PCB 走线长度', unit: 'mm', min: 30, max: 200, step: 10, initial: 120 },
     ],
     presets: [
-      { id: 'matched', label: '完美源端匹配 (R_S = 33 Ω)', note: '17 + 33 = 50 Ω = Z_0，接收端一拍到位零过冲', values: { vdd: 3.3, z0: 50, rout: 17, rs: 33, len: 120 } },
-      { id: 'unterminated', label: '未加串阻 (R_S = 0 Ω 严重过冲)', note: '峰值冲破 4.5 V 触发 ESD 钳位并产生下冲回勾', values: { vdd: 3.3, z0: 50, rout: 17, rs: 0, len: 120 } },
+      { id: 'matched', label: '理想源端匹配 (R_S = 33 Ω)', note: '17 + 33 = 50 Ω = Z_0，接收端一拍到位零过冲', values: { vdd: 3.3, z0: 50, rout: 17, rs: 33, len: 120 } },
+      { id: 'unterminated', label: '未加串阻 (R_S = 0 Ω 严重过冲)', note: '理想开路模型峰值超过 4.5 V，实板需复核输入钳位', values: { vdd: 3.3, z0: 50, rout: 17, rs: 0, len: 120 } },
       { id: 'overdamped', label: '串阻过大 (R_S = 82 Ω 阶梯回勾)', note: '首次发射不足半幅，接收端要等多次反射才升到位', values: { vdd: 3.3, z0: 50, rout: 17, rs: 82, len: 120 } },
     ],
     evaluate: (v) => {
@@ -538,11 +559,11 @@ export const WAVE_SCENES: WaveScene[] = [
       const z0 = v.z0 ?? 50;
       const rout = v.rout ?? 17;
       const rs = v.rs ?? 33;
-      const len = v.len ?? 120;
+      const len = Math.max(30, Math.min(200, v.len ?? 120));
       const rSrc = rout + rs;
       const tpdNs = (len * 6.5) / 1000; // ns
       const gammaS = (rSrc - z0) / (rSrc + z0);
-      const gammaL = 0.96; // high-Z CMOS receiver
+      const gammaL = 1; // ideal open circuit
       const vLaunch = vdd * (z0 / (rSrc + z0));
 
       // Lattice diagram reflection sum at receiver (x = len)
@@ -554,21 +575,20 @@ export const WAVE_SCENES: WaveScene[] = [
 
       let vPeak = 0;
       let firstStep = 0;
-      for (let k = 0; k <= 70; k++) {
-        const t = (tMax * k) / 70;
+      const edges: number[] = [];
+      for (let n = 0; n * tpdNs <= tMax; n++) edges.push(n * tpdNs, n * tpdNs + tr);
+      for (const t of sampleTimes(tMax, edges)) {
         let vRx = 0;
-        let vSrc = 0;
+        let vSrc = vLaunch * ramp(t, 0);
         let amp = vLaunch;
-        for (let bounce = 0; bounce < 5; bounce++) {
+        for (let bounce = 0; (2 * bounce + 1) * tpdNs <= t; bounce++) {
           const tRxArr = (2 * bounce + 1) * tpdNs;
           const vIncRx = amp * (1 + gammaL);
           vRx += vIncRx * ramp(t, tRxArr);
           if (bounce === 0) firstStep = vIncRx;
-
-          const tSrcArr = 2 * bounce * tpdNs;
-          const vSrcInc = bounce === 0 ? vLaunch : amp * (1 + gammaS);
-          vSrc += vSrcInc * ramp(t, tSrcArr);
-          amp = amp * gammaL * gammaS;
+          const reflected = amp * gammaL;
+          vSrc += reflected * (1 + gammaS) * ramp(t, tRxArr + tpdNs);
+          amp = reflected * gammaS;
         }
         if (vRx > vPeak) vPeak = vRx;
         rxPts.push([Number(t.toFixed(2)), Number(vRx.toFixed(3))]);
@@ -584,7 +604,7 @@ export const WAVE_SCENES: WaveScene[] = [
         ? `告警：源端欠阻尼 (Γ_S = ${gammaS.toFixed(2)})，接收端峰值冲至 ${vPeak.toFixed(2)} V（过冲 ${overshootPct.toFixed(0)}%），建议源端串联约 ${idealRs} Ω`
         : underStep
           ? `告警：串阻过大导致过阻尼 (Γ_S = +${gammaS.toFixed(2)})，接收端首次台阶仅 ${firstStep.toFixed(2)} V，时钟边沿易产生阶梯误触发`
-          : `正常：源端阻抗 ${rSrc} Ω 接近 Z_0=${z0} Ω（Γ_S = ${gammaS.toFixed(2)}），接收端单调建立，过冲仅 ${overshootPct.toFixed(1)}%`;
+          : `本例首跳达标：源端阻抗 ${rSrc} Ω 接近 Z_0=${z0} Ω（Γ_S = ${gammaS.toFixed(2)}），首跳偏差在 15% 以内，过冲 ${overshootPct.toFixed(1)}%`;
 
       return {
         xLabel: `时间 t / ns（单程传输延时 t_pd = ${tpdNs.toFixed(2)} ns）`,
@@ -597,15 +617,16 @@ export const WAVE_SCENES: WaveScene[] = [
           { label: '发送端(串阻后)', color: '#fbbf24', unit: 'V', points: srcPts },
         ],
         metrics: [
-          { label: '源端反射系数 Γ_S', value: gammaS.toFixed(2), status: Math.abs(gammaS) > 0.22 ? 'bad' : 'ok', detail: `推荐匹配 R_S ≈ Z_0 − R_out = ${idealRs} Ω` },
+          { label: '源端反射系数 Γ_S', value: gammaS.toFixed(2), status: alert ? 'bad' : 'ok', detail: `推荐匹配 R_S ≈ Z_0 − R_out = ${idealRs} Ω` },
           { label: '接收端峰值 V_peak', value: `${vPeak.toFixed(2)} V`, status: overshootPct > 15 ? 'bad' : 'ok', detail: `过冲幅度 ${overshootPct.toFixed(1)}%（红线 ≤ 15%）` },
           { label: '首跳到达电平', value: `${firstStep.toFixed(2)} V`, status: underStep ? 'warn' : 'ok', detail: '欠阻尼过冲，过阻尼出现中间台阶' },
           { label: '往返延时 2·t_pd', value: `${(2 * tpdNs).toFixed(2)} ns`, status: 'ok', detail: `${len} mm FR-4 微带线往返时间` },
         ],
         verdict,
         alert,
-        currentPath: '高速上升沿瞬间信号与参考地平面构成闭环：驱动脚 → R_S → 50 Ω 走线 → 接收端寄生电容 C_in → 紧邻 GND 参考平面镜像回流',
-        benchMethod: '使用高带宽有源探头或 500 MHz+ 10× 探头配合极短弹簧针直接点接收端芯片焊盘（避免长鳄鱼夹地线引入假振铃），检查单调性与过冲是否超芯片绝对最大耐压。',
+        currentPath: `驱动脚 → R_S → ${z0} Ω 走线 → 接收端，回流沿相邻参考平面返回。图中按高阻开路计算，忽略损耗、输入电容和钳位。`,
+        reference: { title: 'TI SCAA045A · 时钟线端接示例', url: 'https://www.ti.com/lit/an/scaa045a/scaa045a.pdf#page=5' },
+        benchMethod: '按边沿时间核对探头和示波器的组合带宽与输入电容。用低负载探头分别测串阻后和接收端焊盘，检查门限重复穿越、过冲持续时间及手册允许范围。',
       };
     },
     questions: [
@@ -624,12 +645,12 @@ export const WAVE_SCENES: WaveScene[] = [
         kind: 'choice',
         expected: 0,
         options: [
-          '紧贴发送端（Driver）输出引脚，确保反射波返回源端前先经过匹配电阻',
+          '紧贴发送端（Driver）输出引脚，让驱动器与串阻尽量表现为一个匹配源',
           '紧贴接收端（Receiver）输入引脚',
           '摆在走线正中间以实现对称延迟',
         ],
         hint: '源端串联匹配吸收的是从高阻接收端反射回发送端的电磁波。',
-        explanation: '串联匹配电阻必须紧贴驱动源引脚（通常 < 5 mm），否则驱动脚到串阻之间会形成未匹配短桩并延迟源端吸收，无法消除过冲。',
+        explanation: '把串阻靠近驱动脚，使电阻前的未匹配线段尽量短。若该段延时相对边沿已不可忽略，就要分段建模，复核源端与接收端波形。',
         gapTag: '高速反射与阻抗匹配',
       },
     ],
@@ -642,7 +663,8 @@ export function waveState(answers: string[], sceneIdx: number) {
   const base = sceneIdx * 3;
   const a0 = answers[base] ?? '';
   const a1 = answers[base + 1] ?? '';
-  const submitted = answers[base + 2] === 'checked';
+  const ready = a0.trim() !== '' && a1.trim() !== '';
+  const submitted = ready && answers[base + 2] === 'checked';
   const grade = (q: WaveQuestion, raw: string) => {
     if (q.kind === 'choice') return raw === String(q.expected);
     const n = numberOf(raw);
@@ -650,7 +672,6 @@ export function waveState(answers: string[], sceneIdx: number) {
   };
   const ok0 = grade(scene.questions[0], a0);
   const ok1 = grade(scene.questions[1], a1);
-  const ready = a0.trim() !== '' && a1.trim() !== '';
   const passed = submitted && ok0 && ok1;
   const update = (slot: 0 | 1 | 2, val: string) => {
     const next = put(answers, base + slot, val, WAVE_SCENES.length * 3);
@@ -674,25 +695,15 @@ export function waveSummary(answers: string[]) {
 }
 
 export function designParamsForWave(designA: string[], designB: string[]) {
-  const bOk = assessDesign(designB, 'B');
-  const aOk = assessDesign(designA, 'A');
-  const useB = bOk.ready || designB.some(Boolean);
-  const src = useB ? designB : designA;
-  const rev: 'A' | 'B' = useB ? 'B' : 'A';
-  const r1 = numberOf(src[1]);
-  const r2 = numberOf(src[2]);
-  const c1 = numberOf(src[3]);
-  if (!Number.isFinite(r1) || !Number.isFinite(r2) || !Number.isFinite(c1)) return null;
-  return {
-    rev,
-    passed: rev === 'B' ? bOk.passed : aOk.passed,
-    values: {
-      vin: rev === 'B' ? 15 : 12,
-      r1: Math.max(10, Math.min(160, r1)),
-      r2: Math.max(5, Math.min(60, r2)),
-      c1: Math.max(0.2, Math.min(50, c1)),
-      buffer: src[0] === 'buffer' ? 1 : 0,
-      fault: 0,
-    },
-  };
+  for (const rev of ['B', 'A'] as const) {
+    const src = rev === 'B' ? designB : designA;
+    const design = assessDesign(src, rev);
+    if (!design.checks[0][1]) continue;
+    const { vin, direct: directLimit } = brief(rev);
+    return {
+      rev, passed: design.passed,
+      values: { vin, directLimit, r1: design.rt, r2: design.rb, c1: design.c, buffer: design.buffer ? 1 : 0, fault: 0 },
+    };
+  }
+  return null;
 }
