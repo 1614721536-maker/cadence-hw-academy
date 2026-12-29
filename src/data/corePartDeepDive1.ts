@@ -38,7 +38,7 @@ export const CORE_PART_DEEP_DIVE_1: Partial<Record<CircuitBlockId, CoreCircuitDe
         '例 3A 负载、Rds(on) = 20mΩ(@Vgs=-10V)：Vds = 3A × 20mΩ = 60mV，P_cond = 3² × 0.02 = 0.18W；边界 V_DSS ≥ 1.5×VIN_max 且 |Vgs_max| ≥ 20V（仅跨过 Vgs(th) 不代表进入低阻欧姆区）',
         '漏装/开路后级全失电；D-S 击穿短路则失去防反接保护；D/S 反贴（S 进 D 出）正接无感、反接经体二极管直通烧后级；误选高 Rds(on) 管致大载剧热',
         '黑笔接板上 GND 测 D 与 S，正接 3A 时 |VD−VS| 应 ≤ 0.1V；若压降卡在 0.6~0.7V 说明仅体二极管导通，下一步查 G-S 压差与 R1/D1',
-        '大电流（>5A）或需双向防倒灌时改用理想二极管控制器（如 LM74700 + 背靠背 NMOS），并核对开机容性充电脉冲 SOA'
+        '大电流（>5A）防反接/防倒灌改用理想二极管控制器（如 LM74700-Q1 + 单颗低阻 NMOS）；若还需主动切断正向通路实现双向隔离，改用支持双管驱动的控制器（如 LM74800-Q1 + 背靠背双 NMOS）并核对开机脉冲 SOA'
       ),
       D1: p(
         '10V 稳压管（例 BZT52C10），阴极 K 接 Q1.S（+24V_PROT），阳极 A 接 Q1.G 与 R1 上端',

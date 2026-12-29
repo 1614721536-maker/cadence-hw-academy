@@ -15,6 +15,7 @@ import {
   RETEST_DRILLS,
   submitRetestSet,
   updateRetestAnswer,
+  updateRetestVerdict,
   type RetestSetId,
 } from '../data/retestDrills';
 import { downloadRecord, type StudioTab } from '../data/studio';
@@ -124,7 +125,7 @@ export function StudioProfile({
         ...profile.evidenceLayers.map(
           (l) => `- ${l.tier} ${l.title}：${l.status}（${l.count}/${l.total}，${l.summary}）`
         ),
-        `【隔周换参复测】已通过 ${profile.retest.passedSets}/2 组（A 组 ${profile.retest.setA.passedCount}/4 · B 组 ${profile.retest.setB.passedCount}/4）`,
+        `【隔周换参复测】练习通过 ${profile.retest.passedSets}/2 组（A 组 ${profile.retest.setA.passedCount}/4 · B 组 ${profile.retest.setB.passedCount}/4）｜隔周达标：${profile.retest.spacedMastered ? `已达标（间隔 ${profile.retest.dayGap} 天）` : profile.retest.bothPassed ? `未满 7 天（同日/短间隔 ${profile.retest.dayGap ?? 0} 天仅计练习）` : '待完成'}`,
         '【八维能力评估】',
         ...profile.radar.map(a => `- ${a.label}：站内进度 ${a.score}%｜${a.evidenceTag}（${a.detail}）`),
         '【错题与待练器件 Top 8】',
@@ -244,19 +245,35 @@ export function StudioProfile({
         </div>
       </section>
 
-      {/* Different-Parameter Retest (隔周换参复测 · v57) */}
+      {/* Different-Parameter Retest (隔周换参复测 · v58) */}
       <section className="card stack-md" aria-label="隔周换参复测" data-testid="retest-drills">
         <div className="st-bar">
           <div>
             <h3>
               <RefreshCw size={16} style={{ verticalAlign: '-2px', marginRight: '6px' }} />
-              隔周换参复测（区分“记住原答案”与“掌握推导方法”）
+              隔周换参复测（数值核算与工程结论分开判分 · 同日练习与隔周达标分列）
             </h3>
             <p className="text-muted" style={{ fontSize: '13px', marginTop: '4px' }}>
-              同一工程原理配置 A/B 两套完全不同的器件参数并按周轮换（本周推荐：{profile.retest.recommendedSet} 组）。必须两组全部算对才计为方法稳定掌握。
+              同一工程原理配置 A/B 两套参数并按周轮换（本周推荐：{profile.retest.recommendedSet} 组）。允许随时练习两组，但只有两组通过日期相隔 ≥ 7 天才标记「隔周复测达标」。
             </p>
           </div>
           <div className="flex-row flex-wrap" style={{ gap: '6px' }}>
+            <span
+              className={`badge ${
+                profile.retest.spacedMastered
+                  ? 'badge-green'
+                  : profile.retest.bothPassed
+                    ? 'badge-amber'
+                    : ''
+              }`}
+              data-testid="retest-spaced-badge"
+            >
+              {profile.retest.spacedMastered
+                ? `隔周复测达标（间隔 ${profile.retest.dayGap} 天）`
+                : profile.retest.bothPassed
+                  ? `同日/短间隔练习通过（仅间隔 ${profile.retest.dayGap ?? 0} 天，待满 7 天复测）`
+                  : '隔周复测：待完成'}
+            </span>
             {(['A', 'B'] as const).map((sid) => {
               const st = sid === 'A' ? profile.retest.setA : profile.retest.setB;
               return (
@@ -279,14 +296,23 @@ export function StudioProfile({
             const v = drill.sets[activeRetestSet];
             const val = currentSetStatus.answers[idx] ?? '';
             const ok = currentSetStatus.results[idx];
+            const selectedVerdict = currentSetStatus.verdicts[idx] ?? '';
+            const verdictOk = currentSetStatus.verdictResults[idx];
             const submitted = Boolean(currentSetStatus.submittedAt);
             return (
               <div key={`${drill.id}-${activeRetestSet}`} className="st-block stack-sm">
-                <div className="flex-between" style={{ gap: '6px' }}>
+                <div className="flex-between flex-wrap" style={{ gap: '6px' }}>
                   <strong style={{ fontSize: '13.5px' }}>{drill.title}</strong>
                   {submitted && (
-                    <span className={`badge ${ok ? 'badge-green' : 'badge-amber'}`}>
-                      {ok ? '通过' : '请重算'}
+                    <span className="flex-row" style={{ gap: '4px' }}>
+                      <span className={`badge ${ok ? 'badge-green' : 'badge-amber'}`}>
+                        {ok ? '数值通过' : '数值超差'}
+                      </span>
+                      {selectedVerdict && (
+                        <span className={`badge ${verdictOk ? 'badge-green' : 'badge-amber'}`}>
+                          {verdictOk ? '结论正确' : '结论有误'}
+                        </span>
+                      )}
                     </span>
                   )}
                 </div>
@@ -295,7 +321,7 @@ export function StudioProfile({
                 </div>
                 <div style={{ fontSize: '12.5px', lineHeight: 1.55 }}>{v.params}</div>
                 <label className="stack-sm" style={{ gap: '4px' }}>
-                  <small>{v.question}</small>
+                  <small>① 数值核算：{v.question}</small>
                   <div className="flex-row" style={{ gap: '6px' }}>
                     <input
                       type="text"
@@ -313,9 +339,34 @@ export function StudioProfile({
                     </span>
                   </div>
                 </label>
+                <div className="stack-sm" style={{ gap: '4px', paddingTop: '2px' }}>
+                  <small>② 工程结论：{v.verdictPrompt}</small>
+                  <div className="flex-row flex-wrap" style={{ gap: '6px' }}>
+                    {v.verdictOptions.map((opt) => (
+                      <label
+                        key={opt.id}
+                        style={{ display: 'flex', gap: '4px', alignItems: 'center', fontSize: '12px', cursor: 'pointer' }}
+                      >
+                        <input
+                          type="radio"
+                          name={`retest-verdict-${activeRetestSet}-${idx}`}
+                          value={opt.id}
+                          checked={selectedVerdict === opt.id}
+                          onChange={() =>
+                            saveRetest &&
+                            saveRetest(updateRetestVerdict(retestRaw, activeRetestSet, idx, opt.id))
+                          }
+                        />
+                        <span>{opt.label}</span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
                 {submitted && (
                   <small className={ok ? 'text-green' : 'text-amber'}>
-                    {ok ? `✓ ${v.takeaway}` : `未命中容差范围，请用 ${drill.formulaHint} 重新代入本组参数验算。`}
+                    {ok
+                      ? `✓ ${v.takeaway}`
+                      : `数值未落在不跨门限的合格区间（请严格按 ${drill.formulaHint} 代入并向上保留安全余量）。`}
                   </small>
                 )}
               </div>
@@ -325,8 +376,8 @@ export function StudioProfile({
 
         <div className="flex-between flex-wrap" style={{ gap: '8px' }}>
           <small>
-            当前累计：{profile.retest.passedSets}/2 组全部通过
-            {currentSetStatus.submittedAt ? `（本组最近核对：${currentSetStatus.submittedAt}）` : ''}
+            练习记录：数值全对 {profile.retest.passedSets}/2 组（本组结论正确 {currentSetStatus.verdictPassedCount}/{RETEST_DRILLS.length}）
+            {currentSetStatus.submittedAt ? ` · 本组最近核对：${currentSetStatus.submittedAt}` : ''}
           </small>
           <button
             type="button"
@@ -335,7 +386,7 @@ export function StudioProfile({
             disabled={!saveRetest}
             onClick={() => saveRetest && saveRetest(submitRetestSet(retestRaw, activeRetestSet, today))}
           >
-            核对参数组 {activeRetestSet} 计算结果
+            核对参数组 {activeRetestSet} 计算与结论
           </button>
         </div>
       </section>

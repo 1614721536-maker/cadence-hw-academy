@@ -332,12 +332,11 @@ export function computeMasteryProfile(progress: UserProgress, today = todayDay()
   const hsReadDone =
     hsLessons.filter(l => completedLessons.has(l.id)).length +
     Number(masteredSeniors.has('sr-highspeed-ddr-serdes')) +
-    Number(masteredSeniors.has('sr-pdn-thermal'));
-  const hsReadPct = pct(hsReadDone, hsLessons.length + 2);
-  const hsVerPct = pct(
-    (passedScenes.has('txline-term') ? 3 : 0) + Math.min(3, Math.floor((l3Done / Math.max(1, l3Checks.length)) * 3)),
-    6
-  );
+    Number(masteredSeniors.has('sr-pdn-thermal')) +
+    Math.min(3, Math.floor((l3Done / Math.max(1, l3Checks.length)) * 3));
+  const hsReadPct = pct(hsReadDone, hsLessons.length + 5);
+  // Self-checked Level 3 boxes are tracked as checklist/reading coverage only, NEVER as verified SI/PI evidence.
+  const hsVerPct = passedScenes.has('txline-term') ? 100 : 0;
 
   const cadReadDone = cadenceLessons.filter(l => completedLessons.has(l.id)).length;
   const cadReadPct = pct(cadReadDone, cadenceLessons.length);
@@ -433,7 +432,7 @@ export function computeMasteryProfile(progress: UserProgress, today = todayDay()
       readingPct: hsReadPct,
       verifiedPct: hsVerPct,
       evidenceTag: axisTag(hsReadPct, hsVerPct),
-      detail: `高速课 ${hsLessons.filter(l => completedLessons.has(l.id)).length}/${hsLessons.length} · Level 3 ${l3Done}/${l3Checks.length} · W4 ${passedScenes.has('txline-term') ? '通过' : '待练'}`,
+      detail: `高速课 ${hsLessons.filter(l => completedLessons.has(l.id)).length}/${hsLessons.length} · Level 3 自查清单 ${l3Done}/${l3Checks.length}（不计实证） · W4 ${passedScenes.has('txline-term') ? '通过' : '待练'}`,
     },
     {
       id: 'cadence',
@@ -504,9 +503,11 @@ export function computeMasteryProfile(progress: UserProgress, today = todayDay()
     (passedFaults > 0 ? 1 : 0);
   const debugTotal = 4;
 
-  // Real-board measurement layer: simulation-only cold-start training NEVER credits this layer!
+  // Real-board measurement layer: requires BOTH matching-revision oscilloscope CSV AND Cadence board verification!
+  // Simulation-only cold-start training NEVER credits this layer, and having only 1 of 2 does NOT promote top level to L4.
   const measuredCount = (scope.passed ? 1 : 0) + (board.verifiedPass ? 1 : 0);
   const measuredTotal = 2;
+  const l4Qualified = scope.passed && board.verifiedPass;
 
   const reviewedCount =
     (review.verdict === 'approved_pvt' ? 1 : 0) +
@@ -524,7 +525,7 @@ export function computeMasteryProfile(progress: UserProgress, today = todayDay()
       pct: pct(readCount, readTotal),
       status: layerStatus(readCount, readTotal),
       summary: `课时 ${completedLessons.size}/${LESSONS.length} · 基础图 ${masteredCircuits.size}/${CIRCUIT_BLOCKS.length} · 专题 ${masteredSeniors.size}/${SENIOR_TOPICS.length}`,
-      note: '仅记录阅读与打卡覆盖，绝不单独推高实证能力等级。',
+      note: '仅记录阅读与自查清单覆盖，绝不单独推高实证能力等级。',
     },
     {
       id: 'calc',
@@ -534,8 +535,8 @@ export function computeMasteryProfile(progress: UserProgress, today = todayDay()
       total: calcTotal,
       pct: pct(calcCount, calcTotal),
       status: layerStatus(calcCount, calcTotal),
-      summary: `波形 ${wave.passed}/${WAVE_SCENES.length} · Rev A/B ${Number(designA.passed) + Number(tradeoff.passed && designB.passed)}/2 · 换参复测 ${retest.passedSets}/2 组`,
-      note: '须通过不同参数组复测，区分死记原答案与掌握推导方法。',
+      summary: `波形 ${wave.passed}/${WAVE_SCENES.length} · Rev A/B ${Number(designA.passed) + Number(tradeoff.passed && designB.passed)}/2 · 换参练习 ${retest.passedSets}/2 组（${retest.spacedMastered ? `隔周达标·间隔 ${retest.dayGap} 天` : retest.bothPassed ? '同日练完·待隔周复测' : '待完成'}）`,
+      note: '允许同日练习两套参数，但只有间隔 ≥7 天通过另一套参数才计为「隔周复测达标」。',
     },
     {
       id: 'debug',
@@ -557,7 +558,7 @@ export function computeMasteryProfile(progress: UserProgress, today = todayDay()
       pct: pct(measuredCount, measuredTotal),
       status: layerStatus(measuredCount, measuredTotal),
       summary: `示波器 CSV ${scope.passed ? '已通过' : '待实测'} · 同版板卡复验 ${board.verifiedPass ? '已通过' : '待完成'} · 低温箱实板：待完成`,
-      note: '只有导入真实测量波形与同版网表/DRC 才推进本层；纯仿真不计入。',
+      note: '必须同版示波器 CSV 与同版工程复验同时通过（2/2）才晋级 L4；改值后旧证据自动失效，纯仿真不计入。',
     },
     {
       id: 'reviewed',
@@ -573,12 +574,12 @@ export function computeMasteryProfile(progress: UserProgress, today = todayDay()
   ];
 
   const evidenceLevelLabel =
-    reviewedCount === reviewedTotal
+    l4Qualified && reviewedCount === reviewedTotal
       ? 'L5 · 有完整复核记录'
-      : measuredCount > 0
+      : l4Qualified
         ? 'L4 · 已建立实板实测证据'
         : debugCount > 0
-          ? 'L3 · 已验证排故证伪（实板待测）'
+          ? 'L3 · 已验证排故证伪（实板待齐）'
           : calcCount > 0
             ? 'L2 · 已验证独立计算（排故/实板待补）'
             : readCount > 0

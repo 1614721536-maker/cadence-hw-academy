@@ -11,6 +11,7 @@ import {
   COLD_SCOPE_SETUPS,
   COLD_SHOCK_GATE,
   COLD_SHOCK_VALIDITY,
+  completeColdStage4,
   evaluateColdStage1,
   evaluateColdStage2,
   evaluateColdStage3,
@@ -22,7 +23,13 @@ import {
   type ColdVariantId,
 } from '../data/coldStartIncident';
 
-function ColdTraceChart({ trace }: { trace: NonNullable<ColdProbeData['trace']> }) {
+function ColdTraceChart({
+  trace,
+  cursors,
+}: {
+  trace: NonNullable<ColdProbeData['trace']>;
+  cursors?: ColdProbeData['cursors'];
+}) {
   const [min, max] = trace.limits;
   const { ticks, reference } = trace;
   const x = (t: number) => 46 + ((t - ticks[0]) * 356) / (ticks[ticks.length - 1] - ticks[0]);
@@ -77,7 +84,30 @@ function ColdTraceChart({ trace }: { trace: NonNullable<ColdProbeData['trace']> 
             points={c.points.map(([t, v]) => `${x(t).toFixed(1)},${y(v).toFixed(1)}`).join(' ')}
           />
         ))}
+        {cursors?.map((cur) => (
+          <g key={`${cur.tUs}-${cur.valueV}`}>
+            <line
+              x1={x(cur.tUs)}
+              x2={x(cur.tUs)}
+              y1={16}
+              y2={128}
+              stroke="#94a3b8"
+              strokeWidth={1}
+              strokeDasharray="2 3"
+            />
+            <circle cx={x(cur.tUs)} cy={y(cur.valueV)} r={3.5} fill="#ffffff" stroke="#0f172a" strokeWidth={1.2} />
+          </g>
+        ))}
       </svg>
+      {cursors && cursors.length > 0 && (
+        <div className="flex-row flex-wrap" style={{ gap: '6px', marginTop: '4px', fontSize: '11.5px' }}>
+          {cursors.map((cur) => (
+            <span key={`${cur.tUs}-${cur.note}`} className="badge mono">
+              {cur.note}：t={cur.tUs}µs · {cur.valueV.toFixed(2)}V
+            </span>
+          ))}
+        </div>
+      )}
     </figure>
   );
 }
@@ -142,8 +172,7 @@ export function ColdStartIncidentLab({
     const res = evaluateColdStage4(state);
     setFeedback({ stage: 4, ok: res.ok, text: res.message });
     if (res.ok) {
-      const merged = Array.from(new Set([...state.passedVariants, state.variantId])).sort();
-      onChange(updateColdSlot(answers, 15, merged.join(',')));
+      onChange(completeColdStage4(answers, state.variantId));
     }
   };
 
@@ -153,7 +182,7 @@ export function ColdStartIncidentLab({
       aria-label="低温换料启动重启综合排障训练"
       data-testid="cold-start-incident-lab"
     >
-      {/* Header & Dual Status Badges (Simulated Training vs Real-Board Gate) */}
+      {/* Header & Dual Status Badges (Current Run + Historical Best vs Real-Board Pending Gate) */}
       <div className="flex-between flex-wrap" style={{ gap: '10px' }}>
         <div className="stack-sm" style={{ gap: '4px' }}>
           <div className="flex-row flex-wrap" style={{ gap: '6px' }}>
@@ -165,12 +194,11 @@ export function ColdStartIncidentLab({
 
         <div className="flex-row flex-wrap" style={{ gap: '6px' }}>
           <span
-            className={`badge ${state.anySimulatedPassed ? 'badge-green' : 'badge-accent'}`}
+            className={`badge ${state.stage4Passed ? 'badge-green' : 'badge-accent'}`}
             data-testid="cold-sim-status"
           >
-            {state.anySimulatedPassed
-              ? `模拟训练已通过（变体 ${state.passedVariants.join(' / ')}）`
-              : `模拟训练进度 ${state.completedStepCount} / 4`}
+            本轮进度 {state.completedStepCount} / 4
+            {state.anySimulatedPassed ? ` · 历史已通变体 ${state.passedVariants.join('/')}` : ''}
           </span>
           <span className="badge badge-amber" data-testid="cold-realboard-status">
             实板低温箱验证：待完成（仅仿真不可替代实测）
@@ -240,12 +268,12 @@ export function ColdStartIncidentLab({
             (idx === 0 && state.stage1Passed) ||
             (idx === 1 && state.stage2Passed) ||
             (idx === 2 && state.stage3Passed) ||
-            (idx === 3 && state.currentVariantPassed);
+            (idx === 3 && state.stage4Passed);
           const current =
             (idx === 0 && !state.stage1Passed) ||
             (idx === 1 && state.stage1Passed && !state.stage2Passed) ||
             (idx === 2 && state.stage2Passed && !state.stage3Passed) ||
-            (idx === 3 && state.stage3Passed && !state.currentVariantPassed);
+            (idx === 3 && state.stage3Passed && !state.stage4Passed);
           return (
             <li key={label} aria-current={current ? 'step' : undefined} className={done ? 'is-done' : ''}>
               {done ? '✓ ' : ''}
@@ -344,13 +372,13 @@ export function ColdStartIncidentLab({
         )}
       </div>
 
-      {/* STAGE 2: Stepwise Probe Unlock + Scope Setup + Causal Ruling Out */}
+      {/* STAGE 2: Stepwise Probe Unlock (raw curves & cursors ONLY) -> then Scope Setup + Reading + Causal Ruling Out */}
       {state.stage1Passed && (
         <div className="card-elevated stack-sm" style={{ padding: '14px' }}>
           <div className="flex-between flex-wrap" style={{ gap: '6px' }}>
             <h3 style={{ margin: 0, fontSize: '15px' }}>
               <Cpu size={16} style={{ verticalAlign: '-3px', marginRight: '6px' }} />
-              阶段 2：按需点测波形与日志，记录测试配置并证伪竞争根因
+              阶段 2：按需采集原始波形与游标，独立填数并证伪竞争根因
             </h3>
             {state.stage2Passed && <span className="badge badge-green">阶段 2 已通过</span>}
           </div>
@@ -366,7 +394,7 @@ export function ColdStartIncidentLab({
                   data-testid={`cold-probe-${probe.id}`}
                   onClick={() => revealProbe(probe.id)}
                 >
-                  {opened ? '✓ 已测' : '采集'} · {probe.label}
+                  {opened ? '✓ 已采' : '采集'} · {probe.label}
                 </button>
               );
             })}
@@ -380,7 +408,7 @@ export function ColdStartIncidentLab({
                   <article key={p.id} className="card stack-sm" style={{ padding: '10px 12px' }}>
                     <strong style={{ fontSize: '13px', color: 'var(--accent)' }}>{p.label}</strong>
                     <div style={{ fontSize: '12.5px', fontWeight: 600 }}>{p.summary}</div>
-                    {p.trace && <ColdTraceChart trace={p.trace} />}
+                    {p.trace && <ColdTraceChart trace={p.trace} cursors={p.cursors} />}
                     <pre
                       style={{
                         margin: 0,
@@ -398,70 +426,84 @@ export function ColdStartIncidentLab({
             </div>
           )}
 
-          <fieldset style={{ border: 'none', padding: 0, margin: '6px 0 0' }} className="stack-sm">
-            <legend style={{ fontWeight: 700, fontSize: '13px', marginBottom: '6px' }}>
-              ① 选择正确的探头、触发与采样设置：
-            </legend>
-            {COLD_SCOPE_SETUPS.map((s) => (
-              <label
-                key={s.id}
-                style={{ display: 'flex', gap: '8px', alignItems: 'flex-start', fontSize: '13px', cursor: 'pointer' }}
-              >
-                <input
-                  type="radio"
-                  name="cold-scope-setup"
-                  value={s.id}
-                  checked={state.scopeSetupId === s.id}
-                  disabled={state.stage2Passed}
-                  onChange={() => setSlot(6, s.id)}
-                />
-                <span>{s.text}</span>
-              </label>
-            ))}
-          </fieldset>
-
-          <label className="stack-sm" style={{ gap: '4px', maxWidth: '380px' }}>
-            <span style={{ fontWeight: 700, fontSize: '13px' }}>
-              ② 定量核验：{state.variant.numericPrompt}（{state.variant.numericUnit}）：
-            </span>
-            <div className="flex-row" style={{ gap: '8px' }}>
-              <input
-                type="text"
-                inputMode="decimal"
-                className="input mono"
-                data-testid="cold-numeric-input"
-                placeholder="只填数值，如 2.68 或 7.45"
-                value={state.numericInput}
-                disabled={state.stage2Passed}
-                onChange={(e) => setSlot(7, e.target.value)}
-              />
-              <span className="mono" style={{ flexShrink: 0, whiteSpace: 'nowrap' }}>
-                {state.variant.numericUnit}
-              </span>
+          {!state.requiredProbesCollected ? (
+            <div className="callout callout-amber" style={{ fontSize: '13px' }}>
+              请先依次采集 <strong>CH1 (V_IN)</strong>、<strong>CH2 (V_OUT)</strong> 与 <strong>CH3 (RESET_N)</strong> 原始波形后，再填写读数与因果判定（未采集前不提前暴露波形结论）。
             </div>
-          </label>
+          ) : (
+            <>
+              <fieldset style={{ border: 'none', padding: 0, margin: '6px 0 0' }} className="stack-sm">
+                <legend style={{ fontWeight: 700, fontSize: '13px', marginBottom: '6px' }}>
+                  ① 选择正确的探头、触发与采样设置：
+                </legend>
+                {COLD_SCOPE_SETUPS.map((s) => (
+                  <label
+                    key={s.id}
+                    style={{ display: 'flex', gap: '8px', alignItems: 'flex-start', fontSize: '13px', cursor: 'pointer' }}
+                  >
+                    <input
+                      type="radio"
+                      name="cold-scope-setup"
+                      value={s.id}
+                      checked={state.scopeSetupId === s.id}
+                      disabled={state.stage2Passed}
+                      onChange={() => setSlot(6, s.id)}
+                    />
+                    <span>{s.text}</span>
+                  </label>
+                ))}
+              </fieldset>
 
-          <fieldset style={{ border: 'none', padding: 0, margin: '4px 0 0' }} className="stack-sm">
-            <legend style={{ fontWeight: 700, fontSize: '13px', marginBottom: '6px' }}>
-              ③ 依据当前盲板的同步波形，选择成立的事件先后顺序与根因判定：
-            </legend>
-            {COLD_CAUSAL_CHOICES.map((c) => (
-              <label
-                key={c.id}
-                style={{ display: 'flex', gap: '8px', alignItems: 'flex-start', fontSize: '13px', cursor: 'pointer' }}
-              >
-                <input
-                  type="radio"
-                  name="cold-causal"
-                  value={c.id}
-                  checked={state.causalId === c.id}
-                  disabled={state.stage2Passed}
-                  onChange={() => setSlot(8, c.id)}
-                />
-                <span>{c.text}</span>
+              <label className="stack-sm" style={{ gap: '4px', maxWidth: '420px' }}>
+                <span style={{ fontWeight: 700, fontSize: '13px' }}>
+                  ② 定量读数：{state.variant.numericPrompt}（{state.variant.numericUnit}）：
+                </span>
+                <div className="flex-row" style={{ gap: '8px' }}>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    className="input mono"
+                    data-testid="cold-numeric-input"
+                    placeholder="从上方原始波形游标读出并填入纯数值"
+                    value={state.numericInput}
+                    disabled={state.stage2Passed}
+                    onChange={(e) => setSlot(7, e.target.value)}
+                  />
+                  <span className="mono" style={{ flexShrink: 0, whiteSpace: 'nowrap' }}>
+                    {state.variant.numericUnit}
+                  </span>
+                </div>
               </label>
-            ))}
-          </fieldset>
+
+              <fieldset style={{ border: 'none', padding: 0, margin: '4px 0 0' }} className="stack-sm">
+                <legend style={{ fontWeight: 700, fontSize: '13px', marginBottom: '6px' }}>
+                  ③ 依据已采集的三通道同步波形，选择成立的事件先后顺序与有限结论：
+                </legend>
+                {COLD_CAUSAL_CHOICES.map((c) => (
+                  <label
+                    key={c.id}
+                    style={{ display: 'flex', gap: '8px', alignItems: 'flex-start', fontSize: '13px', cursor: 'pointer' }}
+                  >
+                    <input
+                      type="radio"
+                      name="cold-causal"
+                      value={c.id}
+                      checked={state.causalId === c.id}
+                      disabled={state.stage2Passed}
+                      onChange={() => setSlot(8, c.id)}
+                    />
+                    <span>{c.text}</span>
+                  </label>
+                ))}
+              </fieldset>
+
+              <div style={{ fontSize: '12px', color: 'var(--muted)' }}>
+                {state.logChecked
+                  ? '✓ 已交叉查阅串口启动日志（BORRSTF=1 / IWDGRSTF=0），与硬件示波器结论一致。'
+                  : '注：当前依据 CH1/CH2/CH3 波形作硬件因果有限判定；如需排除固件看门狗并发，建议同时点击上方「串口启动日志」交叉核对寄存器标志。'}
+              </div>
+            </>
+          )}
 
           {feedback?.stage === 2 && (
             <div className={`callout ${feedback.ok ? 'callout-green' : 'callout-red'}`} role="alert" style={{ fontSize: '13px' }}>
@@ -469,7 +511,13 @@ export function ColdStartIncidentLab({
             </div>
           )}
 
-          {!state.stage2Passed && (
+          {state.stage2Passed && (
+            <div className="callout callout-green" data-testid="cold-post-derivation" style={{ fontSize: '13px', lineHeight: 1.65 }}>
+              {state.variant.postSubmitDerivation}
+            </div>
+          )}
+
+          {!state.stage2Passed && state.requiredProbesCollected && (
             <div>
               <button type="button" className="btn btn-primary btn-sm" onClick={submitStage2}>
                 提交定量证据与因果链
@@ -572,7 +620,7 @@ export function ColdStartIncidentLab({
         </div>
       )}
 
-      {/* STAGE 4: Round 2 Shock — Supplier Switch & Compressed Schedule */}
+      {/* STAGE 4: Round 2 Shock — strictly gated on current-attempt state.stage4Passed (never skipped on redo!) */}
       {state.stage3Passed && (
         <div className="card-elevated stack-sm" style={{ padding: '14px', borderColor: 'var(--amber)' }}>
           <div className="flex-between flex-wrap" style={{ gap: '6px' }}>
@@ -580,7 +628,7 @@ export function ColdStartIncidentLab({
               <ShieldAlert size={16} style={{ verticalAlign: '-3px', marginRight: '6px' }} />
               阶段 4（第二轮冲击）：突然更换二供供应商 + 交期被压缩
             </h3>
-            {state.currentVariantPassed && <span className="badge badge-green">本盲板模拟全通</span>}
+            {state.stage4Passed && <span className="badge badge-green">本盲板模拟全通</span>}
           </div>
 
           <div className="callout callout-amber" style={{ fontSize: '13px', lineHeight: 1.65 }}>
@@ -602,7 +650,7 @@ export function ColdStartIncidentLab({
                   name="cold-shock-validity"
                   value={v.id}
                   checked={state.shockValidityId === v.id}
-                  disabled={state.currentVariantPassed}
+                  disabled={state.stage4Passed}
                   onChange={() => setSlot(13, v.id)}
                 />
                 <span>{v.text}</span>
@@ -624,7 +672,7 @@ export function ColdStartIncidentLab({
                   name="cold-shock-gate"
                   value={g.id}
                   checked={state.shockGateId === g.id}
-                  disabled={state.currentVariantPassed}
+                  disabled={state.stage4Passed}
                   onChange={() => setSlot(14, g.id)}
                 />
                 <span>{g.text}</span>
@@ -638,7 +686,7 @@ export function ColdStartIncidentLab({
             </div>
           )}
 
-          {!state.currentVariantPassed ? (
+          {!state.stage4Passed ? (
             <div>
               <button type="button" className="btn btn-primary btn-sm" onClick={submitStage4}>
                 提交二轮变更把关结论
@@ -649,7 +697,7 @@ export function ColdStartIncidentLab({
               <div className="flex-row" style={{ gap: '6px', fontWeight: 700 }}>
                 <CheckCircle2 size={16} className="text-green" />
                 <span>
-                  模拟训练已通过（{state.variant.blindLabel} · {state.variant.hiddenTitle}）
+                  本轮模拟训练已通过（{state.variant.blindLabel} · {state.variant.hiddenTitle}）
                 </span>
               </div>
               <div className="flex-row" style={{ gap: '6px', color: 'var(--amber)' }}>

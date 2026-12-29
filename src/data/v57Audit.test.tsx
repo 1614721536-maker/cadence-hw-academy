@@ -10,8 +10,12 @@ import { CircuitBlockDiagram } from '../components/diagrams/CircuitBlockDiagrams
 import { ColdStartIncidentLab } from '../components/ColdStartIncidentLab';
 import { EngineerStudio } from '../components/EngineerStudio';
 import { parseColdCase } from './coldStartIncident';
-import { RETEST_DRILLS, evaluateRetestDrills, submitRetestSet, updateRetestAnswer } from './retestDrills';
+import { RETEST_DRILLS, evaluateRetestDrills, submitRetestSet, updateRetestAnswer, updateRetestVerdict } from './retestDrills';
 import { computeMasteryProfile } from './masteryProfile';
+import { PROJECTS } from './projects';
+import { analyzeScope, parseScopeCsv } from './scopeCsv';
+import { pendingScope, saveScopeRecord } from './scopeRecord';
+import { DEFAULT_BOARD, productSpec } from './productSpec';
 import { studioKey } from './studio';
 import { resolveCoreDeepPartKey } from '../utils/schematicHighlight';
 import { createDefaultProgress, exportProgressJson, parseProgressBackup } from '../utils/storage';
@@ -315,5 +319,223 @@ describe('v57 Codex Audit Remediation Verification', () => {
         expect(html).toContain('隔周换参复测');
       }
     }
+  });
+
+  it('v58: enforces threshold-safe retest bounds, spaced-week distinction, 5-case L4 gate, L3 checklist isolation, cold-start redo, and LM74700-Q1 copy', () => {
+    // 1. Threshold-safe retest bounds + separate numeric & verdict scoring + same-day vs >=7-day spaced mastery
+    let rawBad: string[] = [];
+    ['0.496', '3.296', '87.6', '890'].forEach((v, i) => {
+      rawBad = updateRetestAnswer(rawBad, 'A', i, v);
+    });
+    rawBad = submitRetestSet(rawBad, 'A', '2026-12-15');
+    const badEval = evaluateRetestDrills(rawBad, '2026-12-15');
+    expect(badEval.setA.results[0]).toBe(false); // 0.496 V crosses 0.50 V limit -> rejected
+    expect(badEval.setA.results[3]).toBe(false); // 890 µs leaves 0.559 LSB > 0.5 LSB -> rejected
+    expect(badEval.setA.passed).toBe(false);
+
+    let rawSameDay: string[] = [];
+    for (const [sid, vals] of [
+      ['A', ['0.505', '3.296', '87.6', '901.1']],
+      ['B', ['0.460', '4.984', '141.25', '932']],
+    ] as const) {
+      vals.forEach((v, i) => {
+        rawSameDay = updateRetestAnswer(rawSameDay, sid, i, v);
+        rawSameDay = updateRetestVerdict(rawSameDay, sid, i, RETEST_DRILLS[i].sets[sid].expectedVerdict);
+      });
+      rawSameDay = submitRetestSet(rawSameDay, sid, '2026-12-15');
+    }
+    const sameDayEval = evaluateRetestDrills(rawSameDay, '2026-12-15');
+    expect(sameDayEval.bothPassed).toBe(true);
+    expect(sameDayEval.setA.strictWithVerdictsPassed).toBe(true);
+    expect(sameDayEval.setB.strictWithVerdictsPassed).toBe(true);
+    expect(sameDayEval.dayGap).toBe(0);
+    expect(sameDayEval.spacedMastered).toBe(false); // same-day practice != spaced retention
+
+    const rawSpaced = submitRetestSet(rawSameDay, 'B', '2026-12-22');
+    const spacedEval = evaluateRetestDrills(rawSpaced, '2026-12-22');
+    expect(spacedEval.dayGap).toBe(7);
+    expect(spacedEval.spacedMastered).toBe(true);
+    // Ensure retest drill prompts never leak their own computed numeric answers
+    for (const drill of RETEST_DRILLS) {
+      for (const sid of ['A', 'B'] as const) {
+        const v = drill.sets[sid];
+        expect(v.question).not.toContain(String(v.expected));
+      }
+    }
+
+    // 2. Five-case L4 gate: none / board-only / scope-only / both-same-rev / invalidated-after-edit
+    const note = '按最坏容差与高温 85°C 漏电边界复核，实测 TP_SENSE 与 TP_BUF 均在 2.90–3.10 V 窗口内。';
+    const retestNote = '更换 C0G 10 nF 电容并用 10× 短地弹簧探头重测 0→15 V 阶跃，确认 t10–t90 回归 351 µs ±20%。';
+    const capture = { probe: '10× 短地弹簧', channel: 'CH1 DC', scale: '1 V/div · 200 µs/div', rate: '50 MSa/s' };
+    const validDesignB = [
+      'buffer', '80', '20', '10', 'VIN', 'SENSE', 'SENSE', 'GND', 'GND', 'SENSE',
+      '2.948', '3.053', '151.52', '409.31', note, retestNote, 'reviewed',
+    ];
+    const validTradeoff = ['84.18', '13.13', 'infeasible', 'buffer', note, 'checked'];
+    const validBoard = [
+      DEFAULT_BOARD,
+      'P1 核对 VIN/SENSE/PA0 路径与 L2 完整地回流完成。',
+      '抽查 R1/R2/C1/U_BUF 端点连接与网表一致。',
+      '核实 Allegro DRC 报告总数为 0，未布线为 0。',
+      '整改完成后重新导出同版三件套与 DRC 复验。',
+      '待上电复核 TP_VIN、TP_SENSE、TP_BUF 与 +3V3_ANA。',
+      'PDF · 24576 字节',
+      '28 个器件 · 34 个网络 · 严重 0 · 警告 0 · 未检查规则 0',
+      '120 行 · DRC 报告总数 0',
+      '2026-12-15T10:00:00.000Z',
+    ];
+    const spec = productSpec(DEFAULT_BOARD, validDesignB, validTradeoff);
+    const tauMs = spec.tauUs / 1000;
+    const csvLines = ['Model;MSO5074;SampleRate;50MSa/s', 'X;CH1', 'ms;mV'];
+    for (let k = 0; k <= 400; k++) {
+      const dtMs = ((k - 50) * spec.tauUs) / 20 / 1000;
+      const vMv = spec.finalV * 1000 * -Math.expm1(-Math.max(0, dtMs) / tauMs);
+      csvLines.push(`${(dtMs + 0.1).toFixed(6)};${vMv.toFixed(4)}`);
+    }
+    const parsedTable = parseScopeCsv(csvLines.join('\n'));
+    const scopeRes = analyzeScope(parsedTable, spec);
+    expect(scopeRes.issues).toEqual([]);
+    const validScope = saveScopeRecord([], spec, scopeRes, 'declared', note, retestNote, capture);
+
+    // Case A: empty -> NOT L4
+    const pNone = createDefaultProgress();
+    expect(computeMasteryProfile(pNone, '2026-12-15').evidenceLevelLabel).not.toMatch(/^L[45]/);
+
+    // Case B: board only (no scope CSV) -> NOT L4 (measured 1/2 only!)
+    const pBoardOnly = createDefaultProgress();
+    pBoardOnly.labResponses = {
+      [studioKey('B')]: validDesignB,
+      [studioKey('tradeoff')]: validTradeoff,
+      [studioKey('board')]: validBoard,
+    };
+    const profBoardOnly = computeMasteryProfile(pBoardOnly, '2026-12-15');
+    expect(profBoardOnly.evidenceLayers.find((l) => l.id === 'measured')?.count).toBe(1);
+    expect(profBoardOnly.evidenceLevelLabel).not.toMatch(/^L[45]/);
+
+    // Case C: scope only (no board report) -> NOT L4 (measured 1/2 only!)
+    const pScopeOnly = createDefaultProgress();
+    pScopeOnly.labResponses = {
+      [studioKey('B')]: validDesignB,
+      [studioKey('tradeoff')]: validTradeoff,
+      [studioKey('scope')]: validScope,
+    };
+    const profScopeOnly = computeMasteryProfile(pScopeOnly, '2026-12-15');
+    expect(profScopeOnly.evidenceLayers.find((l) => l.id === 'measured')?.count).toBe(1);
+    expect(profScopeOnly.evidenceLevelLabel).not.toMatch(/^L[45]/);
+
+    // Case D: both same-rev board + scope -> L4 qualified (measured 2/2!)
+    const pBoth = createDefaultProgress();
+    pBoth.labResponses = {
+      [studioKey('B')]: validDesignB,
+      [studioKey('tradeoff')]: validTradeoff,
+      [studioKey('board')]: validBoard,
+      [studioKey('scope')]: validScope,
+    };
+    const profBoth = computeMasteryProfile(pBoth, '2026-12-15');
+    expect(profBoth.evidenceLayers.find((l) => l.id === 'measured')?.count).toBe(2);
+    expect(profBoth.evidenceLevelLabel).toMatch(/^L4/);
+
+    // Case E: after parameter edit invalidating scope & board -> drops out of L4
+    pBoth.labResponses[studioKey('scope')] = pendingScope(validScope, spec);
+    pBoth.labResponses[studioKey('board')] = validBoard.slice(0, 6);
+    const profInvalidated = computeMasteryProfile(pBoth, '2026-12-15');
+    expect(profInvalidated.evidenceLayers.find((l) => l.id === 'measured')?.count).toBe(0);
+    expect(profInvalidated.evidenceLevelLabel).not.toMatch(/^L[45]/);
+
+    // 3. Level 3 checklist boxes NEVER inflate highspeed verifiedPct
+    const pL3 = createDefaultProgress();
+    pL3.projectChecks = {
+      'proj-l3': PROJECTS.find((proj) => proj.id === 'proj-l3')!.checklist.map((c) => c.id),
+    };
+    const hsAxis = computeMasteryProfile(pL3, '2026-12-15').radar.find((r) => r.id === 'highspeed')!;
+    expect(hsAxis.verifiedPct).toBe(0);
+
+    // 4. Cold-start redo keeps Stage 4 submittable and hides spoilers prior to measurement/submission
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    let savedCold: string[] = [];
+    function ColdHarness() {
+      const [ans, setAns] = useState<string[]>([]);
+      return (
+        <ColdStartIncidentLab
+          answers={ans}
+          onChange={(next) => {
+            savedCold = next;
+            setAns(next);
+          }}
+        />
+      );
+    }
+    const clickBtn = (txt: string) => {
+      const btn = Array.from(host.querySelectorAll('button')).find((b) => b.textContent?.includes(txt));
+      expect(btn, `btn ${txt}`).toBeTruthy();
+      act(() => (btn as HTMLButtonElement).click());
+    };
+    const pick = (v: string) => {
+      const el = host.querySelector<HTMLInputElement>(`input[value="${v}"]`);
+      expect(el, `input ${v}`).toBeTruthy();
+      act(() => el!.click());
+    };
+    const runStages1to3 = () => {
+      const cbs = host.querySelectorAll<HTMLInputElement>('input[type="checkbox"]');
+      act(() => cbs[0].click());
+      act(() => cbs[1].click());
+      pick('f_sync_order');
+      pick('p_sync_rails');
+      clickBtn('核对假设并解锁');
+      expect(host.textContent).not.toContain('2.68 V');
+      expect(host.textContent).not.toContain('7.45 V');
+      for (const pid of ['vin', 'vout', 'reset']) {
+        act(() => (host.querySelector(`[data-testid="cold-probe-${pid}"]`) as HTMLElement).click());
+      }
+      expect(host.textContent).not.toContain('1.15 Ω');
+      pick('s_proper');
+      const numEl = host.querySelector<HTMLInputElement>('[data-testid="cold-numeric-input"]')!;
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(numEl, '2.68');
+        numEl.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      pick('c_esr_root');
+      clickBtn('提交定量证据');
+      expect(host.textContent).toContain('1.15 Ω'); // Unlocked ONLY after Stage 2 submit
+      pick('fix_cap_esr');
+      pick('r_same_cond');
+      clickBtn('提交整改');
+      expect(host.textContent).not.toContain('本盲板模拟全通');
+      expect(Array.from(host.querySelectorAll('button')).some((b) => b.textContent?.includes('提交二轮变更'))).toBe(true);
+    };
+    try {
+      act(() => root.render(<ColdHarness />));
+      runStages1to3();
+      pick('sv_invalidated');
+      pick('sg_block_pvt');
+      clickBtn('提交二轮变更');
+      expect(host.textContent).toContain('本盲板模拟全通');
+
+      // Click redo -> historical best preserved in slot 15, current run Stage 4 reset in slot 16!
+      clickBtn('重做本盲板');
+      expect(parseColdCase(savedCold).passedVariants).toEqual(['A']);
+      expect(parseColdCase(savedCold).stage4Passed).toBe(false);
+      runStages1to3();
+    } finally {
+      act(() => root.unmount());
+      host.remove();
+    }
+
+    // 5. Pedagogical consistency: power-oring LM74700-Q1 uses single NMOS (no back-to-back misclaim) & no unconditional non-reset promise
+    const oringBlock = CIRCUIT_BLOCKS.find((b) => b.id === 'power-oring')!;
+    const oringText = [
+      oringBlock.subtitle,
+      oringBlock.summary,
+      ...oringBlock.howItWorks,
+      ...(oringBlock.beginnerGuide?.stepByStep ?? []),
+      oringBlock.beginnerGuide?.plainRole ?? '',
+    ].join(' ');
+    expect(oringText).not.toContain('完全无感知不复位');
+    expect(oringText).not.toContain('不断电不复位');
+    expect(oringText).not.toMatch(/LM74700[^。]*?\+\s*背靠背/);
+    expect(oringText).toContain('单颗');
+    expect(oringText).toContain('证据不足');
   });
 });
