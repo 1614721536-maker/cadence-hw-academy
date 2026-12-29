@@ -285,6 +285,7 @@ export function ProductBoard({
                 进入设计评审 →
               </button>
             </div>
+            {st.duplicateNotes && <small role="alert">有说明重复。请分别写明回流路径、器件选型依据和上电实测步骤。</small>}
             <small>整板自检通过后将自动汇入「高级工程师设计评审」证据链</small>
           </div>
         </div>

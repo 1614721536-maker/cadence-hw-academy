@@ -9,6 +9,7 @@ import { DEFAULT_BOARD, productSpec } from '../data/productSpec';
 import { productBoardState, productDeliverableText } from '../data/productBoard';
 import { pendingScope, scopeStatus } from '../data/scopeRecord';
 import { computeDesignReview, designReviewReport } from '../data/designReview';
+import { circuitChanged, reviewDraft } from '../data/reviewDrafts';
 import {
   assessDesign,
   assessTradeoff,
@@ -71,11 +72,12 @@ export function EngineerStudio({
     metaRaw = get('meta'),
     productRaw = get('product'),
     scopeRaw = get('scope'),
-    reviewRaw = get('review'),
     srsRaw = get('srs');
 
   const boardInput = metaRaw[0] ?? DEFAULT_BOARD;
   const spec = productSpec(boardInput, b, tradeoffRaw);
+  const draft = reviewDraft(data, spec);
+  const withdrawn = get('board-withdrawn')[0];
 
   const ac = assessDesign(a, 'A'),
     bc = assessDesign(b, 'B'),
@@ -95,7 +97,7 @@ export function EngineerStudio({
     productRaw,
     boardRaw,
     scopeRaw,
-    reviewRaw,
+    reviewRaw: draft.answers,
   };
   const review = computeDesignReview(reviewInput);
   const measurements = [msaStatus(get('msa')), msaStatus(get('msa').slice(6), true)].filter(s => s.passed).length;
@@ -119,9 +121,15 @@ export function EngineerStudio({
 
   const handleSaveDesign = (targetRev: 'A' | 'B', next: string[]) => {
     save(targetRev, next);
-    if (targetRev === 'B') {
+    if (targetRev === 'B' && circuitChanged(b, next)) {
       const marked = pendingScope(scopeRaw, spec);
       if (marked !== scopeRaw) save('scope', marked);
+      // Reports acknowledge a specific circuit. Keep comments and the archived
+      // receipt for comparison, but require fresh files after a physical edit.
+      if (board.complete && !/\srev[. _-]*a(?:\d|\.|$)/i.test(boardRaw[0].trim())) {
+        save('board', boardRaw.slice(0, 6));
+        save('board-withdrawn', [boardRaw[0]]);
+      }
     }
   };
 
@@ -150,22 +158,22 @@ export function EngineerStudio({
       title: '第三阶段 · 四层控制板整板实战与 Cadence 审查',
       desc: '将 0–15 V 模拟通道接入 Level 2 四层工业控制板，落实 BOM 选型、四层回流与测点表，并用 OrCAD/Allegro 留存首版审查记录。',
       status: `选型 ${selection.count}/2 · 整板核对 ${product.score}/5 · ${board.stageLabel}（${boardHistory.length} 版）`,
-      done: selection.passed && product.passed && board.verifiedPass && spec.ready,
-      action: () => !spec.ready ? go('design','B') : !selection.passed ? go('selection') : !product.passed ? go('product') : go('board'),
-      label: !spec.ready ? '完成 Rev B 设计' : !selection.passed ? '核算备选料' : !product.passed ? '进入整板实战' : '进入工程验收',
+      done: selection.passed && product.passed && board.verifiedPass && spec.ready && !review.overBudget,
+      action: () => !spec.ready ? go('design','B') : review.overBudget || !selection.passed ? go('selection') : !product.passed ? go('product') : go('board'),
+      label: !spec.ready ? '完成 Rev B 设计' : review.overBudget ? '检查全温预算' : !selection.passed ? '核算备选料' : !product.passed ? '进入整板实战' : '进入工程验收',
     },
     {
       title: '第四阶段 · 需求变更、实测 CSV 对照与零缺陷复验',
       desc: '数学证明 15 V / 180 µA 直采无解并完成 Rev B 改版；导入 TP_SENSE 示波器 CSV 验证阶跃指标，并清零严重网表与 DRC 违例。',
       status:
-        (tf.passed && bc.passed ? 'Rev B 与证明通过' : 'Rev B 待完成') +
+        (review.overBudget ? 'Rev B 全温预算超限' : tf.passed && bc.passed ? 'Rev B 与证明通过' : 'Rev B 待完成') +
         ' · 实测：' +
         scope.summary +
         ' · 复验：' +
         board.stageLabel,
-      done: spec.ready && board.verifiedPass && scope.passed,
-      action: () => (!tf.passed || !bc.passed ? go('design', 'B') : !scope.passed ? go('scope') : go('board')),
-      label: !tf.passed || !bc.passed ? '完成 Rev B 与证明' : !scope.passed ? '导入示波器波形' : '整改并通过复验',
+      done: spec.ready && !review.overBudget && board.verifiedPass && scope.passed,
+      action: () => review.overBudget ? go('selection') : (!tf.passed || !bc.passed ? go('design', 'B') : !scope.passed ? go('scope') : go('board')),
+      label: review.overBudget ? '检查全温预算' : !tf.passed || !bc.passed ? '完成 Rev B 与证明' : !scope.passed ? '导入示波器波形' : '整改并通过复验',
     },
     {
       title: '第五阶段 · 综合设计评审、严格答辩与长期掌握',
@@ -259,12 +267,18 @@ export function EngineerStudio({
             }
           >
             {t}
-            {id === 'review' && (review.submitted || (board.complete && !board.verifiedPass) || (scope.measured && !scope.passed)) && review.verdict === 'blocked' ? ' · 阻塞' : ''}
+            {id === 'review' && (review.overBudget || review.riskBlocked || review.submitted || (board.complete && !board.verifiedPass) || (scope.measured && !scope.passed)) && review.verdict === 'blocked' ? ' · 阻塞' : ''}
             {id === 'defense' && weak ? ' · ' + weak : ''}
             {id === 'profile' && profile.dueSrs.length ? ' · 到期 ' + profile.dueSrs.length : ''}
           </button>
         ))}
       </nav>
+      {withdrawn && !board.complete && ['design', 'board', 'review'].includes(tab) && (
+        <div className="st-callout" role="status">
+          Rev B 的架构、阻容或接线已变更，原板卡 {withdrawn} 的工程验收已退回草稿。评语和历史记录已保留，请重新导出并核对同版原理图、网表和 DRC 报告。
+          {tab !== 'board' && <button className="btn" onClick={() => go('board')}>重新验收</button>}
+        </div>
+      )}
       {tab === 'route' && (
         <>
           <section className="card st-hero">
@@ -403,16 +417,25 @@ export function EngineerStudio({
           <button className="btn" onClick={()=>go('delivery')}>核对项目板号</button></div>
         <BoardEvidence
           answers={boardRaw}
-          onChange={v=>save('board',v)}
+          onChange={v => {
+            save('board', v);
+            if (v[9] && withdrawn) save('board-withdrawn', []);
+          }}
           history={boardHistRaw}
           onHistoryChange={v => save('board-hist', v)}
         />
         </>
       )}
+      {tab === 'review' && !spec.ready && (
+        <p className="st-callout">当前为参考设计演练。请先完成 Rev B 并核对目标板号，演练记录与各版正式评审分别保存。</p>
+      )}
+      {tab === 'review' && draft.inherited && (
+        <p className="st-callout" role="status">本版的另一组参数有阻塞项记录。已带入问题和责任人，请按当前设计重新复验，原有关闭凭证和签字不再适用。</p>
+      )}
       {tab === 'review' && (
         <DesignReview
           input={reviewInput}
-          save={v => save('review', v)}
+          save={v => draft.save(v, save)}
           goTab={(to, r) => go(to, r ?? rev, 0)}
           preview={preview}
         />

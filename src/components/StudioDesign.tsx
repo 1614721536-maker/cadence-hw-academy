@@ -259,7 +259,7 @@ export function StudioDesign({
           ))}
         </div>
         <p>
-          输入从 0 跳到 {spec.vin} V，滤波后从 SENSE 送入 3.3 V ADC。设计一个两电阻分压、一阶低通网络。按最坏容差核算，t90 指到达各自稳态变化量的 90%。忽略源内阻和 ADC 量化。
+          输入从 0 跳到 {spec.vin} V，滤波后从 SENSE 送入 3.3 V ADC。设计一个两电阻分压、一阶低通网络。本步按 25 °C 的电阻 ±1%、电容 ±10% 核算，t90 指到达各自稳态变化量的 90%。忽略源内阻和 ADC 量化。Rev B 通过后，还要在手册选型与设计评审复核 −40 至 85 °C 下的分压和输出裕量。
         </p>
         {rev === 'B' &&
           (assessDesign(original, 'A').passed ? (

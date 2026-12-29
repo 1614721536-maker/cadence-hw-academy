@@ -152,6 +152,20 @@ function detectVoltageUnit(text = ''): VoltageUnit | undefined {
   return undefined;
 }
 
+// A unit row can contain numeric Start/Increment metadata alongside s,Volt.
+// Only standalone units count here; "Time (s),CH1 (V)" is a column header.
+function isUnitRow(cells: string[]) {
+  const units = cells.filter(c => /^[a-zµμ]+$/i.test(c) && (detectTimeUnit(c) || detectVoltageUnit(c)));
+  return (units.some(c => detectTimeUnit(c)) && units.some(c => detectVoltageUnit(c)))
+    || (units.length > 0 && cells.length >= 2 && cells.every(c => !c || units.includes(c)));
+}
+
+const timeHeading = /^(?:x|t|time|sec|seconds?|时间|横轴)(?:$|[\s[(])/i;
+function isWaveHeader(cells: string[]) {
+  return cells.some(c => timeHeading.test(c))
+    && cells.some(c => /^(?:ch(?:annel)?\s*\d+|volt(?:age)?|sense|out|v|电压|通道)/i.test(c));
+}
+
 export function parseScopeCsv(text: string): ScopeTable {
   const clean = text.replace(/^\uFEFF/, '');
   if (!clean.trim() || /[\0\uFFFD]/.test(clean)) {
@@ -160,17 +174,18 @@ export function parseScopeCsv(text: string): ScopeTable {
   const rawLines = clean.split(/\r\n?|\n/);
   const sample = clean.includes(sampleTag);
 
-  // Detect separator from first numeric-looking lines
+  // Instrument settings can precede the waveform by hundreds of lines.
+  // Keep leading/trailing TSV separators so empty channels cannot shift a row.
   const nonEmpty = rawLines
-    .map((line, idx) => ({ line: line.trim(), lineNo: idx + 1 }))
-    .filter(item => item.line && !item.line.startsWith('#'));
+    .map((line, idx) => ({ line, lineNo: idx + 1 }))
+    .filter(({ line }) => line.trim() && !/^\s*#(?!N\/A|DIV\/0|VALUE!|NUM!|REF!)/i.test(line));
 
   const sepCandidates = [',', ';', '\t'];
   let sep = ',';
   let bestCount = -1;
   for (const cand of sepCandidates) {
     let score = 0;
-    for (const item of nonEmpty.slice(0, 60)) {
+    for (const item of nonEmpty.slice(-60)) {
       const cells = splitDelimited(item.line, cand);
       if (cells.length >= 2 && cells.filter(isNumCell).length >= 2) score++;
     }
@@ -180,20 +195,37 @@ export function parseScopeCsv(text: string): ScopeTable {
     }
   }
 
-  // Locate first sustained numeric data block
+  // Explicit column/unit headers also give us a data boundary. This prevents
+  // discarding invalid first readings while looking for two good samples.
   let dataStart = -1;
+  let mixedStart = -1;
   for (let i = 0; i < nonEmpty.length; i++) {
     const cells = splitDelimited(nonEmpty[i].line, sep);
+    if (isUnitRow(cells)) {
+      dataStart = i + 1;
+      break;
+    }
+    if (isWaveHeader(cells)) {
+      const next = i + 1 < nonEmpty.length ? splitDelimited(nonEmpty[i + 1].line, sep) : [];
+      dataStart = i + (isUnitRow(next) ? 2 : 1);
+      break;
+    }
     if (cells.length >= 2 && cells.filter(isNumCell).length >= 2) {
       const nextOk = i + 1 < nonEmpty.length &&
         splitDelimited(nonEmpty[i + 1].line, sep).filter(isNumCell).length >= 2;
       if (nextOk) {
-        dataStart = i;
+        // Multi-channel exports may start with rows such as "Record Length,
+        // 1000,1000". Prefer the subsequent waveform header but retain a
+        // fallback for legacy exports with text columns beside numeric data.
+        if (mixedStart < 0) mixedStart = i;
+        if (!isNumCell(cells[0])) continue;
+        dataStart = mixedStart;
         break;
       }
     }
   }
-  if (dataStart < 0) {
+  if (dataStart < 0) dataStart = mixedStart;
+  if (dataStart < 0 || dataStart >= nonEmpty.length) {
     throw new Error('未识别出连续的“时间-电压”数值列，请确认 CSV 至少包含两列波形采样数据。');
   }
 
@@ -202,10 +234,7 @@ export function parseScopeCsv(text: string): ScopeTable {
   for (let i = dataStart; i < nonEmpty.length; i++) {
     const cells = splitDelimited(nonEmpty[i].line, sep);
     if (cells.length < 2 || cells.filter(isNumCell).length < 2) {
-      if (cells.some(isNumCell)) {
-        throw new Error(`第 ${nonEmpty[i].lineNo} 行采样数据不完整。请确认没有缺失时间戳、电压读数或过载标记，再重新导出。`);
-      }
-      continue;
+      throw new Error(`第 ${nonEmpty[i].lineNo} 行采样数据不完整。请确认没有缺失时间戳、电压读数或过载标记，再重新导出。`);
     }
     rows.push(cells);
     if (cells.length > maxCols) maxCols = cells.length;
@@ -223,8 +252,7 @@ export function parseScopeCsv(text: string): ScopeTable {
   let unitCells: string[] = [];
   const prev1 = dataStart >= 1 ? splitDelimited(nonEmpty[dataStart - 1].line, sep) : [];
   const prev2 = dataStart >= 2 ? splitDelimited(nonEmpty[dataStart - 2].line, sep) : [];
-  const prev1IsUnits = prev1.length >= 2 && prev1.some(c => Boolean(detectTimeUnit(c) || detectVoltageUnit(c))) &&
-    prev1.every(c => c.length <= 16);
+  const prev1IsUnits = isUnitRow(prev1);
 
   if (prev1IsUnits && prev2.length >= 2) {
     headerCells = prev2;
@@ -237,7 +265,9 @@ export function parseScopeCsv(text: string): ScopeTable {
   const units = Array.from({ length: maxCols }, (_, i) => unitCells[i]?.trim() || '');
 
   // Pick default time & voltage columns
-  let timeColumn = columns.findIndex(c => /time|second|sec|t\b|时间|横轴/i.test(c));
+  let timeColumn = columns.findIndex(c => timeHeading.test(c));
+  if (timeColumn < 0) timeColumn = columns.findIndex((c,i) => detectTimeUnit(units[i]) || detectTimeUnit(c));
+  if (timeColumn < 0) timeColumn = columns.findIndex(c => /time|second|sec|时间|横轴/i.test(c));
   if (timeColumn < 0) timeColumn = 0;
   let voltageColumn = columns.findIndex((c, i) => i !== timeColumn && /ch|volt|sense|out|v\b|电压|通道/i.test(c));
   if (voltageColumn < 0) voltageColumn = timeColumn === 0 ? 1 : 0;
@@ -336,10 +366,15 @@ export function analyzeScope(table: ScopeTable, spec: ProductSpec, sel: ScopeSel
     throw new Error(`所选两列的有效数据不足 ${SCOPE_MIN_SAMPLES} 点。`);
   }
 
-  const preCount = Math.max(5, Math.floor(raw.length * 0.08));
   const postCount = Math.max(5, Math.floor(raw.length * 0.1));
-  const baselineV = median(raw.slice(0, preCount).map(p => p[1]));
   const finalV = median(raw.slice(raw.length - postCount).map(p => p[1]));
+  // Seed with the required five pre-trigger readings. Only expand through the
+  // quiet prefix, never into the rising edge of a long post-trigger capture.
+  const seed = median(raw.slice(0, 5).map(p => p[1]));
+  let preCount = 5;
+  const quietBand = Math.abs(finalV - seed) * 0.005;
+  while (preCount < raw.length && Math.abs(raw[preCount][1] - seed) <= quietBand) preCount++;
+  const baselineV = median(raw.slice(0, preCount).map(p => p[1]));
   const amplitude = finalV - baselineV;
   if (!(amplitude > 0.05)) {
     throw new Error('未检测到明显的正向阶跃（终值须高于起跳前基线至少 50 mV），请核对通道极性与电压单位。');
@@ -364,6 +399,11 @@ export function analyzeScope(table: ScopeTable, spec: ProductSpec, sel: ScopeSel
   if (!c10) throw new Error('未能定位 10% 上升沿，请检查波形时间窗口。');
   const c90 = findCross(v90, c10.idx);
   if (!c90 || !(c90.t > c10.t)) throw new Error('未能定位 90% 上升沿，请确认记录已包含完整上升过程。');
+  for (let i = c10.idx + 1; i < c90.idx; i++) {
+    if (raw[i][1] <= baselineV + 0.05 * amplitude) {
+      throw new ScopeObservationError('达到 10% 后又回落至基线附近，不能把多个上升沿拼成一次阶跃。请核查触发与前导脉冲，单独截取目标阶跃。', raw, [raw[c10.idx], raw[i]]);
+    }
+  }
 
   const t10Us = c10.t;
   const t90Us = c90.t;

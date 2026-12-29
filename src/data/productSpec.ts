@@ -22,6 +22,13 @@ export function validBoard(value: string) {
     && !/\srev[. _-]*a(?:[.\d].*)?$/i.test(name);
 }
 
+// The comparison is valid only for the baseline circuit that passed the Rev A exercise.
+// Numeric normalization keeps 20 and 20.0 equivalent.
+export function baselineKey(designA: string[]) {
+  const a = assessDesign(designA, 'A');
+  return a.passed ? ['A', designA[0], a.rt, a.rb, a.c].join('/') : '';
+}
+
 export function productSpec(boardInput: string, design: string[], proof: string[]): ProductSpec {
   const b = assessDesign(design, 'B');
   const board = boardName(boardInput);

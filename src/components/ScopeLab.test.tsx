@@ -21,6 +21,18 @@ const save = (a: string[] = [], mode: 'normal' | 'fault' = 'normal', rate = sett
   saveScopeRecord(a, spec, analyze(csv(mode)), 'declared', diagnosis, plan, { ...settings, rate });
 
 describe('TP_SENSE waveform evidence', () => {
+  it('requires actual capture settings at save and after a backup restore', () => {
+    const result = analyze(csv());
+    for (const capture of [undefined, { ...settings, rate:'未记录' }, { ...settings, scale:'  ' }]) {
+      expect(saveScopeRecord([], spec, result, 'declared', diagnosis, plan, capture)).toEqual([]);
+    }
+    const old = save();
+    old[12] = JSON.stringify(['未记录', '未记录']);
+    expect(scopeStatus(old, spec).passed).toBe(false);
+    expect(scopeEvidenceKey(old, spec)).toBe('');
+    expect(scopeHistory(old).declared).toHaveLength(1);
+  });
+
   it('refuses final excursions and short holds, including a single last-point recovery', () => {
     const rows = csv().trim().split('\n');
     const replace = (fromEnd: number) => rows.map((row, idx) =>

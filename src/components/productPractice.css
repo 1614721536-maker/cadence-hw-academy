@@ -14,6 +14,8 @@
   .st-table .afe-testpoints td[data-title] {display:grid;grid-template-columns:84px 1fr;gap:4px}
   .afe-testpoints td[data-title]::before {content:attr(data-title);color:var(--muted)}
 }
+.st-practice .lab-budget th {white-space:nowrap}
+.st-practice .lab-budget td {overflow-wrap:normal;word-break:normal}
 .st-practice .lab-source {display:inline-flex;gap:6px;align-items:center;color:var(--accent);font-size:14px}
 .st-practice .st-block>.st-row {padding:12px 0;margin-top:8px}
 .st-practice .lab-alert {color:var(--amber,#e29e30)}

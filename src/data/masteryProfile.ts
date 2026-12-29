@@ -12,7 +12,8 @@ import { PROJECTS } from './projects';
 import { assessDesign, assessTradeoff, studioKey } from './studio';
 import { incidentStatus } from './incidentLab';
 import { evidenceStatus, parseBoardHistory } from './boardEvidence';
-import { DEFAULT_BOARD, productSpec } from './productSpec';
+import { baselineKey, DEFAULT_BOARD, productSpec } from './productSpec';
+import { reviewDraft } from './reviewDrafts';
 import { productBoardState } from './productBoard';
 import { scopeHistory, scopeStatus } from './scopeRecord';
 import { deliveryState } from './productDelivery';
@@ -241,7 +242,7 @@ export function computeMasteryProfile(progress: UserProgress, today = todayDay()
     productRaw: getStudio('product'),
     boardRaw,
     scopeRaw: getStudio('scope'),
-    reviewRaw: getStudio('review'),
+    reviewRaw: reviewDraft(labResp, spec).answers,
   });
   const boardCheck = review.pillars.find(p=>p.id==='board');
   const mismatch = boardRecord.complete && boardCheck?.status === 'pending';
@@ -249,7 +250,7 @@ export function computeMasteryProfile(progress: UserProgress, today = todayDay()
   const selection = selectionState(getStudio('selection'));
   const faults = faultProgress(getStudio('afe-fault'));
   const delivery = deliveryState(getStudio('delivery'), {
-    spec, baseline:designA.passed, selection:selection.passed, product:product.passed,
+    spec, baseline:designA.passed, baselineKey:baselineKey(getStudio('A')), selection:selection.passed && !review.overBudget, product:product.passed,
     verified:board.verifiedPass, fault:faults.passed===faults.total, measured:scope.passed,
     review:review.verdict==='approved_pvt', boardDate:boardRaw[9]??'',
     measureDate:scopeHistory(getStudio('scope')).declared[0]?.date??'', reviewDate:review.submittedAt,
@@ -400,7 +401,7 @@ export function computeMasteryProfile(progress: UserProgress, today = todayDay()
       priority: 98,
     });
   }
-  if (review.submitted && review.verdict === 'blocked') {
+  if ((review.submitted || review.riskBlocked || review.overBudget) && review.verdict === 'blocked') {
     weakItems.push({
       id: 'review-blocked',
       kind: 'board',
@@ -543,8 +544,8 @@ export function computeMasteryProfile(progress: UserProgress, today = todayDay()
       },
       {
         title: 'Rev B 不可行性证明与板卡复验闭环',
-        done: tradeoff.passed && designB.passed && board.verifiedPass,
-        needsDesign: !tradeoff.passed || !designB.passed,
+        done: spec.ready && !review.overBudget && board.verifiedPass,
+        needsDesign: !spec.ready || review.overBudget,
         actionKind: 'board' as const,
       },
     ],

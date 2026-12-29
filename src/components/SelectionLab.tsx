@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { BookOpen, ArrowUpRight } from 'lucide-react';
-import { candidates, selectionBudget, selectionState } from '../data/selectionLab';
+import { candidates, industrialBudget, selectionBudget, selectionState } from '../data/selectionLab';
 import type { ProductSpec } from '../data/productSpec';
 import { fmt } from '../data/studio';
 import './productPractice.css';
@@ -14,6 +14,7 @@ export function SelectionLab({ answers, save, spec, project }: {
   const row = state.rows[index];
   const { part } = row;
   const b = selectionBudget(spec, index, temp);
+  const envelope = industrialBudget(spec);
   const scale = (v: number) => Math.max(0,Math.min(100,(v - 2.85) / .30 * 100));
   return <div className="stack-md st-practice">
     <section className="card stack-md">
@@ -67,16 +68,36 @@ export function SelectionLab({ answers, save, spec, project }: {
         <div className="st-bar lab-scale"><small>2.90 V</small><small>3.00 V</small><small>3.10 V</small></div>
       </div>
       <div className="st-metrics">
-        <div>分压最大电流<strong>{fmt(b.current,2)} µA</strong><small>限值 180 µA</small></div>
+        <div>分压最大电流<strong>{fmt(b.current,3)} µA</strong><small className={b.current>180?'lab-alert':''}>{b.current>180?'超出':'未超出'} 180 µA 限值</small></div>
         <div>失调幅值<strong>{fmt(b.vos,3)} mV</strong><small>{b.estimated ? '典型漂移估算' : '手册条件推算'}</small></div>
         <div>设计 t90 · ±10%<strong>{fmt(b.tDesign,2)} µs</strong><small>{b.tDesign<=460?'未超出':'超出'} 460 µs 目标</small></div>
         <div>BOM t90 · ±5%<strong>{fmt(b.tBom,2)} µs</strong><small>使用选料容差复核</small></div>
       </div>
+      {(b.margin < 0 || b.vos > 3) && <p className="text-amber" role="status">
+        {b.margin < 0 ? '当前候选的输出估算越界。' : '输出估算仍在窗口内，但候选失调超出 ±3 mV 的分项预算。'}
+        {b.estimated ? '此结果使用典型温漂，须另取保证值或复测。' : '需要复核实际供电和共模条件。'}</p>}
+      <div className="st-block stack-sm">
+        <div className="st-bar"><h3>整板评审用哪组数据？</h3>
+          <b className={envelope.passed?'text-green':'lab-alert'}>{envelope.passed?'设计预算内':'需调整设计'}</b></div>
+        <p>上方看单颗候选料，下表核对整板指标。按全温失调 ±3 mV、漏电 ±0.1 µA 的设计预算计算，电阻各按 ±1% 和 25 ppm/°C，C1 按 ±10% 设计容差。实际选料还需要另查保证值。</p>
+        <div className="st-table"><table className="lab-budget" aria-label="评审温度角点">
+          <thead><tr><th>温度<br/>°C</th><th>最大电流<br/>µA</th><th>输出范围<br/>V</th><th>最慢 t90<br/>µs</th></tr></thead>
+          <tbody>{envelope.corners.map(r=><tr key={r.t}>
+            <td>{r.t}</td><td className={r.current>180?'lab-alert':''}>{fmt(r.current,3)}</td>
+            <td className={r.margin<0?'lab-alert':''}>{fmt(r.low,4)}–<wbr/>{fmt(r.high,4)}</td>
+            <td className={r.tDesign>460?'lab-alert':''}>{fmt(r.tDesign,2)}</td>
+          </tr>)}</tbody>
+        </table></div>
+        <small>从 25 °C 降至 −40 °C，温差 65 °C，比升至 85 °C 多 5 °C。按此模型，冷端的电阻偏移预算更大。</small>
+        {envelope.issues.map(line=><p key={line} className="text-amber">{line}</p>)}
+      </div>
       <details><summary>展开计算过程与台架复核方法</summary>
         <ol>
           <li>每只电阻可独立偏移。上下界系数为 1.01 × (1 + 25 ppm/°C × |ΔT|) 与 0.99 × (1 − 25 ppm/°C × |ΔT|)，参考温度 25 °C。分压电流最大取两只都低。</li>
+          <li>用当前阻值验算冷端。R1 与 R2 同取下限时，总阻从 {fmt(spec.r1+spec.r2,4)} kΩ 降至 {fmt(spec.vin*1000/envelope.worst.current,4)} kΩ，分压支路电流为 {spec.vin} V ÷ 总阻 ≈ {fmt(envelope.worst.current,4)} µA。该电流不包括运放电源电流。</li>
           <li>V = 15 × R2 / (R1 + R2)。R1 高、R2 低得到下界，反过来得到上界。两只同比例变化时比值不变。</li>
-          <li>两侧保守增加误差 |VOS| + |温漂| × |ΔT| + 0.1 µA × (R1∥R2)最大值。漏电为练习假设。t90 = ln(10) × (R1∥R2)最大值 × C1最大值。设计时留 ±10%，选料后按 ±5% 复算，未含电容温度变化。</li>
+          <li>候选料按 |VOS| + |温漂| × |ΔT| 估算失调。整板表格用固定的 3 mV 全温失调预算，两种算法都另加漏电项 0.1 µA × (R1∥R2)最大值。</li>
+          <li>R1 和 R2 同取上限时，等效源阻最大。t90 = ln(10) × (R1∥R2)最大值 × C1最大值。设计时留 ±10%，选料后按 ±5% 复算，未含电容温度变化。</li>
           <li>在本板供电下分点记录 TP_SENSE、运放输出和 ADC 端。输入正常、输出削顶时先核对共模范围、负载与摆幅。分别测静态和连续采样下的支路电流，再核对封装脚序、R_ISO 两侧过冲与建立时间。</li>
         </ol>
       </details>

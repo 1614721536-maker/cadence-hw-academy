@@ -1,9 +1,10 @@
 import type { ProductSpec } from './productSpec';
-import { fmt, near, numberOf, put, writeup, type StudioTab } from './studio';
+import { fmt, near, noteKey, numberOf, put, writeup, type StudioTab } from './studio';
 
 export interface DeliveryEvidence {
   spec: ProductSpec;
   baseline: boolean;
+  baselineKey?: string;
   selection: boolean;
   product: boolean;
   verified: boolean;
@@ -28,7 +29,7 @@ export function projectPhases(e: DeliveryEvidence): Phase[] {
       links:[['design','Rev A 基线',e.baseline,'A'],['design','Rev B 设计与证明',e.spec.ready,'B']] },
     { title:'原理图与选型', task:'在 OrCAD 独立画出端子、保护、分压、跟随器、隔离与 ADC 输入。给出运放主料与候选料的完整型号，查验供电、脚序、失调、输出摆幅、交期和成本。',
       fields:['图纸页码、网络名与一个易错引脚的连接依据','主料 / 备料、预算差值和替换前必测条件'],
-      links:[['selection','两颗运放核算',e.selection],['product','整板核对',e.product]] },
+      links:[['selection','运放核算与全温预算',e.selection],['product','整板核对',e.product]] },
     { title:'四层 PCB 与制板', task:'在 Allegro 标注 L2 回流、模拟区与开关区边界、TVS 回流和 R_ISO 两侧探测位置。逐一核对封装、首脚、未布线和豁免项。工程验收中导入同版图纸、网表与 DRC。',
       fields:['布局截图编号、回流路径和风险点','制造包版本、封装复核和 DRC 例外处理'],
       links:[['board','同版 Cadence 复验',e.verified]] },
@@ -62,33 +63,38 @@ export function ecoCheck(spec: ProductSpec, raw: string[]) {
   return { submitted, answers, min, max, tau, t90, feasible, passed:submitted && answers.every(a=>a.ok) };
 }
 
-// 0..11 text drafts, 12..17 ECO exercise, 18..23 stage confirmations, 24..26 upstream timestamps.
+// 0..11 text drafts, 12..17 ECO exercise, 18..23 stage confirmations, 24..26 timestamps, 27 baseline.
 export function deliveryState(raw: string[], e: DeliveryEvidence) {
   const eco = ecoCheck(e.spec, raw);
+  const baseline = e.baselineKey ?? '';
   const dates = [e.boardDate, e.measureDate, e.reviewDate];
   const dateSlot = (i: number) => i === 2 ? 24 : i === 3 ? 25 : i === 5 ? 26 : -1;
   const edit = (slot: number, value: string) => {
-    const next = put(raw,slot,value,27);
+    const next = put(raw,slot,value,28);
     const affected = slot < 12 ? Math.floor(slot / 2) : 4;
     if (slot >= 12) next[17] = '';
     for (let i=affected;i<6;i++) next[18+i]='';
     return next;
   };
+  const noteKeys = raw.slice(0,12).map(noteKey);
   let upstream = true;
   const phases = projectPhases(e).map((p,i) => {
     const inputs = p.fields.map((_,n)=>raw[i*2+n] ?? '');
-    const textOK = inputs.every(v => writeup(v) && raw.slice(0,12).filter(other=>other.trim() === v.trim()).length===1);
+    const duplicate = inputs.map(noteKey).some(key => key && noteKeys.indexOf(key) !== noteKeys.lastIndexOf(key));
+    const textOK = !duplicate && inputs.every(writeup);
     const evidenceOK = p.links.every(l => l[2]) && (i!==4 || eco.passed);
     const d = dateSlot(i);
     const date = dates[d-24];
     const ready = upstream && textOK && evidenceOK && e.spec.ready && (d<0 || !!date);
-    const confirmed = ready && raw[18+i] === e.spec.key && (d<0 || raw[d]===date);
-    const reason = confirmed ? '已归档' : !upstream ? '先复核前一阶段' : !evidenceOK ? '补齐关联练习与证据'
+    const confirmed = ready && raw[18+i] === e.spec.key && (d<0 || raw[d]===date)
+      && (i !== 0 || (raw[27] ?? '') === baseline);
+    const reason = confirmed ? '已归档' : duplicate ? '与其他交付说明重复，请分项写明依据' : !upstream ? '先复核前一阶段' : !evidenceOK ? '补齐关联练习与证据'
       : !textOK ? '分别填写两项独立说明' : raw[18+i] ? '版本或证据已变更，请复核' : '待本人确认';
     upstream = confirmed;
     const confirm = () => {
       if (!ready) return raw;
-      const next = put(raw,18+i,e.spec.key,27);
+      const next = put(raw,18+i,e.spec.key,28);
+      if (i===0) next[27]=baseline;
       if (d>=0) next[d]=date;
       for (let n=i+1;n<6;n++) next[18+n]='';
       return next;
@@ -99,6 +105,7 @@ export function deliveryState(raw: string[], e: DeliveryEvidence) {
   const report = [
     '工业控制板独立项目 · '+(e.spec.ready ? e.spec.board : '参考设计，等待个人方案')+' · 已归档 '+count+'/6',
     '最终依据为同版原始文件与人工复核。本记录只汇总学习过程。',
+    'Rev A 基线　'+(baseline || '未核对'),
     '设计标识　'+e.spec.key,
     '工程验收 / 示波器 / 评审记录时间　'+dates.map(d=>d||'待提交').join(' / '),
     ...phases.flatMap((p,i)=>[
@@ -109,5 +116,5 @@ export function deliveryState(raw: string[], e: DeliveryEvidence) {
         ...(eco.submitted?['理论可行区间 '+fmt(eco.min,3)+' 至 '+fmt(eco.max,3)+' nF']:[])] : []),
     ]),
   ].join('\n');
-  return { phases, count, complete: count===6, report, edit, eco, submitEco:()=>put(edit(17,''),17,e.spec.key,27) };
+  return { phases, count, complete: count===6, report, edit, eco, submitEco:()=>put(edit(17,''),17,e.spec.key,28) };
 }

@@ -95,6 +95,80 @@ function setField(el: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
 }
 
 describe('DesignReview interactive blocker closure, revision match & stale evidence gates', () => {
+  it.each([
+    ['67.4', '16.8', '10', '2.941', '3.045', '179.95', '344.02', '分压上界'],
+    ['80', '20.37', '10', '2.991', '3.098', '150.96', '415.34', '估算输出'],
+    ['80', '20', '11.23', '2.948', '3.053', '151.52', '459.65', '最慢 t90'],
+  ])('rechecks cold limits after a room-temperature pass for %s / %s / %s', (r1,r2,c,lo,hi,imax,t90,issue) => {
+    const designB = [...PASS_B];
+    designB.splice(1,3,r1,r2,c);
+    designB.splice(10,4,lo,hi,imax,t90);
+    const spec = productSpec('CTRL-MAIN Rev B', designB, PASS_PROOF);
+    expect(spec.ready).toBe(true);
+    const gate = computeDesignReview({...makeBaseInput(), spec, designB});
+    const room = gate.thermal.corners[1];
+    expect(room.current).toBeLessThan(180);
+    expect(room.margin).toBeGreaterThan(0);
+    expect(room.tDesign).toBeLessThan(460);
+    expect(gate.hardBlockers.join('')).toContain('−40 °C ' + issue);
+    expect(gate.closureEvidence).toBe(false);
+    if (r1 === '67.4') expect(gate.thermal.worst.current).toBeCloseTo(180.24,2);
+  });
+
+  it('rejects copies of the same evidence with spacing or punctuation changes', () => {
+    const input = makeBaseInput();
+    input.reviewRaw[14] = 'clear';
+    expect(computeDesignReview(input).formReady).toBe(true);
+    input.reviewRaw[6] = input.reviewRaw[5].replace('15 V','１５Ｖ') + '！';
+    expect(computeDesignReview(input).formReady).toBe(false);
+    input.productRaw[8] = input.productRaw[6] + ' 。';
+    const result = productBoardState(input.productRaw, input.spec);
+    expect(result.duplicateNotes).toBe(true);
+    expect(result.passed).toBe(false);
+  });
+
+  it('invalidates an earlier approval for a changed or incomplete Rev A baseline', () => {
+    const base = makeBaseInput();
+    const draft = computeDesignReview(base).update(14,'clear');
+    const reviewRaw = computeDesignReview({...base,reviewRaw:draft}).submit();
+    expect(computeDesignReview({...base,reviewRaw}).verdict).toBe('approved_pvt');
+    const swapped = [...PASS_A];
+    swapped[3]='9.1';
+    swapped[13]='349.19';
+    const changed = computeDesignReview({...base,reviewRaw,designA:swapped});
+    expect(changed.baseline).toBeTruthy();
+    expect(changed.stale).toBe(true);
+    const partial = computeDesignReview({...base,reviewRaw,designA:['direct','60']});
+    expect(partial.deltaRows.every(d=>!d.revA.includes('undefined'))).toBe(true);
+    expect(partial.verdict).not.toBe('approved_pvt');
+    expect(partial.submittedAt).toBe('');
+  });
+
+  it('flags explicit no-go notes and does not allow a self-verified, unsourced or recycled closure', () => {
+    const base = makeBaseInput();
+    const step = (reviewRaw: string[], patch: Partial<DesignReviewInput> = {}) =>
+      computeDesignReview({...base, reviewRaw, ...patch});
+    let a = step(base.reviewRaw).update(9,'发现电源短路与持续过温问题尚未解决，禁止试产。');
+    a=step(a).update(14,'clear');
+    expect(step(a).conflict).toBe(true);
+    expect(step(a).formReady).toBe(false);
+    for (const [i,value] of [[14,'open'],[15,'major'],[16,'2027-02-21'],[10,'李工'],[14,'closed'],
+      [17,'已更换故障器件，按同一测试条件完成温升复测。'],[18,' 李 工 ']] as const) a=step(a).update(i,value);
+    expect(step(a).sameReviewer).toBe(true);
+    expect(step(a).closureReady).toBe(false);
+    a=step(a).update(18,'王工');
+    expect(step(a).closureReady).toBe(true);
+    expect(step(a,{boardRaw:[]}).closureReady).toBe(false);
+    expect(step(a,{scopeRaw:[]}).closureReady).toBe(false);
+    const verified=step(a).update(19,'verified');
+    expect(step(verified).confirmed).toBe(true);
+    for(const changed of [step(verified).update(14,'open'),step(verified).update(9,'更换了新的问题描述，必须重新提供复核证据。')]){
+      expect(step(changed).proof).toBe('');
+      expect(step(changed).reviewer).toBe('');
+      expect(step(changed).riskBlocked).toBe(true);
+    }
+  });
+
   it('enforces explicit risk declaration, blocks open issues, prevents erasing blockers, and requires closure proof + confirmation', () => {
     const base = makeBaseInput('CTRL-MAIN Rev B');
     const div = document.createElement('div');

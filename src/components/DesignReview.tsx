@@ -35,8 +35,9 @@ export function DesignReview({
     '请站在严格硬件总监/主任工程师的立场审查这份评审纪要：重点挑出其中最薄弱的一个论据（例如 85 °C 漏电边界、二供替代、EMC 泄放或放行条件不够量化），提出 1 个尖锐的工程追问，要求我补充量化依据，不要替我补写答案。',
   ].join('\n');
 
-  const readyHint = !rv.chosen.every(Boolean)
-    ? '请先完成上方 4 项评审判断。'
+  const readyHint = rv.duplicateNotes
+    ? '有评审说明重复。请针对各项分别给出判断依据、数据或复验方法。'
+    : !rv.chosen.every(Boolean) ? '请先完成上方 4 项评审判断。'
     : !rv.risk
       ? '请在下方明确勾选“无阻塞项 / 存在阻塞项 / 已复验关闭”状态声明后再提交。'
       : rv.risk === 'open'
@@ -96,10 +97,18 @@ export function DesignReview({
           )}
         </div>
 
+        {rv.overBudget && <div className="st-callout">
+          <strong>室温核算通过，全温预算超限</strong>
+          <p>在手册选型中对照冷端、室温和热端的误差，再回到 Rev B 调整阻容。</p>
+          <div className="st-switch">
+            <button className="btn" onClick={()=>goTab('selection')}>查看温度角点</button>
+            <button className="btn" onClick={()=>goTab('design','B')}>调整 Rev B</button>
+          </div>
+        </div>}
         {rv.stale && (
           <div className="callout callout-amber" role="alert">
             <strong>评审依据已变更：</strong>
-            检测到当前绑定的工程验收报告、示波器实测或整板核对与上次提交时不一致（或为旧版评审记录），原有放行结论已暂停，请逐项核对并重新提交。
+            Rev A 基线、工程报告、实测或整板核对发生变化，或旧记录缺少对应依据。请复核本轮资料后再提交。
           </div>
         )}
 
@@ -136,7 +145,7 @@ export function DesignReview({
           <div className="stack-sm">
             {rv.pillars.map(p => (
               <div key={p.id} className="st-block flex-between flex-wrap" style={{ gap: '10px' }}>
-                <div style={{ flex: 1, minWidth: '220px' }}>
+                <div style={{ flex: 1, minWidth: 'min(220px, 100%)' }}>
                   <div className="flex-row flex-wrap" style={{ gap: '8px' }}>
                     <strong>{p.title}</strong>
                     <span
@@ -153,7 +162,7 @@ export function DesignReview({
                   <button
                     type="button"
                     className="btn btn-sm"
-                    onClick={() => goTab(p.actionTab, p.actionTab === 'design' ? 'B' : undefined)}
+                    onClick={() => goTab(p.actionTab, p.actionTab === 'design' ? (rv.baseline ? 'B' : 'A') : undefined)}
                   >
                     {p.actionLabel}
                   </button>
@@ -324,9 +333,11 @@ export function DesignReview({
               </button>
             </div>
 
+            {rv.conflict && <p className="text-amber" role="alert">风险栏写明禁止试产或问题未解决，和“无阻塞项”冲突。请登记未关闭阻塞项，或说明当前情况并核对原文。</p>}
+
             {rv.tracked && (
               <div className="stack-sm" style={{ marginTop: '6px' }}>
-                <div className="st-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))' }}>
+                <div className="st-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(220px, 100%), 1fr))' }}>
                   <label className="st-field">
                     阻塞等级
                     <select
@@ -352,7 +363,7 @@ export function DesignReview({
 
                 {rv.risk === 'closed' && (
                   <div className="stack-sm">
-                    <div className="st-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))' }}>
+                    <div className="st-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(220px, 100%), 1fr))' }}>
                       <label className="st-field">
                         整改与复验凭证（≥ 12 字，须与遗留问题不同）
                         <textarea
@@ -372,9 +383,12 @@ export function DesignReview({
                           value={rv.reviewer}
                           onChange={e => save(rv.update(18, e.target.value))}
                         />
-                        <small>核对整改凭证并签字关闭阻塞项的复核人员</small>
+                        {rv.sameReviewer
+                          ? <small role="alert" className="text-amber">复核人和整改责任人相同。请填写独立复核人的姓名。</small>
+                          : <small>由另一人核对整改凭证。姓名由学员填写，网站不核验身份。</small>}
                       </label>
                     </div>
+                    {!rv.closureEvidence && <p role="status" className="text-amber">请先补齐上方第 1–4 项同版证据。补交材料后需重新记录复验依据和复核人。</p>}
                     <label className="flex-row" style={{ gap: '8px', cursor: 'pointer', fontSize: '13.5px' }}>
                       <input
                         type="checkbox"
@@ -407,7 +421,7 @@ export function DesignReview({
                 预览 AI 总监级评审追问
               </button>
             </div>
-            {!rv.formReady && <small>{readyHint}</small>}
+            {!rv.formReady && !rv.conflict && <small>{readyHint}</small>}
           </div>
         </div>
       </section>

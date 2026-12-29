@@ -11,6 +11,10 @@ type Metrics = Pick<ScopeResult, 'count' | 'baselineV' | 'finalV' | 'peakV' | 'r
 type Source = 'declared' | 'sample';
 export type ScopeCapture = { probe: string; channel: string; scale: string; rate: string };
 const unknownCapture: ScopeCapture = { probe: '未记录', channel: '未记录', scale: '未记录', rate: '未记录' };
+export function completeCapture(c?: ScopeCapture): c is ScopeCapture {
+  return !!c && [c.probe, c.channel, c.scale, c.rate].every(v =>
+    typeof v === 'string' && v.length <= 80 && !!v.trim() && !/^(未记录|未填|未知|N\/?A|[-—]+)$/i.test(v.trim()));
+}
 export type ScopeRecord = Metrics & {
   key: string;
   board: string;
@@ -108,7 +112,8 @@ export function saveScopeRecord(
   a: string[], spec: ProductSpec, result: ScopeResult, source: Source,
   diagnosis: string, retest: string, capture: ScopeCapture = unknownCapture,
 ) {
-  if (result.specKey !== spec.key || (source === 'declared' && (result.sample || !spec.ready || !spec.board.trim()))) return a;
+  if (result.specKey !== spec.key || (source === 'declared' &&
+      (result.sample || !spec.ready || !spec.board.trim() || !completeCapture(capture)))) return a;
   const h = scopeHistory(a);
   const previous = h[source][0];
   const stamp = Math.max(Date.now(), previous ? Date.parse(previous.date) + 1 : 0);
@@ -134,7 +139,9 @@ export function scopeVerdict(r: ScopeRecord, spec: ProductSpec) {
   if (r.key !== spec.key || (r.source === 'declared' &&
     (!spec.ready || !spec.board.trim() || spec.board.toUpperCase() !== r.board.toUpperCase()))) return '方案已变更';
   const issues = checkScopeMetrics(r, spec);
-  return issues.length ? issues.map(i => scopeIssues[i]).join('、') : r.capture ? '限值内' : '旧版记录待复核';
+  if (issues.length) return issues.map(i => scopeIssues[i]).join('、');
+  if (r.source === 'declared' && !completeCapture(r.capture)) return '旧版记录待复核';
+  return r.capture ? '限值内' : '旧版记录待复核';
 }
 
 // The record's revision and monotonic capture timestamp identify the assessed
@@ -160,7 +167,7 @@ export function scopeStatus(a: string[], spec: ProductSpec) {
     : !current ? '已完成样例分析 · 待实测'
     : verdict === '方案已变更' ? '方案已变更 · 需重新实测'
     : failed ? '实测超差 · ' + verdict + (pending ? ' · 复测待保存' : '')
-    : verdict === '旧版记录待复核' ? '旧版记录待复核 · 需重新导入波形'
+    : verdict === '旧版记录待复核' ? '旧版记录待复核 · 需重新导入原始波形并填写采集设置'
     : pending ? '复测待保存 · 旧记录仅供对照'
     : passed ? '实测通过 · 学员自述'
     : '实测超差 · ' + verdict;

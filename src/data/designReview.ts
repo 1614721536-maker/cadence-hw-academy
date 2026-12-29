@@ -1,8 +1,9 @@
 import { evidenceStatus, sameBoardRevision } from './boardEvidence';
 import { productBoardState } from './productBoard';
-import type { ProductSpec } from './productSpec';
+import { baselineKey, type ProductSpec } from './productSpec';
 import { scopeEvidenceKey, scopeStatus } from './scopeRecord';
-import { assessDesign, assessTradeoff, fmt, put, writeup } from './studio';
+import { industrialBudget } from './selectionLab';
+import { assessDesign, assessTradeoff, fmt, noteKey, put, repeatedNote, writeup } from './studio';
 
 export interface ReviewGateQuestion {
   id: string;
@@ -122,50 +123,60 @@ export interface DesignReviewInput {
 export function buildRevDeltaRows(spec: ProductSpec, designA: string[], designB: string[]): RevDeltaRow[] {
   const a = assessDesign(designA, 'A');
   const b = assessDesign(designB, 'B');
+  const base = a.passed;
+  const direct = base && !a.buffer;
+  const designReady = spec.ready && b.passed;
+  const budget = industrialBudget(spec);
   return [
     {
       item: '输入量程与架构',
-      revA: `0–12 V · ${a.buffer ? '1× 缓冲' : '无运放直采'}`,
+      revA: base ? `0–12 V · ${a.buffer ? '1× 缓冲' : '无运放直采'}` : '未完成 Rev A',
       revB: `0–${spec.vin} V · ${spec.ready ? '高阻分压 + 1× RRIO 缓冲' : '待定（推荐缓冲方案 B）'}`,
-      impact: '量程扩大 25% 且源阻红线收紧到 12 kΩ，数学证明纯调阻直采无解，必须升级架构。',
+      impact: '量程扩大 25%，直采源阻上限收紧到 12 kΩ。纯调阻无法兼顾功耗与精度，需核对缓冲器。',
     },
     {
       item: '关键阻容参数',
-      revA: Number.isFinite(a.rt) ? `${a.rt}k / ${a.rb}k / ${a.c}nF` : '未完成 Rev A',
-      revB: `${spec.r1}k / ${spec.r2}k / ${spec.c1}nF + U_BUF + 49.9Ω/1nF`,
-      impact: `分压 R_TH = ${fmt((spec.r1 * spec.r2) / (spec.r1 + spec.r2), 2)} kΩ，标称 τ = ${fmt(spec.tauUs, 1)} µs。`,
+      revA: base ? `${a.rt}k / ${a.rb}k / ${a.c}nF` : '未完成 Rev A',
+      revB: designReady ? `${spec.r1}k / ${spec.r2}k / ${spec.c1}nF + U_BUF + 49.9Ω/1nF` : '待完成 Rev B',
+      impact: `${designReady ? '' : '参考设计 · '}分压 R_TH = ${fmt((spec.r1 * spec.r2) / (spec.r1 + spec.r2), 2)} kΩ，标称 τ = ${fmt(spec.tauUs, 1)} µs。`,
     },
     {
       item: '估算单通道 BOM 成本增量',
-      revA: '基线（≈ ¥0.18，2 阻 1 容 + TVS）',
-      revB: '+¥1.6 ～ ¥2.8 / 通道（SOT23-5 运放 + 去耦 + 隔离 RC）',
-      impact: '显著低于方案 C 外置高精度 Σ-Δ ADC + 基准源（+¥12~¥25），适合工业多通道批产。',
+      revA: direct ? '直采示例约 ¥0.18，2 阻 1 容 + TVS' : base ? '原方案已有缓冲，需逐项核对原 BOM' : '缺少基线',
+      revB: direct ? '示例增加 ¥1.6 ～ ¥2.8 / 通道（运放、去耦、隔离 RC）' : '按实际新增与替换物料核算差额',
+      impact: '示例仅用于练习。比较同采购量下的主料、二供、缺货替换成本与验证成本。',
     },
     {
-      item: '静态电流与功耗',
-      revA: Number.isFinite(a.current) ? `分压上界 ${fmt(a.current, 1)} µA` : '≤ 180 µA 预算',
-      revB: `分压上界 ${Number.isFinite(b.current) ? fmt(b.current, 1) : '151.5'} µA + 运放静态电流须按料号核算`,
-      impact: '分压支路满足 ≤ 180 µA 指标；评审须单独把运放静态功耗计入 +3V3_ANA 整板预算。',
+      item: '25 °C 静态电流与功耗',
+      revA: base ? `分压上界 ${fmt(a.current, 1)} µA` : '≤ 180 µA 预算',
+      revB: Number.isFinite(b.current) ? `分压上界 ${fmt(b.current, 1)} µA${designReady ? '' : '（草稿）'}` : '待填写有效阻值',
+      impact: (Number.isFinite(b.current) ? (b.current <= 180 ? '分压电流在 180 µA 以内。' : '分压电流超过 180 µA。') : '分压电流待核算。') + '运放静态功耗另计入 +3V3_ANA 预算。',
     },
     {
-      item: 'WCCA 满量程最坏输出窗',
-      revA: Number.isFinite(a.low) ? `${fmt(a.low, 3)} ～ ${fmt(a.high, 3)} V` : '目标 2.90–3.10 V',
-      revB: Number.isFinite(b.low) ? `${fmt(b.low, 3)} ～ ${fmt(b.high, 3)} V` : '参考 2.948 ～ 3.053 V',
+      item: '25 °C 满量程最坏输出窗',
+      revA: base ? `${fmt(a.low, 3)} ～ ${fmt(a.high, 3)} V` : '目标 2.90–3.10 V',
+      revB: designReady ? `${fmt(b.low, 3)} ～ ${fmt(b.high, 3)} V` : '待完成 Rev B',
       impact: '缓冲方案假定漏电上限 0.1 µA、失调 ±3 mV。需按具体料号与工作点验证高温误差。',
     },
     {
+      item: '−40 至 85 °C 分压、输出与建立时间',
+      revA: '12 V 基线只作室温对照',
+      revB: designReady ? `最不利温差 65 °C · ${fmt(budget.worst.current, 3)} µA · ${fmt(budget.worst.low,4)}–${fmt(budget.worst.high,4)} V · t90 ${fmt(budget.worst.tDesign,2)} µs` : '待完成 Rev B',
+      impact: '电阻独立计入 ±1% 与 25 ppm/°C，C1 计入 ±10%，按全温漏电 ≤0.1 µA、失调 ≤3 mV 估算。实际料号仍需独立验证。',
+    },
+    {
       item: 'EMC / 降额与版图风险',
-      revA: '直连 MCU ADC，防过压仅靠上臂限流',
+      revA: direct ? '直采，核对 ADC 限流和钳位路径' : base ? '缓冲，核对输入保护及 ADC 采样回冲' : '待完成 Rev A',
       revB: 'D_AIN(18V) 入口第一站 + 0805 R1 + 50V C0G + L2 完整地',
       impact: '需严控 R_ISO 49.9 Ω 紧贴 U_BUF 输出防容性振铃，+3V3_ANA 经磁珠单点隔离。',
     },
   ];
 }
 
-// Stored in studio50-review. The first 14 fields keep v53 drafts readable.
+// Each design has a keyed review draft. The first 14 fields keep v53 drafts readable.
 // [0] spec.key; [1..4] answers; [5..11] rationale, risk, owner and gate;
 // [12..13] submitted flag and date; [14..19] risk state, priority, due,
-// proof, reviewer, confirmation; [20] measured capture identity;
+// proof, reviewer, confirmation; [20] baseline and measured capture identity;
 // [21..30] board receipt and [31..39] product answers without the spec key.
 // No raw files or config enter the backup. Limit: 40 fields of 400 chars.
 const width = 40;
@@ -191,8 +202,10 @@ export function computeDesignReview(input: DesignReviewInput) {
   const boardVerifiedSame = board.verifiedPass && boardMatches;
   const scope = scopeStatus(scopeRaw, spec);
   const scopeFailed = scope.measured && !scope.passed;
+  const baseline = baselineKey(designA);
+  const thermal = industrialBudget(spec);
   const capture = scopeEvidenceKey(scopeRaw, spec);
-  const evidence = [capture, ...Array.from({length: 10}, (_, i) => boardRaw[i] ?? ''),
+  const evidence = [baseline + '|' + capture, ...Array.from({length: 10}, (_, i) => boardRaw[i] ?? ''),
     ...Array.from({length: 9}, (_, i) => productRaw[i + 1] ?? '')];
   const submitted = a[12] === 'submitted';
   const evidenceChanged = a.length !== width || evidence.some((v, i) => v !== a[20 + i]);
@@ -202,25 +215,32 @@ export function computeDesignReview(input: DesignReviewInput) {
   const risk = a[14] ?? '';
   const severity = a[15] ?? '';
   const due = a[16] ?? '';
-  const proof = a[17] ?? '';
-  const reviewer = a[18] ?? '';
+  const proof = evidenceChanged ? '' : a[17] ?? '';
+  const reviewer = evidenceChanged ? '' : a[18] ?? '';
   const confirmed = a[19] === 'verified' && !evidenceChanged;
   const tracked = risk === 'open' || risk === 'closed';
   const assigned = (severity === 'critical' || severity === 'major') && validDue(due) && owner.trim().length >= 2;
-  const closureReady = assigned && writeup(proof) && proof.trim() !== openIssues.trim() && reviewer.trim().length >= 2;
-  const riskBlocked = tracked && !(risk === 'closed' && closureReady && confirmed);
-  const notesComplete = [rejectSchemeA, rejectSchemeC, costDeratingNote, emcNote, openIssues, releaseGate]
-    .every(writeup) && owner.trim().length >= 2;
+  const normalize = (s: string) => s.normalize('NFKC').replace(/\s/g, '').toLowerCase();
+  const sameReviewer = Boolean(normalize(owner)) && normalize(owner) === normalize(reviewer);
+  const closureEvidence = Boolean(baseline) && spec.ready && thermal.passed && product.passed && boardVerifiedSame && scope.passed;
+  const closureReady = closureEvidence && assigned && writeup(proof) && noteKey(proof) !== noteKey(openIssues)
+    && normalize(reviewer).length >= 2 && !sameReviewer;
+  // Only flag explicit contradictions for clarification. Free text never closes an issue.
+  const conflict = risk === 'clear' && /(?:禁止|暂缓|不得)(?:进入)?(?:试产|放行)|(?:短路|过温|阻塞项)[^。，；]{0,10}(?:尚未|仍未|未)(?:解决|排除|关闭|消除|修复)/.test(normalize(openIssues));
+  const riskBlocked = conflict || (tracked && !(risk === 'closed' && closureReady && confirmed));
+  const notes = [rejectSchemeA, rejectSchemeC, costDeratingNote, emcNote, openIssues, releaseGate];
+  const duplicateNotes = repeatedNote(notes);
+  const notesComplete = !duplicateNotes && notes.every(writeup) && owner.trim().length >= 2;
   const formReady = chosen.every(v => v !== '') && notesComplete &&
-    (risk === 'clear' || (risk === 'open' && assigned) || (risk === 'closed' && closureReady && confirmed));
+    ((risk === 'clear' && !conflict) || (risk === 'open' && assigned) || (risk === 'closed' && closureReady && confirmed));
   const formPassed = submitted && !stale && formReady && !riskBlocked && marks.every(Boolean);
 
   const pillars: ReviewEvidencePillar[] = [
     {
       id: 'design',
-      title: '1. Rev B 缓冲设计 + 可行性证明',
-      status: spec.ready ? 'pass' : 'block',
-      detail: spec.ready
+      title: '1. Rev A 基线、Rev B 缓冲设计与可行性证明',
+      status: !spec.ready || !thermal.passed ? 'block' : baseline ? 'pass' : 'pending',
+      detail: !baseline ? '请先完成 12 V 基线设计并核对最坏情况，才能比较两版。' : !thermal.passed ? thermal.issues.join(' ') : spec.ready
         ? `已锁定 ${spec.board}（${spec.r1}k / ${spec.r2}k / ${spec.c1}nF，证明与 WCCA 双通过）`
         : !tf.passed
           ? '尚未完成 15 V 直采不可行性数学证明'
@@ -228,7 +248,7 @@ export function computeDesignReview(input: DesignReviewInput) {
             ? 'Rev B 须选用缓冲输入级并通过全部客观项检查'
             : '请输入有效的板卡代号（如 CTRL-MAIN Rev B）',
       actionTab: 'design',
-      actionLabel: '前往 Rev B',
+      actionLabel: baseline ? '前往 Rev B' : '完成 Rev A 基线',
     },
     {
       id: 'product',
@@ -280,12 +300,15 @@ export function computeDesignReview(input: DesignReviewInput) {
 
   const hardBlockers: string[] = [];
   if (!spec.ready) hardBlockers.push('Rev B 缓冲方案、直采不可行性证明或有效板号未就绪');
+  if (spec.ready) hardBlockers.push(...thermal.issues);
   if (board.complete && !board.verifiedPass) hardBlockers.push(...board.blockers);
   if (scopeFailed) hardBlockers.push(`TP_SENSE 实测波形超差（${scope.summary}），必须整改复测`);
-  if (riskBlocked) hardBlockers.push('尚有阻塞项未关闭，须提供整改证据并人工复核');
+  if (conflict) hardBlockers.push('遗留问题与无阻塞声明冲突，请复核风险状态');
+  else if (riskBlocked) hardBlockers.push('尚有阻塞项未关闭，须提供整改证据并人工复核');
   if (submitted && !stale && (!formReady || !marks.every(Boolean))) hardBlockers.push('设计评审自检题未全部通过或评审写明项不完整');
 
   const pendingItems: string[] = [];
+  if (!baseline) pendingItems.push('缺少已通过核算的 Rev A 基线设计');
   if (!product.passed) pendingItems.push('四层工业控制板整板核对（5/5）未完成');
   if (!board.complete) pendingItems.push('同板 Cadence 原理图、网表与 Allegro DRC 尚未提交');
   else if (!boardMatches) pendingItems.push(`工程验收板卡「${boardNameSaved}」与当前板号「${spec.board || '未填'}」不一致或缺少有效修订版（Rev B 方案须用 Rev B 或后续版）`);
@@ -307,7 +330,7 @@ export function computeDesignReview(input: DesignReviewInput) {
   const draft = () => {
     const base = Array.from({ length: width }, (_, k) => a[k] ?? '');
     base[0] = spec.key;
-    if (evidenceChanged) base[19] = '';
+    if (evidenceChanged) base[17] = base[18] = base[19] = '';
     base.splice(20, evidence.length, ...evidence);
     return base;
   };
@@ -318,7 +341,8 @@ export function computeDesignReview(input: DesignReviewInput) {
     // An explicitly opened blocker cannot be erased by changing the selector.
     if (slot === 14 && tracked && value !== 'closed' && value !== 'open') next[14] = risk;
     if (slot === 9 && risk === 'clear') next[14] = '';
-    if (slot !== 19) next[19] = '';
+    if (slot === 9 || (slot === 14 && value === 'open')) next[17] = next[18] = '';
+    if (slot !== 19 || risk !== 'closed' || !closureReady) next[19] = '';
     return next;
   };
 
@@ -332,6 +356,8 @@ export function computeDesignReview(input: DesignReviewInput) {
 
   return {
     fresh, stale, risk, severity, due, proof, reviewer, tracked, closureReady, confirmed, riskBlocked,
+    baseline, closureEvidence, sameReviewer, conflict, thermal, duplicateNotes,
+    overBudget: spec.ready && !thermal.passed,
     chosen,
     marks,
     score: marks.filter(Boolean).length,

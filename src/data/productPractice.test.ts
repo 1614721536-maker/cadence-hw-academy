@@ -11,7 +11,7 @@ const design = ['buffer','80','20','10','VIN','SENSE','SENSE','GND','GND','SENSE
 const tradeoff = ['84.18','13.13','infeasible','buffer',note,'checked'];
 const spec = productSpec(DEFAULT_BOARD,design,tradeoff);
 const data: DeliveryEvidence = {
-  spec,baseline:true,selection:true,product:true,verified:true,measured:true,fault:true,review:true,
+  spec,baseline:true,baselineKey:'A/direct/60/20/10',selection:true,product:true,verified:true,measured:true,fault:true,review:true,
   boardDate:'2026-01-01T00:00:00.000Z',measureDate:'2026-01-02T00:00:00.000Z',reviewDate:'2026-01-03T00:00:00.000Z',
 };
 const selection = ['5.225','60','max','静态电流','checked','0.935','120','typ','输入失调','checked'];
@@ -22,6 +22,15 @@ function completed() {
   return raw;
 }
 describe('v54 independent engineering practice',()=>{
+  it('flags repeated evidence across delivery phases, including formatting-only edits',()=>{
+    const raw = completed();
+    expect(deliveryState(raw,data).complete).toBe(true);
+    raw[11]=raw[0].replace('0','０')+'！';
+    const state=deliveryState(raw,data);
+    expect(state.count).toBe(0);
+    expect(state.phases[0].reason).toContain('重复');
+    expect(state.phases[5].reason).toContain('重复');
+  });
   it('requires an explicit non-baseline revision for new evidence',()=>{
     for (const name of ['CTRL-MAIN','CTRL-MAIN Rev A','CTRL-MAIN Rev A.2','CTRL-MAIN revA1']) {
       expect(productSpec(name,design,tradeoff).ready).toBe(false);
@@ -63,10 +72,21 @@ describe('v54 independent engineering practice',()=>{
   it('cannot inherit another revision, a new report or a withdrawn measurement',()=>{
     const raw=completed();
     for(const [overrides,expected] of [
-      [{baseline:false},0],[{selection:false},1],[{verified:false},2],[{boardDate:'replaced'},2],
+      [{baseline:false},0],[{baselineKey:'A/direct/60/20/9.1'},0],[{selection:false},1],[{verified:false},2],[{boardDate:'replaced'},2],
       [{measureDate:'new'},3],[{measured:false},3],[{fault:false},3],[{review:false},5],[{reviewDate:'new'},5],
       [{spec:productSpec('ALT Rev B',design,tradeoff)},0],
     ] as const) expect(deliveryState(raw,{...data,...overrides}).count).toBe(expected);
+  });
+  it('reports a cold-corner failure in the profile and delivery even after both datasheet exercises pass',()=>{
+    const progress=createDefaultProgress();
+    const b=[...design];
+    b.splice(1,3,'67.4','16.8','10');
+    b.splice(10,4,'2.941','3.045','179.95','344.02');
+    progress.labResponses = { [studioKey('B')]:b,[studioKey('tradeoff')]:tradeoff,[studioKey('selection')]:selection };
+    const profile=computeMasteryProfile(progress);
+    expect(profile.selection.passed).toBe(true);
+    expect(profile.weakItems.find(w=>w.id==='review-blocked')?.reason).toContain('180.2396');
+    expect(profile.delivery.phases[1].links[0][2]).toBe(false);
   });
   it('restores JSON drafts while evaluating readiness against current evidence',()=>{
     const progress=createDefaultProgress();

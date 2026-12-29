@@ -1,5 +1,5 @@
 import type { ProductSpec } from './productSpec';
-import { fmt, put, writeup } from './studio';
+import { fmt, put, repeatedNote, writeup } from './studio';
 
 import { BOARD_AFE_PARTS } from './afeParts';
 export { BOARD_AFE_PARTS, type BoardPartSpec } from './afeParts';
@@ -68,7 +68,7 @@ export const BOARD_TEST_POINTS: BoardTestPoint[] = [
 export const PRODUCT_CHECKS: ProductCheckQuestion[] = [
   {
     id: 'p1-r2-open',
-    title: '失效判别 1 · R2 下臂虚焊',
+    title: '失效判别 · 分压节点异常升高',
     prompt: '给 J_AIN 施加 15.0 V 后，实测 TP_VIN = 15.0 V、TP_SENSE = 3.72 V、TP_AMP = 3.29 V。已停止激励，以下哪个故障最值得优先排查？',
     options: [
       'R1 上臂开路导致悬空',
@@ -92,7 +92,7 @@ export const PRODUCT_CHECKS: ProductCheckQuestion[] = [
   },
   {
     id: 'p3-opamp-rail',
-    title: '选型陷阱 · 运放共模范围',
+    title: '波形排查 · 缓冲输出提前削顶',
     prompt: '单电源 +3.3 V 供电的 U_BUF 测得 TP_SENSE = 3.00 V，但高阻负载下 TP_AMP 扫到 1.85 V 后不再升高，应优先检查什么？',
     options: [
       'R_ISO 49.9 Ω 阻值太大把电压分掉了一半',
@@ -117,14 +117,14 @@ export const PRODUCT_CHECKS: ProductCheckQuestion[] = [
   {
     id: 'p5-tvs-order',
     title: '端口布局 · TVS 放置顺序',
-    prompt: '在四层板顶层布局 J_AIN、D_AIN（TVS）、R1、R2 与 U_BUF 时，电流/信号流向的正确一字排布顺序是？',
+    prompt: '从输入端子往 ADC 方向看，哪种器件布局能缩短入口泄放回路，同时保护高阻采样节点？',
     options: [
-      'J_AIN → D_AIN（就近地过孔）→ R1 → R2/C1 → U_BUF → R_ISO/C_ADC → STM32 PA0',
+      'D_AIN 靠端子并就近接回流地，R1 后的 R2、C1 靠近 U_BUF 输入，R_ISO 靠输出，C_ADC 靠 PA0',
       'J_AIN → R1 → U_BUF → D_AIN → STM32 PA0',
       'J_AIN → C1 → U_BUF → R1 → R2 → STM32 PA0',
     ],
     expected: 0,
-    why: '防护器件 D_AIN 必须抢占端子入口第一站就近泄放浪涌，避免高压脉冲先窜过内板走线；随后经分压、低通滤波、缓冲隔离再送入 MCU ADC。',
+    why: '先看并联支路。D_AIN 从端子就近泄放瞬态，R2 与 C1 从 SENSE 接地，C_ADC 从 PA0 接地。R1 和 R_ISO 分别串在运放前后。入口回路越短，寄生电感造成的附加压降越小。',
   },
 ];
 
@@ -138,7 +138,8 @@ export function productBoardState(answers: string[], spec: ProductSpec) {
   const benchNote = a[8] ?? '';
   const submitted = a[9] === 'checked';
   const marks = PRODUCT_CHECKS.map((q, i) => chosen[i] === String(q.expected));
-  const ready = chosen.every(v => v !== '') && writeup(layoutNote) && writeup(bomNote) && writeup(benchNote);
+  const duplicateNotes = repeatedNote([layoutNote, bomNote, benchNote]);
+  const ready = !duplicateNotes && chosen.every(v => v !== '') && writeup(layoutNote) && writeup(bomNote) && writeup(benchNote);
   const passed = submitted && ready && marks.every(Boolean);
 
   const update = (slot: number, value: string) => {
@@ -151,6 +152,7 @@ export function productBoardState(answers: string[], spec: ProductSpec) {
 
   return {
     fresh,
+    duplicateNotes,
     chosen,
     layoutNote,
     bomNote,

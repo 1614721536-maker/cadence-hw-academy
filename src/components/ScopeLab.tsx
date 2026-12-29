@@ -16,6 +16,7 @@ import {
   type VoltageUnit,
 } from '../data/scopeCsv';
 import {
+  completeCapture,
   completeScopeNotes,
   pendingScope,
   saveScopeRecord,
@@ -305,7 +306,7 @@ export function ScopeLab({
   const history = scopeHistory(answers);
   const latest = history.declared[0];
   const sameBoard = latest?.key === spec.key;
-  const hasSettings = captureFields.every(([k]) => capture[k].trim());
+  const hasSettings = completeCapture(capture);
 
   const clearPreview = useCallback(() => {
     readId.current++;
@@ -323,7 +324,7 @@ export function ScopeLab({
     clearPreview();
     return () => { readId.current++; };
   }, [boardInput, spec.key, clearPreview]);
-  const savedCapture = sameBoard ? latest?.capture : undefined;
+  const savedCapture = sameBoard && completeCapture(latest?.capture) ? latest.capture : undefined;
   const { probe, channel, scale, rate } = savedCapture ?? blankCapture;
   useEffect(() => {
     setCapture({ probe, channel, scale, rate });

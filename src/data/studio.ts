@@ -26,6 +26,12 @@ export function numberOf(raw = '') {
 export const fmt = (n:number, digits=4) => Number.isFinite(n) ? String(+n.toFixed(digits)) : '—';
 export const near = (s:string, n:number, tol:number) => Math.abs(numberOf(s) - n) <= tol + 1e-9;
 export const writeup = (s='') => s.trim().length >= 12 && new Set(s.trim()).size >= 6;
+// Ignore formatting-only edits, preserving engineering symbols, signs and decimal points.
+export const noteKey = (s='') => s.normalize('NFKC').replace(/[\s,。;、!?]+/gu, '').replace(/\.+$/u, '').toLowerCase();
+export function repeatedNote(notes: string[]) {
+  const keys = notes.map(noteKey).filter(Boolean);
+  return new Set(keys).size !== keys.length;
+}
 export type Rev = 'A' | 'B';
 export const brief = (rev: Rev) => ({
   vin: rev === 'A' ? 12 : 15, direct: rev === 'A' ? 18 : 12,

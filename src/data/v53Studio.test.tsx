@@ -29,6 +29,8 @@ import { EngineerStudio } from '../components/EngineerStudio';
 const NOTE = '按最坏容差与高温 85°C 漏电边界复核，实测 TP_SENSE 与 TP_BUF 均在 2.90–3.10 V 窗口内。';
 const RETEST = '更换 C0G 10 nF 电容并用 10× 短地弹簧探头重测 0→15 V 阶跃，确认 t10–t90 回归 351 µs ±20%。';
 
+const CAPTURE = {probe:'10× 短地弹簧', channel:'CH1 DC', scale:'1 V/div · 200 µs/div', rate:'50 MSa/s'};
+
 const PASS_DESIGN_A = [
   'direct', '60', '20', '10', 'VIN', 'SENSE', 'SENSE', 'GND', 'GND', 'SENSE',
   '2.940', '3.060', '151.52', '383.73', NOTE, RETEST, 'reviewed',
@@ -161,11 +163,11 @@ describe('v53 productSpec, ScopeLab CSV/record, ProductBoard & DesignReview', ()
     expect(saveScopeRecord([], demoSpec, realPass, 'declared', NOTE, RETEST)).toEqual([]);
 
     // Save fault first, then remediated pass -> before/after delta
-    let saved = saveScopeRecord([], spec, realFault, 'declared', '上升时间接近 2 倍理论值，怀疑 C1 错贴为 20 nF 或 1× 探头高容负载。', RETEST);
+    let saved = saveScopeRecord([], spec, realFault, 'declared', '上升时间接近 2 倍理论值，怀疑 C1 错贴为 20 nF 或 1× 探头高容负载。', RETEST, CAPTURE);
     expect(scopeStatus(saved, spec).measured).toBe(true);
     expect(scopeStatus(saved, spec).passed).toBe(false);
 
-    saved = saveScopeRecord(saved, spec, realPass, 'declared', '核对更换为 10 nF C0G 后实测终值、上升时间与 2% 建立全部回到限值内。', '后续在高低温箱 85°C 复测 TP_SENSE 稳态与建立时间。');
+    saved = saveScopeRecord(saved, spec, realPass, 'declared', '核对更换为 10 nF C0G 后实测终值、上升时间与 2% 建立全部回到限值内。', '后续在高低温箱 85°C 复测 TP_SENSE 稳态与建立时间。', CAPTURE);
     expect(saved.length).toBeLessThanOrEqual(40);
     expect(saved.every(s => s.length <= 400)).toBe(true);
     expect(scopeStatus(saved, spec).passed).toBe(true);
@@ -211,8 +213,8 @@ describe('v53 productSpec, ScopeLab CSV/record, ProductBoard & DesignReview', ()
     const realFail = analyzeScope(parseScopeCsv(makeRealScopeCsv(spec, 2)), spec);
     const samplePass = analyzeScope(parseScopeCsv(makeScopeCsv(spec, 'normal')), spec);
 
-    const scopePass = saveScopeRecord([], spec, realPass, 'declared', NOTE, RETEST);
-    const scopeFail = saveScopeRecord([], spec, realFail, 'declared', NOTE, RETEST);
+    const scopePass = saveScopeRecord([], spec, realPass, 'declared', NOTE, RETEST, CAPTURE);
+    const scopeFail = saveScopeRecord([], spec, realFail, 'declared', NOTE, RETEST, CAPTURE);
     const scopeSampleOnly = saveScopeRecord([], spec, samplePass, 'sample', NOTE, RETEST);
 
     const boardClean = makeBoardEvidence('CTRL-MAIN Rev B', 0, '0');
@@ -266,7 +268,7 @@ describe('v53 productSpec, ScopeLab CSV/record, ProductBoard & DesignReview', ()
     const spec = productSpec('CTRL-MAIN Rev B', PASS_DESIGN_B, PASS_TRADEOFF);
     const productRaw = fillProductBoard(spec);
     const realPass = analyzeScope(parseScopeCsv(makeRealScopeCsv(spec, 1)), spec);
-    const scopeRaw = saveScopeRecord([], spec, realPass, 'declared', NOTE, RETEST);
+    const scopeRaw = saveScopeRecord([], spec, realPass, 'declared', NOTE, RETEST, CAPTURE);
     const boardRaw = makeBoardEvidence('CTRL-MAIN Rev B', 0, '0');
     const reviewRaw = fillDesignReview({
       spec,

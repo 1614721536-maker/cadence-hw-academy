@@ -51,16 +51,44 @@ export function selectionState(raw: string[]) {
 export function selectionBudget(spec: ProductSpec, index: number, t: number) {
   const part = candidates[index] ?? candidates[0];
   const dt = Math.abs(t - 25);
-  const drift = dt * 25e-6;
+  const vos = part.offset + part.drift * dt / 1000;
+  return { ...frontEndBudget(spec, t, vos), estimated: !part.bounded && dt > 0 };
+}
+
+export type Divider = Pick<ProductSpec, 'r1'|'r2'|'c1'|'vin'>;
+
+function frontEndBudget(spec: Divider, t: number, vos: number) {
+  const drift = Math.abs(t - 25) * 25e-6;
   const kMin = .99 * (1 - drift), kMax = 1.01 * (1 + drift);
   const { r1, r2, vin, c1 } = spec;
   const rthMax = r1 * r2 / (r1 + r2) * kMax;
-  const vos = part.offset + part.drift * dt / 1000;
   const shift = (vos + .1 * rthMax) / 1000;
   const low = vin * r2 * kMin / (r1 * kMax + r2 * kMin) - shift;
   const high = vin * r2 * kMax / (r1 * kMin + r2 * kMax) + shift;
   const current = vin * 1000 / ((r1 + r2) * kMin);
   const t90 = Math.log(10) * rthMax * c1;
-  return { low, high, current, vos, estimated: !part.bounded && dt > 0,
+  const minTotal = vin * 1000 / (180 * kMin);
+  return { t, low, high, current, vos, minTotal,
     tDesign: t90 * 1.10, tBom: t90 * 1.05, margin: Math.min(low - 2.9, 3.1 - high) * 1000 };
+}
+
+// Course limits for the finished board, independent of either candidate's typical data.
+// With independent bounded TCRs the larger absolute ΔT envelops the smaller ones.
+export function industrialBudget(spec: Divider) {
+  const corners = [-40, 25, 85].map(t => frontEndBudget(spec, t, 3));
+  const worst = corners[0];
+  const issues: string[] = [];
+  if (worst.current > 180 + 1e-9) {
+    issues.push('−40 °C 分压上界 ' + fmt(worst.current, 4) + ' µA 超出 180 µA。标称总阻至少选 ' +
+      fmt(Math.ceil(worst.minTotal * 1000) / 1000,3) + ' kΩ，保持分压比并复核建立时间。');
+  }
+  if (worst.margin < -1e-6) {
+    issues.push('−40 °C 估算输出 ' + fmt(worst.low,5) + '–' + fmt(worst.high,5) +
+      ' V 越出 2.90–3.10 V。先将标称终值调向 3 V，再核对电阻比、漏电与失调。');
+  }
+  if (worst.tDesign > 460 + 1e-9) {
+    issues.push('−40 °C 最慢 t90 为 ' + fmt(worst.tDesign,3) +
+      ' µs，超出 460 µs。减小 C1 或降低并联等效电阻，同时复核标称 τ ≥ 120 µs 和分压电流。');
+  }
+  return { corners, worst, issues, passed: !issues.length };
 }
