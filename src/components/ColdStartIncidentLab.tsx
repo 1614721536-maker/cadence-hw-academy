@@ -34,6 +34,9 @@ function ColdTraceChart({
   const { ticks, reference } = trace;
   const x = (t: number) => 46 + ((t - ticks[0]) * 356) / (ticks[ticks.length - 1] - ticks[0]);
   const y = (v: number) => 16 + ((max - v) * 112) / (max - min);
+  const uniqueCursorTimes = Array.from(new Set((cursors ?? []).map((c) => c.tUs)));
+  const channelColor = (channelName: string) =>
+    trace.channels.find((c) => c.label === channelName)?.color ?? '#ffffff';
   return (
     <figure className="incident-trace" style={{ margin: '8px 0 4px' }}>
       <figcaption style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', fontSize: '12px' }}>
@@ -84,28 +87,61 @@ function ColdTraceChart({
             points={c.points.map(([t, v]) => `${x(t).toFixed(1)},${y(v).toFixed(1)}`).join(' ')}
           />
         ))}
-        {cursors?.map((cur) => (
-          <g key={`${cur.tUs}-${cur.valueV}`}>
-            <line
-              x1={x(cur.tUs)}
-              x2={x(cur.tUs)}
-              y1={16}
-              y2={128}
-              stroke="#94a3b8"
-              strokeWidth={1}
-              strokeDasharray="2 3"
-            />
-            <circle cx={x(cur.tUs)} cy={y(cur.valueV)} r={3.5} fill="#ffffff" stroke="#0f172a" strokeWidth={1.2} />
-          </g>
+        {uniqueCursorTimes.map((tUs) => (
+          <line
+            key={`guide-${tUs}`}
+            x1={x(tUs)}
+            x2={x(tUs)}
+            y1={16}
+            y2={128}
+            stroke="#94a3b8"
+            strokeWidth={1}
+            strokeDasharray="2 3"
+          />
         ))}
+        {cursors?.map((cur) => {
+          const color = channelColor(cur.channel);
+          return (
+            <circle
+              key={`${cur.channel}-${cur.tUs}-${cur.valueV}`}
+              cx={x(cur.tUs)}
+              cy={y(cur.valueV)}
+              r={4}
+              fill={color}
+              stroke="#0f172a"
+              strokeWidth={1.3}
+              data-channel={cur.channel}
+              data-t={cur.tUs}
+              data-v={cur.valueV.toFixed(2)}
+            />
+          );
+        })}
       </svg>
       {cursors && cursors.length > 0 && (
         <div className="flex-row flex-wrap" style={{ gap: '6px', marginTop: '4px', fontSize: '11.5px' }}>
-          {cursors.map((cur) => (
-            <span key={`${cur.tUs}-${cur.note}`} className="badge mono">
-              {cur.note}：t={cur.tUs}µs · {cur.valueV.toFixed(2)}V
-            </span>
-          ))}
+          {cursors.map((cur) => {
+            const color = channelColor(cur.channel);
+            return (
+              <span
+                key={`${cur.channel}-${cur.tUs}-${cur.note}`}
+                className="badge mono"
+                data-channel={cur.channel}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+              >
+                <span
+                  aria-hidden="true"
+                  style={{
+                    width: '7px',
+                    height: '7px',
+                    borderRadius: '50%',
+                    background: color,
+                    flexShrink: 0,
+                  }}
+                />
+                {cur.note}：t={cur.tUs}µs · {cur.valueV.toFixed(2)}V
+              </span>
+            );
+          })}
         </div>
       )}
     </figure>

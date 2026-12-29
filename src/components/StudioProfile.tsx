@@ -13,6 +13,8 @@ import {
 } from '../data/masteryProfile';
 import {
   RETEST_DRILLS,
+  discardRetestDraft,
+  restoreRetestBestPass,
   startFreshRetestSet,
   submitRetestSet,
   updateRetestAnswer,
@@ -116,6 +118,8 @@ export function StudioProfile({
   }
 
   const exportPortfolio = () => {
+    const effA = profile.retest.setA.bestPass ?? profile.retest.setA;
+    const effB = profile.retest.setB.bestPass ?? profile.retest.setB;
     downloadRecord(
       'Cadence-个人硬件研发能力档案-' + today,
       [
@@ -126,7 +130,7 @@ export function StudioProfile({
         ...profile.evidenceLayers.map(
           (l) => `- ${l.tier} ${l.title}：${l.status}（${l.count}/${l.total}，${l.summary}）`
         ),
-        `【隔周换参复测】数值通过 ${profile.retest.passedSets}/2 组（A 组数值 ${profile.retest.setA.passedCount}/4·判断 ${profile.retest.setA.verdictPassedCount}/4；B 组数值 ${profile.retest.setB.passedCount}/4·判断 ${profile.retest.setB.verdictPassedCount}/4）｜隔周综合达标：${profile.retest.spacedMastered ? `已达标（间隔 ${profile.retest.dayGap} 天）` : profile.retest.strictBothPassed ? `尚缺间隔天数（当前仅间隔 ${profile.retest.dayGap ?? 0} 天，须满 7 天开空白卷复测）` : profile.retest.bothPassed ? '仅数值复测通过（工程判断未全过）' : '待完成'}`,
+        `【隔周换参复测】数值通过 ${profile.retest.passedSets}/2 组（A 组数值 ${effA.passedCount}/4·判断 ${effA.verdictPassedCount}/4；B 组数值 ${effB.passedCount}/4·判断 ${effB.verdictPassedCount}/4）｜隔周综合达标：${profile.retest.spacedMastered ? `已达标（间隔 ${profile.retest.dayGap} 天）` : profile.retest.strictBothPassed ? `尚缺间隔天数（当前仅间隔 ${profile.retest.dayGap ?? 0} 天，须满 7 天开空白卷复测）` : profile.retest.bothPassed ? '仅数值复测通过（工程判断未全过）' : '待完成'}`,
         '【八维能力评估】',
         ...profile.radar.map(a => `- ${a.label}：站内进度 ${a.score}%｜${a.evidenceTag}（${a.detail}）`),
         '【错题与待练器件 Top 8】',
@@ -246,7 +250,7 @@ export function StudioProfile({
         </div>
       </section>
 
-      {/* Different-Parameter Retest (隔周换参复测 · v59) */}
+      {/* Different-Parameter Retest (隔周换参复测 · v60) */}
       <section className="card stack-md" aria-label="隔周换参复测" data-testid="retest-drills">
         <div className="st-bar">
           <div>
@@ -255,7 +259,7 @@ export function StudioProfile({
               隔周换参复测（数值与工程判断双达标 · 正式复测须开空白卷且间隔 ≥ 7 天）
             </h3>
             <p className="text-muted" style={{ fontSize: '13px', marginTop: '4px' }}>
-              同一工程原理配置 A/B 两套参数并按周轮换（本周推荐：{profile.retest.recommendedSet} 组）。已提交历史答卷仅供查阅，不可直接重交刷新日期；隔周正式复测请点「开空白卷重测」。
+              同一工程原理配置 A/B 两套参数并按周轮换（本周推荐：{profile.retest.recommendedSet} 组）。已提交历史记录与本轮重测草稿分开保存：开空白卷、切组、刷新或备份恢复均不会覆盖既有通过成绩，未提交草稿也不充作新成绩。
             </p>
           </div>
           <div className="flex-row flex-wrap" style={{ gap: '6px' }}>
@@ -274,11 +278,12 @@ export function StudioProfile({
                 : profile.retest.strictBothPassed
                   ? `双组数值与判断已通过（当前仅间隔 ${profile.retest.dayGap ?? 0} 天，满 7 天开空白卷重测后达标）`
                   : profile.retest.bothPassed
-                    ? `仅数值复测通过（工程判断 ${profile.retest.setA.verdictPassedCount + profile.retest.setB.verdictPassedCount}/${RETEST_DRILLS.length * 2} 未全过）`
+                    ? `仅数值复测通过（工程判断 ${(profile.retest.setA.bestPass?.verdictPassedCount ?? profile.retest.setA.verdictPassedCount) + (profile.retest.setB.bestPass?.verdictPassedCount ?? profile.retest.setB.verdictPassedCount)}/${RETEST_DRILLS.length * 2} 未全过）`
                     : '隔周复测：待完成'}
             </span>
             {(['A', 'B'] as const).map((sid) => {
               const st = sid === 'A' ? profile.retest.setA : profile.retest.setB;
+              const shown = st.submittedAt ? st : st.bestPass ?? st.history ?? st;
               return (
                 <button
                   key={sid}
@@ -287,13 +292,70 @@ export function StudioProfile({
                   data-testid={`retest-set-${sid}`}
                   onClick={() => setActiveRetestSet(sid)}
                 >
-                  参数组 {sid}（数 {st.passedCount}/4 · 判 {st.verdictPassedCount}/4）
-                  {st.strictWithVerdictsPassed ? ' ✓' : ''}
+                  参数组 {sid}（{st.isDraft && (st.bestPass || st.history) ? '草稿中 · 历史 ' : ''}数 {shown.passedCount}/4 · 判 {shown.verdictPassedCount}/4）
+                  {st.effectiveStrictPassed ? ' ✓' : ''}
                 </button>
               );
             })}
           </div>
         </div>
+
+        {/* Preserved historical record vs active draft / failed retry banner */}
+        {currentSetStatus.isDraft && (currentSetStatus.bestPass || currentSetStatus.history) && (
+          <div
+            className="callout callout-accent flex-between flex-wrap"
+            style={{ gap: '8px', fontSize: '12.5px' }}
+            data-testid="retest-draft-banner"
+          >
+            <div>
+              <strong>本轮重测草稿进行中（草稿不充作新成绩）：</strong>
+              {currentSetStatus.bestPass ? (
+                <span>
+                  历史通过记录已独立保留（{currentSetStatus.bestPass.submittedAt} · 数值 {currentSetStatus.bestPass.passedCount}/4 · 判断 {currentSetStatus.bestPass.verdictPassedCount}/4）。
+                </span>
+              ) : (
+                <span>
+                  上次提交记录已独立保留（{currentSetStatus.history?.submittedAt} · 数值 {currentSetStatus.history?.passedCount}/4 · 判断 {currentSetStatus.history?.verdictPassedCount}/4）。
+                </span>
+              )}
+            </div>
+            <button
+              type="button"
+              className="btn btn-sm"
+              data-testid="retest-discard-btn"
+              disabled={!saveRetest}
+              onClick={() => saveRetest && saveRetest(discardRetestDraft(retestRaw, activeRetestSet))}
+            >
+              放弃草稿（恢复上次记录）
+            </button>
+          </div>
+        )}
+
+        {Boolean(currentSetStatus.submittedAt) &&
+          !currentSetStatus.strictWithVerdictsPassed &&
+          currentSetStatus.bestPass && (
+            <div
+              className="callout callout-amber flex-between flex-wrap"
+              style={{ gap: '8px', fontSize: '12.5px' }}
+              data-testid="retest-failed-retry-banner"
+            >
+              <div>
+                <strong>本轮尝试未通过（{currentSetStatus.submittedAt} · 数值 {currentSetStatus.passedCount}/4 · 判断 {currentSetStatus.verdictPassedCount}/4）</strong>
+                <span>
+                  {' '}｜ 历史通过记录已分列保留（{currentSetStatus.bestPass.submittedAt} · 数值 {currentSetStatus.bestPass.passedCount}/4 · 判断 {currentSetStatus.bestPass.verdictPassedCount}/4）
+                </span>
+              </div>
+              <button
+                type="button"
+                className="btn btn-sm"
+                data-testid="retest-restore-best-btn"
+                disabled={!saveRetest}
+                onClick={() => saveRetest && saveRetest(restoreRetestBestPass(retestRaw, activeRetestSet))}
+              >
+                查看历史通过记录
+              </button>
+            </div>
+          )}
 
         <div className="grid-2" style={{ gap: '10px' }}>
           {RETEST_DRILLS.map((drill, idx) => {
@@ -371,7 +433,11 @@ export function StudioProfile({
                     {ok && verdictOk
                       ? `✓ ${v.takeaway}`
                       : !ok
-                        ? `数值未落在不跨门限的最小合格区间（请严格按 ${drill.formulaHint} 验算，严禁向下截断）。`
+                        ? v.integerOnly
+                          ? `数值不符合要求：本题定时器仅支持整微秒，须按 ${drill.formulaHint} 向上取整至最小整数微秒（严禁小数或向下截断）。`
+                          : v.acceptedValues
+                            ? `数值不符合要求：须按 ${drill.formulaHint} 精确给出保留 1 位小数的理论值或向上取整的最小整微秒。`
+                            : `数值未落在不跨门限的最小合格区间（请严格按 ${drill.formulaHint} 验算，严禁向下截断）。`
                         : '数值通过，但工程判断尚未正确；请点下方「开空白卷重测」重新独立作答。'}
                   </small>
                 )}
@@ -382,7 +448,10 @@ export function StudioProfile({
 
         <div className="flex-between flex-wrap" style={{ gap: '8px' }}>
           <small>
-            历史记录：A 组（{profile.retest.setA.submittedAt || '未提交'}）· B 组（{profile.retest.setB.submittedAt || '未提交'}）
+            历史记录：A 组（{profile.retest.setA.bestPass?.submittedAt || profile.retest.setA.submittedAt || profile.retest.setA.history?.submittedAt || '未提交'}
+            {profile.retest.setA.isDraft && (profile.retest.setA.bestPass || profile.retest.setA.history) ? ' · 草稿未交' : ''}）· B 组（
+            {profile.retest.setB.bestPass?.submittedAt || profile.retest.setB.submittedAt || profile.retest.setB.history?.submittedAt || '未提交'}
+            {profile.retest.setB.isDraft && (profile.retest.setB.bestPass || profile.retest.setB.history) ? ' · 草稿未交' : ''}）
             {profile.retest.dayGap !== null ? ` · 间隔 ${profile.retest.dayGap} 天` : ''}
           </small>
           <div className="flex-row flex-wrap" style={{ gap: '6px' }}>
@@ -401,12 +470,14 @@ export function StudioProfile({
               type="button"
               className="btn btn-sm btn-primary"
               data-testid="retest-submit-btn"
-              disabled={!saveRetest || Boolean(currentSetStatus.submittedAt)}
+              disabled={!saveRetest || Boolean(currentSetStatus.submittedAt) || currentSetStatus.isBlank}
               onClick={() => saveRetest && saveRetest(submitRetestSet(retestRaw, activeRetestSet, today))}
             >
               {currentSetStatus.submittedAt
                 ? `参数组 ${activeRetestSet} 已提交（请开空白卷重测）`
-                : `核对参数组 ${activeRetestSet} 计算与结论`}
+                : currentSetStatus.isBlank
+                  ? `请先作答后再提交（空卷不可提交）`
+                  : `核对参数组 ${activeRetestSet} 计算与结论`}
             </button>
           </div>
         </div>

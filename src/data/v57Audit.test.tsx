@@ -9,8 +9,18 @@ import { CircuitBlocksView } from '../components/CircuitBlocksView';
 import { CircuitBlockDiagram } from '../components/diagrams/CircuitBlockDiagrams';
 import { ColdStartIncidentLab } from '../components/ColdStartIncidentLab';
 import { EngineerStudio } from '../components/EngineerStudio';
+import { StudioProfile } from '../components/StudioProfile';
 import { COLD_VARIANTS, parseColdCase } from './coldStartIncident';
-import { RETEST_DRILLS, evaluateRetestDrills, startFreshRetestSet, submitRetestSet, updateRetestAnswer, updateRetestVerdict } from './retestDrills';
+import {
+  RETEST_DRILLS,
+  discardRetestDraft,
+  evaluateRetestDrills,
+  restoreRetestBestPass,
+  startFreshRetestSet,
+  submitRetestSet,
+  updateRetestAnswer,
+  updateRetestVerdict,
+} from './retestDrills';
 import { computeMasteryProfile } from './masteryProfile';
 import { PROJECTS } from './projects';
 import { analyzeScope, parseScopeCsv } from './scopeCsv';
@@ -576,5 +586,174 @@ describe('v57 Codex Audit Remediation Verification', () => {
     expect(oringText).not.toMatch(/LM74700[^。]*?\+\s*背靠背/);
     expect(oringText).toContain('单颗');
     expect(oringText).toContain('证据不足');
+  });
+
+  it('v60: enforces exact ADC settling values, channel-bound cold-start cursors, and separated retest history/drafts', () => {
+    // 1. Exact ADC settling scoring (Set A: 901.1 or 902 ONLY; Set B: integer 932 ONLY)
+    const d0 = '2026-12-15';
+    const d7 = '2026-12-22';
+
+    const makeFullSet = (raw: string[], sid: 'A' | 'B', adcVal: string, day: string) => {
+      let next = startFreshRetestSet(raw, sid);
+      const base = sid === 'A' ? ['0.505', '3.296', '87.6', adcVal] : ['0.460', '4.984', '141.25', adcVal];
+      base.forEach((v, i) => {
+        next = updateRetestAnswer(next, sid, i, v);
+        next = updateRetestVerdict(next, sid, i, RETEST_DRILLS[i].sets[sid].expectedVerdict);
+      });
+      return submitRetestSet(next, sid, day);
+    };
+
+    for (const [val, expectedOk] of [
+      ['890', false],
+      ['901', false],
+      ['901.1', true],
+      ['901.5', false],
+      ['902', true],
+      ['902.2', false],
+      ['905', false],
+    ] as const) {
+      const rawA = makeFullSet([], 'A', val, d0);
+      const res = evaluateRetestDrills(rawA, d0);
+      expect(res.setA.results[3], `Set A ADC ${val}`).toBe(expectedOk);
+      expect(res.setA.strictWithVerdictsPassed, `Set A strict ${val}`).toBe(expectedOk);
+    }
+
+    const passedA = makeFullSet([], 'A', '901.1', d0);
+    for (const [val, expectedOk] of [
+      ['931.7', false],
+      ['931.8', false],
+      ['932', true],
+      ['932.1', false],
+      ['932.0', false],
+      ['933', false],
+    ] as const) {
+      const rawAB = makeFullSet(passedA, 'B', val, d7);
+      const res = evaluateRetestDrills(rawAB, d7);
+      expect(res.setB.results[3], `Set B ADC ${val}`).toBe(expectedOk);
+      expect(res.spacedMastered, `Set B spacedMastered ${val}`).toBe(expectedOk);
+    }
+
+    // 2. Every cold-start cursor must be bound to an existing trace channel and match its exact sample point
+    for (const variant of Object.values(COLD_VARIANTS)) {
+      for (const probe of variant.probes) {
+        if (!probe.trace || !probe.cursors) continue;
+        for (const cur of probe.cursors) {
+          const ch = probe.trace.channels.find((c) => c.label === cur.channel);
+          expect(ch, `${variant.id}.${probe.id} cursor channel "${cur.channel}"`).toBeTruthy();
+          const pt = ch!.points.find(([t]) => t === cur.tUs);
+          expect(pt, `${variant.id}.${probe.id} sample at t=${cur.tUs}`).toBeTruthy();
+          expect(cur.valueV, `${variant.id}.${probe.id} ${cur.channel} @ t=${cur.tUs}`).toBe(pt![1]);
+        }
+      }
+      const overlay = variant.probes.find((p) => p.id === 'reset')!;
+      const voutCur = overlay.cursors!.find((c) => c.channel === 'V_OUT')!;
+      const resetHighCur = overlay.cursors!.find((c) => c.channel === 'RESET_N' && c.tUs === voutCur.tUs)!;
+      expect(voutCur.valueV).toBe(variant.id === 'A' ? 2.75 : 2.88);
+      expect(resetHighCur.valueV).toBe(3.3);
+    }
+
+    // 3. Separated committed history vs active draft + blank submit rejection + failed retry separation
+    const completed = makeFullSet(passedA, 'B', '932', d7);
+    expect(evaluateRetestDrills(completed, d7).spacedMastered).toBe(true);
+
+    // Unsubmitted filled draft on a brand-new user MUST NOT count as a score
+    let unsubmittedOnly: string[] = [];
+    ['0.505', '3.296', '87.6', '901.1'].forEach((v, i) => {
+      unsubmittedOnly = updateRetestAnswer(unsubmittedOnly, 'A', i, v);
+      unsubmittedOnly = updateRetestVerdict(unsubmittedOnly, 'A', i, RETEST_DRILLS[i].sets.A.expectedVerdict);
+    });
+    expect(evaluateRetestDrills(unsubmittedOnly, d0).passedSets).toBe(0);
+    expect(evaluateRetestDrills(unsubmittedOnly, d0).setA.passed).toBe(false);
+
+    // Opening blank draft on already-passed B preserves spacedMastered across reload, set switch & JSON backup
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    let latest: string[] = completed;
+
+    function ProfileHarness({ initial }: { initial: string[] }) {
+      const [raw, setRaw] = useState(initial);
+      latest = raw;
+      const p = createDefaultProgress();
+      p.labResponses = { [studioKey('retest')]: raw };
+      return (
+        <StudioProfile
+          progress={p}
+          srsRaw={[]}
+          saveSrs={() => {}}
+          retestRaw={raw}
+          saveRetest={setRaw}
+          goTab={() => {}}
+          openLab={() => {}}
+          openQuiz={() => {}}
+        />
+      );
+    }
+
+    const byId = (id: string) => host.querySelector(`[data-testid="${id}"]`) as HTMLElement | null;
+    try {
+      act(() => root.render(<ProfileHarness initial={completed} key="init" />));
+      act(() => byId('retest-set-B')!.click());
+      expect(byId('retest-spaced-badge')!.textContent).toContain('隔周复测综合达标（间隔 7 天）');
+
+      // Open blank draft on B
+      act(() => byId('retest-fresh-btn')!.click());
+      expect(evaluateRetestDrills(latest, d7).setB.submittedAt).toBe('');
+      expect(evaluateRetestDrills(latest, d7).spacedMastered).toBe(true);
+      expect(byId('retest-spaced-badge')!.textContent).toContain('隔周复测综合达标（间隔 7 天）');
+      expect(byId('retest-draft-banner')).toBeTruthy();
+
+      // Blank sheet submit button is disabled and programmatic submit refuses blank sheet
+      expect((byId('retest-submit-btn') as HTMLButtonElement).disabled).toBe(true);
+      expect(submitRetestSet(latest, 'B', d7)).toEqual(latest);
+      act(() => byId('retest-submit-btn')!.click());
+      expect(evaluateRetestDrills(latest, d7).setB.submittedAt).toBe('');
+      expect((byId('retest-input-B-0') as HTMLInputElement).disabled).toBe(false);
+
+      // Switch to A and back to B, remount (reload), and round-trip JSON backup
+      act(() => byId('retest-set-A')!.click());
+      act(() => byId('retest-set-B')!.click());
+      const draftSnapshot = latest.slice();
+      act(() => root.render(<ProfileHarness initial={draftSnapshot} key="reloaded" />));
+      act(() => byId('retest-set-B')!.click());
+      expect(byId('retest-spaced-badge')!.textContent).toContain('隔周复测综合达标（间隔 7 天）');
+
+      const prog = createDefaultProgress();
+      prog.labResponses = { [studioKey('retest')]: draftSnapshot };
+      const restored = parseProgressBackup(exportProgressJson(prog));
+      expect(restored.ok).toBe(true);
+      if (restored.ok) {
+        const restoredRaw = restored.data.labResponses![studioKey('retest')];
+        const ev = evaluateRetestDrills(restoredRaw, d7);
+        expect(ev.spacedMastered).toBe(true);
+        expect(ev.dayGap).toBe(7);
+        expect(ev.setB.bestPass?.submittedAt).toBe(d7);
+        // Discard draft recovers the original committed B record cleanly
+        const discarded = discardRetestDraft(restoredRaw, 'B');
+        expect(evaluateRetestDrills(discarded, d7).setB.submittedAt).toBe(d7);
+        expect(evaluateRetestDrills(discarded, d7).setB.strictWithVerdictsPassed).toBe(true);
+      }
+
+      // Discard draft via UI button restores original read-only B submission
+      act(() => byId('retest-discard-btn')!.click());
+      expect(evaluateRetestDrills(latest, d7).setB.submittedAt).toBe(d7);
+      expect((byId('retest-input-B-0') as HTMLInputElement).disabled).toBe(true);
+
+      // Submitting a failed retry keeps historical pass separate and displays both clearly
+      const failedRetry = makeFullSet(completed, 'B', '931.8', '2026-12-23');
+      const failedEval = evaluateRetestDrills(failedRetry, '2026-12-23');
+      expect(failedEval.setB.passed).toBe(false);
+      expect(failedEval.setB.bestPass?.strictWithVerdictsPassed).toBe(true);
+      expect(failedEval.setB.bestPass?.submittedAt).toBe(d7);
+      expect(failedEval.spacedMastered).toBe(true);
+      act(() => root.render(<ProfileHarness initial={failedRetry} key="failedRetry" />));
+      act(() => byId('retest-set-B')!.click());
+      expect(byId('retest-failed-retry-banner')).toBeTruthy();
+      const restoredBest = restoreRetestBestPass(failedRetry, 'B');
+      expect(evaluateRetestDrills(restoredBest, '2026-12-23').setB.strictWithVerdictsPassed).toBe(true);
+    } finally {
+      act(() => root.unmount());
+      host.remove();
+    }
   });
 });
