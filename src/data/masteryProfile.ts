@@ -23,6 +23,8 @@ import { computeDesignReview } from './designReview';
 import { DEFENSE_PROBES, defenseLabels, defenseProbesState, defenseRound } from './defense';
 import { WAVE_SCENES, waveState, waveSummary } from './studioWave';
 import { verifiedFault } from './faultRecheck';
+import { parseColdCase } from './coldStartIncident';
+import { evaluateRetestDrills } from './retestDrills';
 import { masteryKey, retryKey } from '../utils/independentProgress';
 
 export const SRS_INTERVALS = [1, 3, 7, 15, 30] as const;
@@ -38,8 +40,23 @@ export interface SrsEntry {
 export interface RadarAxis {
   id: string;
   label: string;
-  score: number; // 0..100
+  score: number; // 0..100 overall standing progress
+  readingPct: number; // 0..100 passive reading coverage
+  verifiedPct: number; // 0..100 objective verified engineering evidence
+  evidenceTag: string;
   detail: string;
+}
+
+export interface EvidenceLayer {
+  id: 'read' | 'calc' | 'debug' | 'measured' | 'reviewed';
+  tier: string;
+  title: string;
+  count: number;
+  total: number;
+  pct: number;
+  status: '未启动' | '进行中' | '已达标';
+  summary: string;
+  note: string;
 }
 
 export interface WeakItem {
@@ -256,6 +273,8 @@ export function computeMasteryProfile(progress: UserProgress, today = todayDay()
     measureDate:scopeHistory(getStudio('scope')).declared[0]?.date??'', reviewDate:review.submittedAt,
   });
   const incidents = incidentStatus(getStudio('incident'), true);
+  const coldCase = parseColdCase(getStudio('cold-case'));
+  const retest = evaluateRetestDrills(getStudio('retest'), today);
   const defenseId = designB.passed ? 'defense' : 'demo';
   const defRounds = defenseLabels.map((_, idx) => defenseRound(getStudio('B'), getStudio(defenseId), idx));
   const defProbes = defRounds.map((round, idx) => defenseProbesState(getStudio('probe'), idx, round));
@@ -280,42 +299,125 @@ export function computeMasteryProfile(progress: UserProgress, today = todayDay()
   const cadenceLabIds = ['isolation', 'footprint', 'eco'];
   const cadenceLabDone = cadenceLabIds.filter(id => labStatus[id] === 'guided').length;
 
+  const axisTag = (readingPct: number, verifiedPct: number) =>
+    verifiedPct >= 75
+      ? `已实证 ${verifiedPct}%`
+      : verifiedPct > 0
+        ? `部分实证 ${verifiedPct}%`
+        : readingPct > 0
+          ? '仅阅读 · 0 实证'
+          : '未开始';
+
+  const s0Done = s0Lessons.filter(l => completedLessons.has(l.id)).length;
+  const analogReadDone = analogCircuits.filter(c => masteredCircuits.has(c.id)).length;
+  const analogReadPct = pct(s0Done + analogReadDone, s0Lessons.length + analogCircuits.length);
+  const analogVerPct = pct(masteredPartCount * 2 + (passedScenes.has('afe-step') ? 2 : 0), partItems.length * 2 + 2);
+
+  const powerReadDone = powerCircuits.filter(c => masteredCircuits.has(c.id)).length;
+  const powerReadPct = pct(powerReadDone, powerCircuits.length);
+  const powerVerPct = pct(
+    (labStatus['budget'] === 'guided' ? 2 : 0) + powerWaves * 1.5 + (passedRounds[1] ? 2 : 0),
+    7
+  );
+
+  const embReadDone = embCircuits.filter(c => masteredCircuits.has(c.id)).length;
+  const embReadPct = pct(embReadDone, embCircuits.length);
+  const embVerPct = pct(
+    (labStatus['fpga'] === 'guided' ? 2 : 0) +
+      (labStatus['fault-eco'] === 'guided' ? 2 : 0) +
+      (incidents.busPassed ? 3 : 0),
+    7
+  );
+
+  const hsReadDone =
+    hsLessons.filter(l => completedLessons.has(l.id)).length +
+    Number(masteredSeniors.has('sr-highspeed-ddr-serdes')) +
+    Number(masteredSeniors.has('sr-pdn-thermal'));
+  const hsReadPct = pct(hsReadDone, hsLessons.length + 2);
+  const hsVerPct = pct(
+    (passedScenes.has('txline-term') ? 3 : 0) + Math.min(3, Math.floor((l3Done / Math.max(1, l3Checks.length)) * 3)),
+    6
+  );
+
+  const cadReadDone = cadenceLessons.filter(l => completedLessons.has(l.id)).length;
+  const cadReadPct = pct(cadReadDone, cadenceLessons.length);
+  const cadVerPct = pct(
+    cadenceLabDone * 3 +
+      (product.passed ? 3 : 0) +
+      (board.complete && !mismatch ? 3 : 0) +
+      (board.verifiedPass ? 4 : 0),
+    19
+  );
+
+  const emcReadDone = emcTopics.filter(t => masteredSeniors.has(t.id)).length;
+  const emcReadPct = pct(emcReadDone, emcTopics.length);
+  const emcVerScore = (passedRounds[2] ? 4 : 0) + (passedRounds[3] ? 5 : 0) + (board.verifiedPass ? 5 : 0);
+  const emcVerPct = pct(emcVerScore, 14);
+
+  const debugScore = pct(
+    wave.passed * 2 +
+      passedFaults * 2 +
+      passedDiff * 2 +
+      (incidents.complete ? 6 : 0) +
+      (coldCase.anySimulatedPassed ? 3 : 0) +
+      (scope.passed ? 3 : 0) +
+      faults.passed,
+    WAVE_SCENES.length * 2 + PROJECT_FAULT_CASES.length * 2 + DIFFERENTIAL.length * 2 + 12 + faults.total
+  );
+
+  const reviewScore = pct(
+    (designA.passed ? 2 : 0) +
+      (tradeoff.passed ? 3 : 0) +
+      (designB.passed ? 3 : 0) +
+      strictDefPassed * 2 +
+      passedExams * 2 +
+      (board.verifiedPass ? 3 : 0) +
+      (review.verdict === 'approved_pvt' ? 3 : review.formPassed ? 1 : 0),
+    2 + 3 + 3 + 8 + DESIGN_EXAMS.length * 2 + 6
+  );
+
   const radar: RadarAxis[] = [
     {
       id: 'analog',
       label: '模拟与器件底层',
       score: pct(
-        masteredPartCount * 2 +
-          s0Lessons.filter(l => completedLessons.has(l.id)).length +
-          analogCircuits.filter(c => masteredCircuits.has(c.id)).length +
-          (passedScenes.has('afe-step') ? 2 : 0),
+        masteredPartCount * 2 + s0Done + analogReadDone + (passedScenes.has('afe-step') ? 2 : 0),
         partItems.length * 2 + s0Lessons.length + analogCircuits.length + 2
       ),
-      detail: `器件吃透 ${masteredPartCount}/${partItems.length} · 阶段0 ${s0Lessons.filter(l => completedLessons.has(l.id)).length}/${s0Lessons.length} · W1 ${passedScenes.has('afe-step') ? '通过' : '待练'}`,
+      readingPct: analogReadPct,
+      verifiedPct: analogVerPct,
+      evidenceTag: axisTag(analogReadPct, analogVerPct),
+      detail: `器件吃透 ${masteredPartCount}/${partItems.length} · 阶段0 ${s0Done}/${s0Lessons.length} · W1 ${passedScenes.has('afe-step') ? '通过' : '待练'}`,
     },
     {
       id: 'power',
       label: '电源与保护设计',
       score: pct(
-        powerCircuits.filter(c => masteredCircuits.has(c.id)).length +
+        powerReadDone +
           (labStatus['budget'] === 'guided' ? 2 : 0) +
-          (powerWaves * 1.5) +
+          powerWaves * 1.5 +
           (passedRounds[1] ? 2 : 0),
         powerCircuits.length + 7
       ),
-      detail: `电源电路 ${powerCircuits.filter(c => masteredCircuits.has(c.id)).length}/${powerCircuits.length} · PMOS/Buck 波形 ${powerWaves}/2`,
+      readingPct: powerReadPct,
+      verifiedPct: powerVerPct,
+      evidenceTag: axisTag(powerReadPct, powerVerPct),
+      detail: `电源电路 ${powerReadDone}/${powerCircuits.length} · PMOS/Buck 波形 ${powerWaves}/2`,
     },
     {
       id: 'embedded',
       label: '嵌入式与接口',
       score: pct(
-        embCircuits.filter(c => masteredCircuits.has(c.id)).length +
+        embReadDone +
           (labStatus['fpga'] === 'guided' ? 2 : 0) +
           (labStatus['fault-eco'] === 'guided' ? 2 : 0) +
           (incidents.busPassed ? 3 : 0),
         embCircuits.length + 7
       ),
-      detail: `MCU/总线电路 ${embCircuits.filter(c => masteredCircuits.has(c.id)).length}/${embCircuits.length} · 总线与启动排障`,
+      readingPct: embReadPct,
+      verifiedPct: embVerPct,
+      evidenceTag: axisTag(embReadPct, embVerPct),
+      detail: `MCU/总线电路 ${embReadDone}/${embCircuits.length} · 总线与启动排障`,
     },
     {
       id: 'highspeed',
@@ -328,58 +430,160 @@ export function computeMasteryProfile(progress: UserProgress, today = todayDay()
           Math.min(3, Math.floor((l3Done / Math.max(1, l3Checks.length)) * 3)),
         hsLessons.length * 2 + 12
       ),
+      readingPct: hsReadPct,
+      verifiedPct: hsVerPct,
+      evidenceTag: axisTag(hsReadPct, hsVerPct),
       detail: `高速课 ${hsLessons.filter(l => completedLessons.has(l.id)).length}/${hsLessons.length} · Level 3 ${l3Done}/${l3Checks.length} · W4 ${passedScenes.has('txline-term') ? '通过' : '待练'}`,
     },
     {
       id: 'cadence',
       label: 'Cadence 工程设计',
       score: pct(
-        cadenceLessons.filter(l => completedLessons.has(l.id)).length +
+        cadReadDone +
           cadenceLabDone * 3 +
           (product.passed ? 3 : 0) +
           (board.complete && !mismatch ? 3 : 0) +
           (board.verifiedPass ? 4 : 0),
         cadenceLessons.length + 19
       ),
+      readingPct: cadReadPct,
+      verifiedPct: cadVerPct,
+      evidenceTag: axisTag(cadReadPct, cadVerPct),
       detail: `建库/审图/ECO ${cadenceLabDone}/3 · 整板 ${product.score}/5 · 板卡验收 ${board.stageLabel}`,
     },
     {
       id: 'emc',
       label: 'EMC 与可靠性',
-      score: pct(
-        emcTopics.filter(t => masteredSeniors.has(t.id)).length * 3 +
-          (passedRounds[2] ? 2 : 0) +
-          (passedRounds[3] ? 3 : 0) +
-          (board.verifiedPass ? 3 : 0),
-        emcTopics.length * 3 + 8
-      ),
-      detail: `高级专题 ${emcTopics.filter(t => masteredSeniors.has(t.id)).length}/${emcTopics.length} · 可靠性追问 ${(passedRounds[2] ? 1 : 0) + (passedRounds[3] ? 1 : 0)}/2`,
+      // Rebalanced (v57): passive reading topics carry max 3/17 (18%), never inflating to 53% without verified reliability proofs.
+      score: pct(emcReadDone + emcVerScore, emcTopics.length + 14),
+      readingPct: emcReadPct,
+      verifiedPct: emcVerPct,
+      evidenceTag: axisTag(emcReadPct, emcVerPct),
+      detail: `专题已读 ${emcReadDone}/${emcTopics.length}（仅阅读输入） · 可靠性追问 ${(passedRounds[2] ? 1 : 0) + (passedRounds[3] ? 1 : 0)}/2 · 板卡复验 ${board.verifiedPass ? '通过' : '待实证'}`,
     },
     {
       id: 'debug',
       label: '波形调试与排障',
-      score: pct(
-        wave.passed * 2 + passedFaults * 2 + passedDiff * 2 + (incidents.complete ? 6 : 0) + (scope.passed ? 3 : 0) + faults.passed,
-        WAVE_SCENES.length * 2 + PROJECT_FAULT_CASES.length * 2 + DIFFERENTIAL.length * 2 + 9 + faults.total
-      ),
-      detail: `波形 ${wave.passed}/${WAVE_SCENES.length} · 盲测 ${faults.passed}/${faults.total} · 示波器实测 ${scope.passed ? '通过' : '待闭环'} · 排故 ${passedFaults}/${PROJECT_FAULT_CASES.length}`,
+      score: debugScore,
+      readingPct: 0,
+      verifiedPct: debugScore,
+      evidenceTag: axisTag(0, debugScore),
+      detail: `波形 ${wave.passed}/${WAVE_SCENES.length} · 低温综合排障 ${coldCase.passedVariants.length}/2 · 盲测 ${faults.passed}/${faults.total} · 示波器实测 ${scope.passed ? '通过' : '待闭环'}`,
     },
     {
       id: 'review',
       label: '研发评审与量产',
-      score: pct(
-        (designA.passed ? 2 : 0) +
-          (tradeoff.passed ? 3 : 0) +
-          (designB.passed ? 3 : 0) +
-          strictDefPassed * 2 +
-          passedExams * 2 +
-          (board.verifiedPass ? 3 : 0) +
-          (review.verdict === 'approved_pvt' ? 3 : review.formPassed ? 1 : 0),
-        2 + 3 + 3 + 8 + DESIGN_EXAMS.length * 2 + 6
-      ),
+      score: reviewScore,
+      readingPct: 0,
+      verifiedPct: reviewScore,
+      evidenceTag: axisTag(0, reviewScore),
       detail: `评审 ${review.verdictMeta.label.split(' · ')[0]} · 严格答辩 ${strictDefPassed}/4 · 闭卷 ${passedExams}/${DESIGN_EXAMS.length}`,
     },
   ];
+
+  // Five-Tier Evidence Ladder (v57): strictly separates passive reading from calculation, debugging, real-board measurement, and formal review.
+  const layerStatus = (count: number, total: number): EvidenceLayer['status'] =>
+    count <= 0 ? '未启动' : count >= total ? '已达标' : '进行中';
+
+  const readCount = completedLessons.size + masteredCircuits.size + masteredSeniors.size;
+  const readTotal = LESSONS.length + CIRCUIT_BLOCKS.length + SENIOR_TOPICS.length;
+
+  const calcCount =
+    (masteredPartCount >= partItems.length ? 1 : 0) +
+    (wave.passed === WAVE_SCENES.length ? 1 : 0) +
+    (designA.passed ? 1 : 0) +
+    (tradeoff.passed && designB.passed ? 1 : 0) +
+    (selection.passed ? 1 : 0) +
+    retest.passedSets;
+  const calcTotal = 7;
+
+  const debugCount =
+    (incidents.complete ? 1 : 0) +
+    (coldCase.anySimulatedPassed ? 1 : 0) +
+    (faults.passed === faults.total ? 1 : 0) +
+    (passedFaults > 0 ? 1 : 0);
+  const debugTotal = 4;
+
+  // Real-board measurement layer: simulation-only cold-start training NEVER credits this layer!
+  const measuredCount = (scope.passed ? 1 : 0) + (board.verifiedPass ? 1 : 0);
+  const measuredTotal = 2;
+
+  const reviewedCount =
+    (review.verdict === 'approved_pvt' ? 1 : 0) +
+    (strictDefPassed === 4 ? 1 : 0) +
+    (delivery.complete ? 1 : 0);
+  const reviewedTotal = 3;
+
+  const evidenceLayers: EvidenceLayer[] = [
+    {
+      id: 'read',
+      tier: 'L1 · 已阅读',
+      title: '知识输入（课时 / 50 图 / 专题）',
+      count: readCount,
+      total: readTotal,
+      pct: pct(readCount, readTotal),
+      status: layerStatus(readCount, readTotal),
+      summary: `课时 ${completedLessons.size}/${LESSONS.length} · 基础图 ${masteredCircuits.size}/${CIRCUIT_BLOCKS.length} · 专题 ${masteredSeniors.size}/${SENIOR_TOPICS.length}`,
+      note: '仅记录阅读与打卡覆盖，绝不单独推高实证能力等级。',
+    },
+    {
+      id: 'calc',
+      tier: 'L2 · 能独立算',
+      title: '定量核算与隔周换参复测',
+      count: calcCount,
+      total: calcTotal,
+      pct: pct(calcCount, calcTotal),
+      status: layerStatus(calcCount, calcTotal),
+      summary: `波形 ${wave.passed}/${WAVE_SCENES.length} · Rev A/B ${Number(designA.passed) + Number(tradeoff.passed && designB.passed)}/2 · 换参复测 ${retest.passedSets}/2 组`,
+      note: '须通过不同参数组复测，区分死记原答案与掌握推导方法。',
+    },
+    {
+      id: 'debug',
+      tier: 'L3 · 能排故',
+      title: '盲测证伪与多轮故障隔离',
+      count: debugCount,
+      total: debugTotal,
+      pct: pct(debugCount, debugTotal),
+      status: layerStatus(debugCount, debugTotal),
+      summary: `低温综合排障 ${coldCase.passedVariants.length}/2 变体 · 专项排障 ${incidents.complete ? '通过' : '待完成'} · 盲测 ${faults.passed}/${faults.total}`,
+      note: '模拟排障通过仅计入本层，证明能用数据排除竞争假设。',
+    },
+    {
+      id: 'measured',
+      tier: 'L4 · 已实测',
+      title: '真板示波器与同版板卡验证',
+      count: measuredCount,
+      total: measuredTotal,
+      pct: pct(measuredCount, measuredTotal),
+      status: layerStatus(measuredCount, measuredTotal),
+      summary: `示波器 CSV ${scope.passed ? '已通过' : '待实测'} · 同版板卡复验 ${board.verifiedPass ? '已通过' : '待完成'} · 低温箱实板：待完成`,
+      note: '只有导入真实测量波形与同版网表/DRC 才推进本层；纯仿真不计入。',
+    },
+    {
+      id: 'reviewed',
+      tier: 'L5 · 有复核记录',
+      title: '综合评审、严格答辩与项目归档',
+      count: reviewedCount,
+      total: reviewedTotal,
+      pct: pct(reviewedCount, reviewedTotal),
+      status: layerStatus(reviewedCount, reviewedTotal),
+      summary: `设计评审 ${review.verdict === 'approved_pvt' ? '放行' : '未放行'} · 严格答辩 ${strictDefPassed}/4 · 整板交付 ${delivery.count}/6`,
+      note: '形成可追溯的改版证据链、风险边界与回退条件。',
+    },
+  ];
+
+  const evidenceLevelLabel =
+    reviewedCount === reviewedTotal
+      ? 'L5 · 有完整复核记录'
+      : measuredCount > 0
+        ? 'L4 · 已建立实板实测证据'
+        : debugCount > 0
+          ? 'L3 · 已验证排故证伪（实板待测）'
+          : calcCount > 0
+            ? 'L2 · 已验证独立计算（排故/实板待补）'
+            : readCount > 0
+              ? 'L1 · 仅阅读输入（尚未建立实证）'
+              : 'L0 · 尚未建立能力证据';
 
   // Weak Parts & Knowledge Gaps Ranking
   const weakItems: WeakItem[] = [];
@@ -607,6 +811,12 @@ export function computeMasteryProfile(progress: UserProgress, today = todayDay()
       tab: 'incident' as const,
     },
     {
+      name: '低温换料启动重启综合排障（COLD-2026）',
+      status: coldCase.summary,
+      done: coldCase.anySimulatedPassed,
+      tab: 'incident' as const,
+    },
+    {
       name: '四轮严格技术追问答辩档案',
       status: `严格全过 ${strictDefPassed} / 4 轮`,
       done: strictDefPassed === 4,
@@ -615,13 +825,19 @@ export function computeMasteryProfile(progress: UserProgress, today = todayDay()
   ];
 
   const overallReadiness = Math.round(radar.reduce((s, r) => s + r.score, 0) / radar.length);
+  const verifiedReadiness = Math.round(radar.reduce((s, r) => s + r.verifiedPct, 0) / radar.length);
 
   return {
     radar,
+    evidenceLayers,
+    evidenceLevelLabel,
+    coldCase,
+    retest,
     selection, faults, delivery, board,
     defense: { defenseId, rounds: defRounds, probeStates: defProbes, passedRounds },
     nextWave: Math.max(0, waveStates.findIndex(s => !s.passed)),
     overallReadiness,
+    verifiedReadiness,
     weakItems,
     errorPatterns,
     srsEntries,

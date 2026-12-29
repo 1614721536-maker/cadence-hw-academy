@@ -135,7 +135,8 @@ export const BUS_AND_INTERFACE_CIRCUITS: CircuitBlock[] = [
     howItWorks: [
       '① 隐性态（逻辑 1）：收发器不驱动总线，CANH ≈ CANL ≈ 2.5V（压差 ≈ 0V）；显性态（逻辑 0）：驱动 CANH ≈ 3.5V、CANL ≈ 1.5V（压差 ≈ 2.0V）。',
       '② 分裂终端（60Ω + 60Ω + 4.7nF）：对有用的差模信号（CANH/CANL 反相变化），中点电位恒定在 2.5V，总终端阻抗依然是 60 + 60 = 120Ω；但对同相共模 EMI 干扰，中点 4.7nF 电容将其直接泄放到 GND，EMI 发射直降 10~15dB！',
-      '③ 共模扼流圈（CMC，如 51µH/100µH）：对差模 CAN 信号呈现极低阻抗畅通无阻，对共模高频噪声呈现上千欧姆高阻直接挡在板外！',
+      '③ 共模扼流圈（CMC，如 51µH/100µH）：对差模 CAN 信号呈现极低阻抗畅通无阻，对共模高频噪声呈现上千欧姆高阻直接挡在板外；D1（PESD1CAN SOT-23）三脚明确为 Pin1→CAN_H、Pin2→CAN_L、Pin3→GND，内部两只独立双向 TVS 分别钳位两条线对地瞬态。',
+      '④ 理解自检（必须能画出两种故障等效电路）：(a) 仅 C_SPLIT 开路——直流 CANH-CANL 仍为 60.4+60.4=120.8Ω（万用表查不出来），低速短线可通信但高频共模泄放中断、Math(CANH+CANL)/2 出现切换尖峰且 EMI 恶化；(b) 去掉整个终端（R1/R2/C_SPLIT 全拆）——失去 120Ω 特征阻抗匹配，高速振铃反射错帧且显性切回隐性时总线寄生电容缺少低阻放电通路，隐性边沿严重拖尾。',
     ],
     formulas: [
       {
@@ -145,16 +146,17 @@ export const BUS_AND_INTERFACE_CIRCUITS: CircuitBlock[] = [
       },
     ],
     designSpecs: [
-      'CAN-FD（2~5Mbps）对总线上并联的 ESD 结电容非常敏感，必须选用专用低电容 CAN ESD（如 PESD1CAN，Cj < 17pF，支持 -24V/+24V 防电源搭铁短路）。',
+      'CAN-FD（2~5Mbps）对总线上并联的 ESD 结电容非常敏感，必须选用专用低电容 CAN ESD（如 Nexperia PESD1CAN，SOT-23：Pin1 接 CANH、Pin2 接 CANL、Pin3 接 GND，Cj < 17pF，支持 -24V/+24V 错接容限）。',
       '收发器供电注意区分：经典 TJA1051T/3 支持 5V 主供电 + 3.3V VIO 逻辑直连 3.3V MCU；若纯 3.3V 系统可选 SN65HVD230 / TJA1051T/E 家族。',
     ],
     keyParts: [
       { part: 'U1 (CAN 收发器)', value: 'TJA1051T/3 (5V+3.3V VIO) 或 SN65HVD230 (纯3.3V)', role: 'TTL 逻辑与 CAN 差分电平转换' },
       { part: 'R1 / R2 / C_SPLIT', value: '60.4Ω 1% × 2 + 4.7nF/50V C0G', role: '标准 120Ω 分裂终端匹配与共模噪声泄放' },
       { part: 'L_CMC (共模扼流圈)', value: 'ACT45B-510 (51µH CAN 专用共模电感)', role: '抑制外部共模干扰进入板内并降低辐射 EMI' },
-      { part: 'D1 (CAN 专用 ESD)', value: 'PESD1CAN / NUP2105L (SOT-23)', role: '扛 ±30kV ESD 并兼容 24V 错接防烧' },
+      { part: 'D1 (CAN 专用 ESD)', value: 'PESD1CAN / NUP2105L (SOT-23: 1-CANH / 2-CANL / 3-GND)', role: '按 Nexperia 手册第 7 页三端接法，两只独立双向 TVS 分别钳位 CANH/CANL 对地 ESD 并兼容 24V 错接' },
     ],
     ifWrong: [
+      '仅 C_SPLIT 开路 vs 去掉整个终端混淆：前者断电仍测得 120Ω、低速能通但共模 EMI 恶化；后者单端断电高阻、显性转隐性边沿拖尾且高速反射错帧！',
       '把 3.3V MCU 的 CAN_RX 直接连到没有 VIO 脚的纯 5V 收发器（如旧款 TJA1050）：5V 信号直接灌进不耐 5V 的 MCU 引脚导致损伤。',
       '用两颗普通独立电感代替共模扼流圈：差模信号也会被高感量拦住，波形严重畸变！',
     ],

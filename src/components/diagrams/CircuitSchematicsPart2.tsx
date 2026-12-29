@@ -570,19 +570,19 @@ export function renderCircuitSchematicPart2(blockId: string): React.ReactNode | 
         </svg>
       );
 
-    /* 24. CAN Bus Transceiver with Split Termination & Common-Mode Choke */
+    /* 24. CAN Bus Transceiver with Split Termination, CMC & 3-Pin SOT-23 PESD1CAN */
     case 'can-transceiver':
       return (
-        <svg viewBox="0 0 740 265" role="img" aria-label="CAN 总线收发器分裂终端与共模扼流圈原理图">
+        <svg viewBox="0 0 760 295" role="img" aria-label="CAN 总线收发器分裂终端、共模扼流圈与三端 PESD1CAN 防护原理图">
           <rect x={36} y={64} width={160} height={124} rx={8} fill={PANEL} stroke={SIG} strokeWidth={1.8} />
           <text x={116} y={98} textAnchor="middle" fill={SIG} fontSize={11} fontFamily="var(--font-mono)" fontWeight={700}>U1 · TJA1051</text>
           <text x={116} y={118} textAnchor="middle" fill={MUTED} fontSize={9.5}>CAN 收发器 (TX/RX)</text>
           <text x={186} y={88} textAnchor="end" fill={PWR} fontSize={10} fontFamily="var(--font-mono)" fontWeight={700}>CANH</text>
           <text x={186} y={176} textAnchor="end" fill={SIG} fontSize={10} fontFamily="var(--font-mono)" fontWeight={700}>CANL</text>
 
-          {/* Lines to Split Termination */}
-          <line x1={196} y1={84} x2={644} y2={84} stroke={PWR} strokeWidth={2.2} />
-          <line x1={196} y1={172} x2={644} y2={172} stroke={SIG} strokeWidth={2.2} />
+          {/* Differential Bus Rails */}
+          <line x1={196} y1={84} x2={680} y2={84} stroke={PWR} strokeWidth={2.2} />
+          <line x1={196} y1={172} x2={680} y2={172} stroke={SIG} strokeWidth={2.2} />
 
           {/* True Split Termination: R1 (60.4Ω) + midpoint tap C_SPLIT (4.7nF) + R2 (60.4Ω) */}
           <Dot x={286} y={84} color={PWR} />
@@ -591,27 +591,57 @@ export function renderCircuitSchematicPart2(blockId: string): React.ReactNode | 
           <Dot x={286} y={128} color={GND_COL} />
           <ResV cx={286} cy={150} refDes="R2" val="60.4Ω" labelLeft={true} color={GND_COL} />
           <line x1={286} y1={128} x2={346} y2={128} stroke={GND_COL} strokeWidth={1.6} />
-          <line x1={346} y1={128} x2={346} y2={182} stroke={GND_COL} strokeWidth={1.6} />
-          <CapV cx={346} cy={198} refDes="C_SPLIT" val="4.7nF/50V" />
-          <line x1={346} y1={214} x2={346} y2={224} stroke={GND_COL} strokeWidth={1.6} />
-          <Gnd x={346} y={224} />
+          <line x1={346} y1={128} x2={346} y2={192} stroke={GND_COL} strokeWidth={1.6} />
+          <CapV cx={346} cy={208} refDes="C_SPLIT" val="4.7nF/50V" />
+          <line x1={346} y1={224} x2={346} y2={266} stroke={GND_COL} strokeWidth={1.6} />
+          <Gnd x={346} y={266} />
 
           {/* Common-Mode Choke */}
-          <rect x={428} y={70} width={104} height={116} rx={8} fill={ELEV} stroke={PWR} strokeWidth={1.6} />
-          <text x={480} y={118} textAnchor="middle" fill={PWR} fontSize={10.5} fontFamily="var(--font-mono)" fontWeight={700}>L_CMC</text>
-          <text x={480} y={136} textAnchor="middle" fill={WIRE} fontSize={9.5}>共模扼流圈</text>
-          <text x={480} y={154} textAnchor="middle" fill={MUTED} fontSize={9}>51µH (滤共模EMI)</text>
+          <g data-schematic-part="L_CMC">
+            <rect x={422} y={70} width={104} height={116} rx={8} fill={ELEV} stroke={PWR} strokeWidth={1.6} />
+            <text x={474} y={118} textAnchor="middle" fill={PWR} fontSize={10.5} fontFamily="var(--font-mono)" fontWeight={700}>L_CMC</text>
+            <text x={474} y={136} textAnchor="middle" fill={WIRE} fontSize={9.5}>共模扼流圈</text>
+            <text x={474} y={154} textAnchor="middle" fill={MUTED} fontSize={9}>51µH (滤共模EMI)</text>
+          </g>
 
-          {/* D1 PESD1CAN */}
-          <Dot x={580} y={84} color={PWR} />
-          <Dot x={580} y={172} color={SIG} />
-          <DiodeV cx={580} cy={198} kind="tvs" refDes="D1 · PESD1CAN" val="低容 ESD" color={WARN} />
-          <line x1={580} y1={84} x2={580} y2={180} stroke={WARN} strokeWidth={1.4} strokeDasharray="3 2" />
-          <line x1={580} y1={216} x2={580} y2={224} stroke={GND_COL} strokeWidth={1.5} />
-          <Gnd x={580} y={224} />
+          {/* D1 · PESD1CAN (SOT-23 3-Pin: Pin1->CAN_H, Pin2->CAN_L, Pin3->GND, per Nexperia datasheet p.7) */}
+          <Dot x={566} y={84} color={PWR} />
+          <path d="M 566 84 L 566 166 A 6 6 0 0 1 566 178 L 566 196" fill="none" stroke={PWR} strokeWidth={1.8} />
+          <Dot x={614} y={172} color={SIG} />
+          <line x1={614} y1={172} x2={614} y2={196} stroke={SIG} strokeWidth={1.8} />
 
-          <text x={652} y={88} fill={PWR} fontSize={11.5} fontFamily="var(--font-mono)" fontWeight={700}>CAN_H</text>
-          <text x={652} y={176} fill={SIG} fontSize={11.5} fontFamily="var(--font-mono)" fontWeight={700}>CAN_L</text>
+          <g data-schematic-part="D1">
+            <rect x={546} y={196} width={88} height={62} rx={6} fill={PANEL} stroke={WARN} strokeWidth={1.5} strokeDasharray="4 2" />
+            {/* Pin 1 -> Bidirectional TVS 1 */}
+            <text x={555} y={207} fill={PWR} fontSize={8.5} fontFamily="var(--font-mono)" fontWeight={700}>1</text>
+            <line x1={566} y1={196} x2={566} y2={209} stroke={WARN} strokeWidth={1.5} />
+            <polygon points="560,209 572,209 566,220" fill="none" stroke={WARN} strokeWidth={1.4} />
+            <path d="M 559 221 L 561 223 L 571 223 L 573 225" fill="none" stroke={WARN} strokeWidth={1.5} />
+            <polygon points="560,237 572,237 566,226" fill="none" stroke={WARN} strokeWidth={1.4} />
+            <line x1={566} y1={237} x2={566} y2={248} stroke={WARN} strokeWidth={1.5} />
+
+            {/* Pin 2 -> Bidirectional TVS 2 */}
+            <text x={621} y={207} fill={SIG} fontSize={8.5} fontFamily="var(--font-mono)" fontWeight={700}>2</text>
+            <line x1={614} y1={196} x2={614} y2={209} stroke={WARN} strokeWidth={1.5} />
+            <polygon points="608,209 620,209 614,220" fill="none" stroke={WARN} strokeWidth={1.4} />
+            <path d="M 607 221 L 609 223 L 619 223 L 621 225" fill="none" stroke={WARN} strokeWidth={1.5} />
+            <polygon points="608,237 620,237 614,226" fill="none" stroke={WARN} strokeWidth={1.4} />
+            <line x1={614} y1={237} x2={614} y2={248} stroke={WARN} strokeWidth={1.5} />
+
+            {/* Common Pin 3 -> GND */}
+            <line x1={566} y1={248} x2={614} y2={248} stroke={GND_COL} strokeWidth={1.6} />
+            <Dot x={590} y={248} color={GND_COL} />
+            <text x={598} y={256} fill={GND_COL} fontSize={8.5} fontFamily="var(--font-mono)" fontWeight={700}>3</text>
+            <line x1={590} y1={248} x2={590} y2={266} stroke={GND_COL} strokeWidth={1.6} />
+
+            <text x={642} y={214} fill={WARN} fontSize={9.8} fontFamily="var(--font-mono)" fontWeight={700}>D1 · PESD1CAN</text>
+            <text x={642} y={229} fill={MUTED} fontSize={8.6}>SOT-23 双路双向 TVS</text>
+            <text x={642} y={244} fill={MUTED} fontSize={8.3} fontFamily="var(--font-mono)">1:CANH 2:CANL 3:GND</text>
+          </g>
+          <Gnd x={590} y={266} />
+
+          <text x={688} y={88} fill={PWR} fontSize={11.5} fontFamily="var(--font-mono)" fontWeight={700}>CAN_H</text>
+          <text x={688} y={176} fill={SIG} fontSize={11.5} fontFamily="var(--font-mono)" fontWeight={700}>CAN_L</text>
         </svg>
       );
 

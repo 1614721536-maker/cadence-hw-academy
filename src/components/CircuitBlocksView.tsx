@@ -32,9 +32,19 @@ import type { CalcTab, CircuitBlock, CircuitBlockId } from '../types';
 import { CIRCUIT_BLOCKS } from '../data/circuitBlocks';
 import { CORE_PART_DEEP_DIVES } from '../data/corePartDeepDive';
 import { simulationsForCircuit } from '../data/simulations';
-import { CircuitBlockDiagram } from './diagrams/CircuitBlockDiagrams';
+import {
+  CircuitBlockDiagram,
+  type DiagramPartSelection,
+  type HighlightedPartRef,
+} from './diagrams/CircuitBlockDiagrams';
 import { RichText } from './RichText';
-import { extractPartMatchTokens, extractStepHighlightRef } from '../utils/schematicHighlight';
+import {
+  extractPartMatchTokens,
+  extractStepHighlightRef,
+  findMatchingKeyPart,
+  resolveCoreDeepPartKey,
+  type CoreDeepPartResolution,
+} from '../utils/schematicHighlight';
 
 interface CircuitBlocksViewProps {
   selectedBlockId: CircuitBlockId | null;
@@ -95,9 +105,15 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
   const [query, setQuery] = useState('');
   const [showList, setShowList] = useState(true);
   const [zoomOpen, setZoomOpen] = useState(false);
-  const [hoveredPart, setHoveredPart] = useState<{ part: string; value: string } | null>(null);
-  const [pinnedPart, setPinnedPart] = useState<{ part: string; value: string } | null>(null);
+  const [hoveredPart, setHoveredPart] = useState<HighlightedPartRef | null>(null);
+  const [pinnedPart, setPinnedPart] = useState<HighlightedPartRef | null>(null);
   const [selectedDeepPartKey, setSelectedDeepPartKey] = useState<string>('');
+  const [selectedRefInfo, setSelectedRefInfo] = useState<{
+    rawRef: string;
+    matchType: CoreDeepPartResolution['matchType'];
+    matchedKey: string | null;
+    matchedCardPart: string | null;
+  } | null>(null);
   const [zoomScale, setZoomScale] = useState(1);
   const [zoomPan, setZoomPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [isPanning, setIsPanning] = useState(false);
@@ -112,23 +128,44 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
   const articleRef = useRef<HTMLElement>(null);
   const partCardRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
-  const handleSelectPartFromDiagram = (part: { part: string; value: string }) => {
-    setPinnedPart(part);
-    setHoveredPart(null);
+  const handleSelectPartFromDiagram = (selection: DiagramPartSelection) => {
+    const rawRef = selection.rawRef?.trim() || selection.part.trim();
     const deep = CORE_PART_DEEP_DIVES[activeBlock.id];
-    const heading = part.part.replace(/[（(][^)）]*[)）]/g, '').trim();
-    const tokens = extractPartMatchTokens(heading, part.value).primary.map((t) =>
-      t.replace(/_/g, '').toUpperCase()
+    const deepKeys = Object.keys(deep.parts);
+    const resolution = resolveCoreDeepPartKey(
+      rawRef,
+      deepKeys,
+      selection.labels ?? [],
+      activeBlock.keyParts
     );
-    const matchedKey = Object.keys(deep.parts).find((k) =>
-      k
-        .split(' / ')
-        .some((seg) => tokens.includes(seg.replace(/_/g, '').toUpperCase()) || heading === seg)
-    );
-    if (matchedKey) setSelectedDeepPartKey(matchedKey);
-    const cardEl = partCardRefs.current[part.part];
-    if (cardEl && typeof cardEl.scrollIntoView === 'function') {
-      cardEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    const owningCard =
+      selection.keyPart ??
+      findMatchingKeyPart(
+        [rawRef, ...(selection.labels ?? []), ...(resolution.key ? resolution.key.split(' / ') : [])],
+        activeBlock.keyParts
+      );
+
+    setPinnedPart({
+      part: rawRef,
+      value: owningCard?.value ?? selection.value ?? '',
+      exactRef: rawRef,
+    });
+    setHoveredPart(null);
+    if (resolution.key) {
+      setSelectedDeepPartKey(resolution.key);
+    }
+    setSelectedRefInfo({
+      rawRef,
+      matchType: resolution.matchType,
+      matchedKey: resolution.key,
+      matchedCardPart: owningCard?.part ?? null,
+    });
+
+    if (owningCard) {
+      const cardEl = partCardRefs.current[owningCard.part];
+      if (cardEl && typeof cardEl.scrollIntoView === 'function') {
+        cardEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
     }
   };
 
@@ -142,6 +179,7 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
   useEffect(() => {
     setHoveredPart(null);
     setPinnedPart(null);
+    setSelectedRefInfo(null);
     const id = selectedBlockId ?? CIRCUIT_BLOCKS[0].id;
     const keys = Object.keys(CORE_PART_DEEP_DIVES[id]?.parts ?? {});
     setSelectedDeepPartKey(keys[0] ?? '');
@@ -244,19 +282,25 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
     : (deepPartEntries[0]?.[0] ?? '');
   const activeDeepDetail = effectiveDeepKey ? activeDeepBundle.parts[effectiveDeepKey] : null;
 
-  const findDeepKeyForCard = (partTitle: string, partValue: string): string | null => {
+  const findDeepKeysForCard = (partTitle: string, partValue: string): string[] => {
     const heading = partTitle.replace(/[（(][^)）]*[)）]/g, '').trim();
     const tokens = extractPartMatchTokens(heading, partValue).primary.map((t) =>
       t.replace(/_/g, '').toUpperCase()
     );
-    return (
-      deepPartEntries.find(([k]) =>
+    return deepPartEntries
+      .filter(([k]) =>
         k
           .split(' / ')
           .some((seg) => tokens.includes(seg.replace(/_/g, '').toUpperCase()) || heading === seg)
-      )?.[0] ?? null
-    );
+      )
+      .map(([k]) => k);
   };
+
+  const aiTargetRef =
+    selectedRefInfo &&
+    (selectedRefInfo.matchedKey === effectiveDeepKey || selectedRefInfo.matchType === 'none')
+      ? selectedRefInfo.rawRef
+      : effectiveDeepKey;
 
   const selectBlockAndScroll = (id: CircuitBlockId) => {
     onSelectBlock(id);
@@ -595,6 +639,7 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
                   onClick={() => {
                     setHoveredPart(null);
                     setPinnedPart(null);
+                    setSelectedRefInfo(null);
                   }}
                 >
                   取消高亮
@@ -638,8 +683,35 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
 
               <div className="grid-2">
                 {activeBlock.keyParts.map((item) => {
-                  const isHighlighted = activeHighlightPart?.part === item.part;
-                  const isPinned = pinnedPart?.part === item.part;
+                  const isOwnedBySelection = selectedRefInfo?.matchedCardPart === item.part;
+                  const isHighlighted =
+                    activeHighlightPart?.part === item.part ||
+                    (!hoveredPart && isOwnedBySelection);
+                  const isPinned = pinnedPart?.part === item.part || isOwnedBySelection;
+                  const cardDeepKeys = findDeepKeysForCard(item.part, item.value);
+                  const selectCard = () => {
+                    const nextPinned =
+                      pinnedPart?.part === item.part
+                        ? null
+                        : { part: item.part, value: item.value };
+                    setPinnedPart(nextPinned);
+                    if (!nextPinned) {
+                      setSelectedRefInfo(null);
+                      return;
+                    }
+                    const nextDeepKey = cardDeepKeys.includes(effectiveDeepKey)
+                      ? effectiveDeepKey
+                      : (cardDeepKeys[0] ?? null);
+                    if (nextDeepKey) {
+                      setSelectedDeepPartKey(nextDeepKey);
+                    }
+                    setSelectedRefInfo({
+                      rawRef: nextDeepKey ?? item.part,
+                      matchType: cardDeepKeys.length > 1 ? 'group' : nextDeepKey ? 'exact' : 'none',
+                      matchedKey: nextDeepKey,
+                      matchedCardPart: item.part,
+                    });
+                  };
                   return (
                     <div
                       key={item.part}
@@ -654,25 +726,11 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
                       style={{ gap: '6px', justifyContent: 'space-between' }}
                       onMouseEnter={() => setHoveredPart({ part: item.part, value: item.value })}
                       onMouseLeave={() => setHoveredPart(null)}
-                      onClick={() => {
-                        setPinnedPart((prev) =>
-                          prev?.part === item.part
-                            ? null
-                            : { part: item.part, value: item.value }
-                        );
-                        const deepKey = findDeepKeyForCard(item.part, item.value);
-                        if (deepKey) setSelectedDeepPartKey(deepKey);
-                      }}
+                      onClick={selectCard}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter' || e.key === ' ') {
                           e.preventDefault();
-                          setPinnedPart((prev) =>
-                            prev?.part === item.part
-                              ? null
-                              : { part: item.part, value: item.value }
-                          );
-                          const deepKey = findDeepKeyForCard(item.part, item.value);
-                          if (deepKey) setSelectedDeepPartKey(deepKey);
+                          selectCard();
                         }
                       }}
                     >
@@ -681,9 +739,20 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
                           <span style={{ fontWeight: 700, fontSize: '13.5px', color: 'var(--text)' }}>
                             {item.part}
                           </span>
-                          <span className="flex-row" style={{ gap: '4px' }}>
-                            {isPinned && <span className="badge badge-accent">图上已锁定</span>}
-                            <span className="badge badge-green mono">{item.value}</span>
+                          <span className="flex-row flex-wrap" style={{ gap: '4px', maxWidth: '100%' }}>
+                            {isPinned && (
+                              <span className="badge badge-accent">
+                                {isOwnedBySelection && selectedRefInfo?.rawRef
+                                  ? `已定位 · ${selectedRefInfo.rawRef}`
+                                  : '图上已锁定'}
+                              </span>
+                            )}
+                            <span
+                              className="badge badge-green mono"
+                              style={{ whiteSpace: 'normal', textAlign: 'left', maxWidth: '100%' }}
+                            >
+                              {item.value}
+                            </span>
                           </span>
                         </div>
                         <div style={{ fontSize: '13px', color: 'var(--text)', lineHeight: 1.65 }}>
@@ -698,12 +767,20 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
                             className="tutor-chip"
                             onClick={(e) => {
                               e.stopPropagation();
+                              const askTarget =
+                                isOwnedBySelection && selectedRefInfo?.rawRef
+                                  ? selectedRefInfo.rawRef
+                                  : item.part;
                               onAskTutor(
-                                `在【${activeBlock.title}】里，${item.part}（常用值 ${item.value}）具体起什么本质作用？为什么非放在这个位置不可？如果删掉它或接错，电路工作状态和电流回路会怎么失效？`
+                                `在【${activeBlock.title}】里，${askTarget}（常用值 ${item.value}）具体起什么本质作用？为什么非放在这个位置不可？如果删掉它或接错，电路工作状态和电流回路会怎么失效？`
                               );
                             }}
                           >
-                            问 AI：删掉 {item.part.split(/[（( ]/)[0]} 会怎样？
+                            问 AI：删掉{' '}
+                            {isOwnedBySelection && selectedRefInfo?.rawRef
+                              ? selectedRefInfo.rawRef
+                              : item.part.split(/[（( ]/)[0]}{' '}
+                            会怎样？
                           </button>
                         </div>
                       )}
@@ -722,21 +799,60 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
                   <div style={{ fontWeight: 700, fontSize: '13.5px', color: 'var(--accent)' }}>
                     逐件深度拆解（全图 {deepPartEntries.length} 个教学位号 · 与离线/在线 AI 同源）
                   </div>
-                  {onAskTutor && effectiveDeepKey && (
+                  {onAskTutor && aiTargetRef && (
                     <button
                       type="button"
                       className="btn btn-sm"
                       onClick={() =>
                         onAskTutor(
-                          `请讲清 ${effectiveDeepKey.split(' / ')[0]} 的作用、取值、删掉的后果和测法。`
+                          `请讲清 ${aiTargetRef.split(' / ')[0]} 的作用、取值、删掉的后果和测法。`
                         )
                       }
                     >
                       <MessageCircleQuestion size={13} />
-                      <span>向 AI 追问 {effectiveDeepKey}</span>
+                      <span>向 AI 追问 {aiTargetRef}</span>
                     </button>
                   )}
                 </div>
+
+                {selectedRefInfo && selectedRefInfo.matchType !== 'exact' && (
+                  <div
+                    className={`callout ${
+                      selectedRefInfo.matchType === 'none' ? 'callout-amber' : 'callout-accent'
+                    }`}
+                    data-testid="deep-dive-sync-notice"
+                    style={{ fontSize: '12px', padding: '8px 10px', lineHeight: 1.55 }}
+                  >
+                    {selectedRefInfo.matchType === 'none' ? (
+                      <>
+                        <strong className="text-amber">待补独立讲解提示：</strong>
+                        <span>
+                          图上已点击定位 <span className="mono">{selectedRefInfo.rawRef}</span>
+                          ，该标注暂未配置独立逐件卡片，可点选下方相邻主器件或直接点右上角“向 AI 追问{' '}
+                          {selectedRefInfo.rawRef}”。
+                        </span>
+                      </>
+                    ) : selectedRefInfo.matchType === 'group' ? (
+                      <>
+                        <strong className="text-accent">组合位号同步提示：</strong>
+                        <span>
+                          当前选中 <span className="mono">{selectedRefInfo.rawRef}</span>
+                          ，对应组合讲解 <span className="mono">{selectedRefInfo.matchedKey}</span>
+                          ；上方原理图与 AI 提问已同步锁定为单件{' '}
+                          <span className="mono">{selectedRefInfo.rawRef}</span>。
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <strong className="text-accent">别名位号已同步：</strong>
+                        <span>
+                          图上位号 <span className="mono">{selectedRefInfo.rawRef}</span> 已匹配至讲解{' '}
+                          <span className="mono">{selectedRefInfo.matchedKey}</span>。
+                        </span>
+                      </>
+                    )}
+                  </div>
+                )}
 
                 <div className="flex-row flex-wrap" style={{ gap: '6px' }}>
                   {deepPartEntries.map(([refKey]) => {
@@ -746,11 +862,23 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
                         key={refKey}
                         type="button"
                         className={`btn btn-sm mono ${isSelected ? 'btn-primary' : ''}`}
-                        onMouseEnter={() => setHoveredPart({ part: refKey, value: '' })}
+                        onMouseEnter={() =>
+                          setHoveredPart({ part: refKey, value: '', exactRef: refKey })
+                        }
                         onMouseLeave={() => setHoveredPart(null)}
                         onClick={() => {
                           setSelectedDeepPartKey(refKey);
-                          setPinnedPart({ part: refKey, value: '' });
+                          setPinnedPart({ part: refKey, value: '', exactRef: refKey });
+                          const owningCard = findMatchingKeyPart(
+                            refKey.split(' / '),
+                            activeBlock.keyParts
+                          );
+                          setSelectedRefInfo({
+                            rawRef: refKey,
+                            matchType: 'exact',
+                            matchedKey: refKey,
+                            matchedCardPart: owningCard?.part ?? null,
+                          });
                         }}
                       >
                         {refKey}

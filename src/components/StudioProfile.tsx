@@ -1,4 +1,5 @@
-import { CheckCircle2, Clock, Download, RotateCcw, Target, TrendingUp } from 'lucide-react';
+import { useState } from 'react';
+import { CheckCircle2, Clock, Download, Layers, RefreshCw, RotateCcw, Target, TrendingUp } from 'lucide-react';
 import type { UserProgress } from '../types';
 import {
   SRS_INTERVALS,
@@ -10,6 +11,12 @@ import {
   todayDay,
   type RadarAxis,
 } from '../data/masteryProfile';
+import {
+  RETEST_DRILLS,
+  submitRetestSet,
+  updateRetestAnswer,
+  type RetestSetId,
+} from '../data/retestDrills';
 import { downloadRecord, type StudioTab } from '../data/studio';
 
 function RadarChart({ axes }: { axes: RadarAxis[] }) {
@@ -70,6 +77,8 @@ export function StudioProfile({
   progress,
   srsRaw,
   saveSrs,
+  retestRaw = [],
+  saveRetest,
   goTab,
   openLab,
   openQuiz,
@@ -77,12 +86,16 @@ export function StudioProfile({
   progress: UserProgress;
   srsRaw: string[];
   saveSrs: (next: string[]) => void;
+  retestRaw?: string[];
+  saveRetest?: (next: string[]) => void;
   goTab: (tab: StudioTab, rev?: 'A' | 'B', round?: number) => void;
   openQuiz: (id: string) => void;
   openLab: (id: string, ref?: string) => void;
 }) {
   const today = todayDay();
   const profile = computeMasteryProfile(progress, today);
+  const [activeRetestSet, setActiveRetestSet] = useState<RetestSetId>(profile.retest.recommendedSet);
+  const currentSetStatus = activeRetestSet === 'A' ? profile.retest.setA : profile.retest.setB;
 
   function actionFor(id: string) {
     const target = reviewTarget(id);
@@ -105,9 +118,15 @@ export function StudioProfile({
       'Cadence-个人硬件研发能力档案-' + today,
       [
         `Cadence 高级硬件研发工程师 · 个人能力与作品档案（${today}）`,
-        `站内综合进度：${profile.overallReadiness}%`,
+        `当前实证分层：${profile.evidenceLevelLabel}`,
+        `站内综合进度：${profile.overallReadiness}% ｜ 客观实证均值：${profile.verifiedReadiness}%`,
+        '【五层能力实证阶梯（阅读与实证分离）】',
+        ...profile.evidenceLayers.map(
+          (l) => `- ${l.tier} ${l.title}：${l.status}（${l.count}/${l.total}，${l.summary}）`
+        ),
+        `【隔周换参复测】已通过 ${profile.retest.passedSets}/2 组（A 组 ${profile.retest.setA.passedCount}/4 · B 组 ${profile.retest.setB.passedCount}/4）`,
         '【八维能力评估】',
-        ...profile.radar.map(a => `- ${a.label}：${a.score}%（${a.detail}）`),
+        ...profile.radar.map(a => `- ${a.label}：站内进度 ${a.score}%｜${a.evidenceTag}（${a.detail}）`),
         '【错题与待练器件 Top 8】',
         ...profile.weakItems.slice(0, 8).map((w, i) => `${i + 1}. ${w.title} — ${w.reason}`),
         '【1/3/7/15/30 天间隔复习队列】',
@@ -124,16 +143,62 @@ export function StudioProfile({
 
   return (
     <div className="stack-md">
+      {/* Five-Tier Evidence Ladder (v57): explicitly separates reading coverage from verified engineering capability */}
+      <section className="card stack-md" aria-label="五层能力实证阶梯" data-testid="evidence-ladder">
+        <div className="st-bar">
+          <div>
+            <h2>
+              <Layers size={17} style={{ verticalAlign: '-3px', marginRight: '6px' }} />
+              能力证据分层（已阅读 vs 实证能力严格分离）
+            </h2>
+            <p className="text-muted" style={{ fontSize: '13.5px', marginTop: '4px' }}>
+              勾选专题或看图只推进「L1 已阅读」，绝不冒充实测或复核能力；每一层技能状态均由对应客观证据推进。
+            </p>
+          </div>
+          <span className="badge badge-accent" data-testid="evidence-level-badge">
+            {profile.evidenceLevelLabel}
+          </span>
+        </div>
+
+        <div className="st-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))' }}>
+          {profile.evidenceLayers.map((layer) => (
+            <div key={layer.id} className="st-block stack-sm" data-testid={`evidence-layer-${layer.id}`}>
+              <div className="flex-between" style={{ gap: '6px' }}>
+                <strong style={{ fontSize: '13.5px' }}>{layer.tier}</strong>
+                <span
+                  className={`badge ${
+                    layer.status === '已达标'
+                      ? 'badge-green'
+                      : layer.status === '进行中'
+                        ? 'badge-accent'
+                        : ''
+                  }`}
+                >
+                  {layer.status}
+                </span>
+              </div>
+              <div style={{ fontSize: '13px', fontWeight: 600 }}>{layer.title}</div>
+              <div className="progress-track">
+                <div className="progress-fill" style={{ width: `${layer.pct}%` }} />
+              </div>
+              <small>{layer.summary}</small>
+              <small style={{ color: 'var(--muted)' }}>{layer.note}</small>
+            </div>
+          ))}
+        </div>
+      </section>
+
       <section className="card stack-md">
         <div className="st-bar">
           <div>
             <h2>个人硬件研发能力档案与长期掌握系统</h2>
             <p className="text-muted" style={{ fontSize: '13.5px', marginTop: '4px' }}>
-              分数来自课程打卡、练习与提交记录，仅反映站内学习进度。答辩须用自己的 Rev B 并完成可行性证明。
+              下方保留「站内综合进度」用于跟踪打卡，同时在每项维度单列「实证状态」以暴露纯阅读无实证的真实短板。
             </p>
           </div>
           <div className="flex-row flex-wrap" style={{ gap: '8px' }}>
             <span className="badge badge-accent">站内综合进度 {profile.overallReadiness}%</span>
+            <span className="badge badge-green">客观实证均值 {profile.verifiedReadiness}%</span>
             <button type="button" className="btn btn-sm" onClick={exportPortfolio}>
               <Download size={14} /> 导出个人成长档案
             </button>
@@ -149,12 +214,25 @@ export function StudioProfile({
             <RadarChart axes={profile.radar} />
           </div>
           <div className="st-block stack-sm">
-            <h3>各维度明细</h3>
+            <h3>各维度明细（站内进度 vs 实证状态）</h3>
             {profile.radar.map(axis => (
               <div key={axis.id} style={{ padding: '6px 0', borderBottom: '1px solid var(--border)' }}>
-                <div className="flex-between" style={{ fontSize: '13.5px' }}>
+                <div className="flex-between flex-wrap" style={{ fontSize: '13.5px', gap: '6px' }}>
                   <strong>{axis.label}</strong>
-                  <span className="mono text-accent">{axis.score}%</span>
+                  <span className="flex-row" style={{ gap: '6px' }}>
+                    <span
+                      className={`badge ${
+                        axis.verifiedPct > 0
+                          ? 'badge-green'
+                          : axis.readingPct > 0
+                            ? 'badge-amber'
+                            : ''
+                      }`}
+                    >
+                      {axis.evidenceTag}
+                    </span>
+                    <span className="mono text-accent">{axis.score}%</span>
+                  </span>
                 </div>
                 <div className="progress-track" style={{ margin: '4px 0' }}>
                   <div className="progress-fill" style={{ width: `${axis.score}%` }} />
@@ -163,6 +241,102 @@ export function StudioProfile({
               </div>
             ))}
           </div>
+        </div>
+      </section>
+
+      {/* Different-Parameter Retest (隔周换参复测 · v57) */}
+      <section className="card stack-md" aria-label="隔周换参复测" data-testid="retest-drills">
+        <div className="st-bar">
+          <div>
+            <h3>
+              <RefreshCw size={16} style={{ verticalAlign: '-2px', marginRight: '6px' }} />
+              隔周换参复测（区分“记住原答案”与“掌握推导方法”）
+            </h3>
+            <p className="text-muted" style={{ fontSize: '13px', marginTop: '4px' }}>
+              同一工程原理配置 A/B 两套完全不同的器件参数并按周轮换（本周推荐：{profile.retest.recommendedSet} 组）。必须两组全部算对才计为方法稳定掌握。
+            </p>
+          </div>
+          <div className="flex-row flex-wrap" style={{ gap: '6px' }}>
+            {(['A', 'B'] as const).map((sid) => {
+              const st = sid === 'A' ? profile.retest.setA : profile.retest.setB;
+              return (
+                <button
+                  key={sid}
+                  type="button"
+                  className={`btn btn-sm ${activeRetestSet === sid ? 'btn-primary' : ''}`}
+                  data-testid={`retest-set-${sid}`}
+                  onClick={() => setActiveRetestSet(sid)}
+                >
+                  参数组 {sid}（{st.passedCount}/{RETEST_DRILLS.length}）{st.passed ? ' ✓' : ''}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="grid-2" style={{ gap: '10px' }}>
+          {RETEST_DRILLS.map((drill, idx) => {
+            const v = drill.sets[activeRetestSet];
+            const val = currentSetStatus.answers[idx] ?? '';
+            const ok = currentSetStatus.results[idx];
+            const submitted = Boolean(currentSetStatus.submittedAt);
+            return (
+              <div key={`${drill.id}-${activeRetestSet}`} className="st-block stack-sm">
+                <div className="flex-between" style={{ gap: '6px' }}>
+                  <strong style={{ fontSize: '13.5px' }}>{drill.title}</strong>
+                  {submitted && (
+                    <span className={`badge ${ok ? 'badge-green' : 'badge-amber'}`}>
+                      {ok ? '通过' : '请重算'}
+                    </span>
+                  )}
+                </div>
+                <div className="mono" style={{ fontSize: '12px', color: 'var(--accent)' }}>
+                  {drill.formulaHint}
+                </div>
+                <div style={{ fontSize: '12.5px', lineHeight: 1.55 }}>{v.params}</div>
+                <label className="stack-sm" style={{ gap: '4px' }}>
+                  <small>{v.question}</small>
+                  <div className="flex-row" style={{ gap: '6px' }}>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      className="input mono"
+                      data-testid={`retest-input-${activeRetestSet}-${idx}`}
+                      placeholder="只填数值"
+                      value={val}
+                      onChange={(e) =>
+                        saveRetest && saveRetest(updateRetestAnswer(retestRaw, activeRetestSet, idx, e.target.value))
+                      }
+                    />
+                    <span className="mono" style={{ flexShrink: 0, whiteSpace: 'nowrap' }}>
+                      {v.unit}
+                    </span>
+                  </div>
+                </label>
+                {submitted && (
+                  <small className={ok ? 'text-green' : 'text-amber'}>
+                    {ok ? `✓ ${v.takeaway}` : `未命中容差范围，请用 ${drill.formulaHint} 重新代入本组参数验算。`}
+                  </small>
+                )}
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="flex-between flex-wrap" style={{ gap: '8px' }}>
+          <small>
+            当前累计：{profile.retest.passedSets}/2 组全部通过
+            {currentSetStatus.submittedAt ? `（本组最近核对：${currentSetStatus.submittedAt}）` : ''}
+          </small>
+          <button
+            type="button"
+            className="btn btn-sm btn-primary"
+            data-testid="retest-submit-btn"
+            disabled={!saveRetest}
+            onClick={() => saveRetest && saveRetest(submitRetestSet(retestRaw, activeRetestSet, today))}
+          >
+            核对参数组 {activeRetestSet} 计算结果
+          </button>
         </div>
       </section>
 

@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { UserProgress } from '../types';
 import { PART_EXPERIMENTS, masteredParts } from '../data/partBench';
 import { masteryKey } from '../utils/independentProgress';
@@ -31,6 +32,7 @@ import { StudioDefense } from './StudioDefense';
 import { StudioProfile } from './StudioProfile';
 import { BoardEvidence } from './BoardEvidence';
 import { IncidentLab } from './IncidentLab';
+import { ColdStartIncidentLab } from './ColdStartIncidentLab';
 import { ProductBoard } from './ProductBoard';
 import { ScopeLab } from './ScopeLab';
 import { DesignReview } from './DesignReview';
@@ -51,6 +53,7 @@ export function EngineerStudio({
   openQuiz: (id: string) => void;
   preview: (s: string) => void;
 }) {
+  const [incidentMode, setIncidentMode] = useState<'cold' | 'classic'>('cold');
   const data = progress.labResponses ?? {};
   const get = (k: string) => data[studioKey(k)] ?? [];
   const [page, revision, topic] = get('view');
@@ -72,7 +75,9 @@ export function EngineerStudio({
     metaRaw = get('meta'),
     productRaw = get('product'),
     scopeRaw = get('scope'),
-    srsRaw = get('srs');
+    srsRaw = get('srs'),
+    coldRaw = get('cold-case'),
+    retestRaw = get('retest');
 
   const boardInput = metaRaw[0] ?? DEFAULT_BOARD;
   const spec = productSpec(boardInput, b, tradeoffRaw);
@@ -314,6 +319,73 @@ export function EngineerStudio({
               ))}
             </div>
           </section>
+          {/* 4-Stage Capability Acceptance Matrix anchored on the 4-layer STM32 Industrial Control Board (v57) */}
+          <section className="card stack-sm" aria-label="四次能力验收标准" data-testid="four-stage-acceptance">
+            <div className="st-bar">
+              <div>
+                <h2>四次能力验收（以四层 STM32 工业控制板为核心主线）</h2>
+                <p className="text-muted" style={{ fontSize: '13px', margin: '4px 0 0' }}>
+                  把 50 张基础图、12 张组合图、13 个仿真和 4 个分级项目串进同一块四层板；六层 FPGA 作为高速方向进阶，ATE 保留选修。
+                </p>
+              </div>
+              <span className="badge badge-accent">{profile.evidenceLevelLabel}</span>
+            </div>
+            <div style={{ overflowX: 'auto' }}>
+              <table className="table" style={{ width: '100%', fontSize: '13px' }}>
+                <thead>
+                  <tr>
+                    <th>阶段</th>
+                    <th>独立任务</th>
+                    <th>验收时交什么</th>
+                    <th>不通过时回到哪里</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><strong>1. 基础器件</strong></td>
+                    <td>隐藏答案，沿电流路径解释供电、关断、故障三种状态；预测拆件或改值后哪个测点先变化。</td>
+                    <td>带位号的电路图、预期读数、实测或仿真对照、误差解释。</td>
+                    <td>
+                      <button type="button" className="btn btn-sm" onClick={() => (pending ? open(pending.id, pending.ref) : go('wave', rev, 0))}>
+                        器件卡与单元仿真 →
+                      </button>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td><strong>2. 模块设计</strong></td>
+                    <td>只给输入、负载、允许误差、响应时间和预算；独立完成电源或接口并说明为何否决另一方案。</td>
+                    <td>两套方案对比、手册条件、最坏情况计算、测试点与判据。</td>
+                    <td>
+                      <button type="button" className="btn btn-sm" onClick={() => go('selection')}>
+                        手册选型 / 波形与改参 →
+                      </button>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td><strong>3. 独立整板</strong></td>
+                    <td>从空白 OrCAD 工程开始，完成供电、复位、时钟、调试口、通信与采样路径；用 Allegro 检查回流和关键约束。</td>
+                    <td>同版原理图、网表、布局批注、DRC、上电记录、一次故障定位及改版前后证据。</td>
+                    <td>
+                      <button type="button" className="btn btn-sm" onClick={() => go('product')}>
+                        整板实战 / 验收与示波器 →
+                      </button>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td><strong>4. 高级研发</strong></td>
+                    <td>面对换料、成本、温度与交期冲突，决定改板、补测还是暂缓试产；评审一份陌生设计。</td>
+                    <td>风险排序、影响范围、改版差异、复验矩阵、试产结论和回退条件。</td>
+                    <td>
+                      <button type="button" className="btn btn-sm" onClick={() => { setIncidentMode('cold'); go('incident'); }}>
+                        低温换供综合案 / 评审 →
+                      </button>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+
           <div className="st-bar">
             <h2>五阶段高级硬件研发路线</h2>
             <b>已达成 {steps.filter(q => q.done).length}/5</b>
@@ -396,7 +468,36 @@ export function EngineerStudio({
           preview={preview}
         />
       )}
-      {tab === 'incident' && <IncidentLab initialCase={i} answers={get('incident')} onChange={v => save('incident', v)} />}
+      {tab === 'incident' && (
+        <div className="stack-md">
+          <div className="card flex-between flex-wrap" style={{ gap: '8px', padding: '10px 14px' }}>
+            <div className="flex-row flex-wrap" style={{ gap: '8px' }}>
+              <button
+                type="button"
+                className={`btn btn-sm ${incidentMode === 'cold' ? 'btn-primary' : ''}`}
+                data-testid="incident-mode-cold"
+                onClick={() => setIncidentMode('cold')}
+              >
+                综合案 · 低温换料重启（COLD-2026 · 双隐藏变体 + 换供冲击）
+              </button>
+              <button
+                type="button"
+                className={`btn btn-sm ${incidentMode === 'classic' ? 'btn-primary' : ''}`}
+                data-testid="incident-mode-classic"
+                onClick={() => setIncidentMode('classic')}
+              >
+                专项 3 案 · PWR-07 / BUS-12 / ATE-03（{incidents.summary}）
+              </button>
+            </div>
+            <span className="badge badge-amber">{profile.coldCase.summary}</span>
+          </div>
+          {incidentMode === 'cold' ? (
+            <ColdStartIncidentLab answers={coldRaw} onChange={v => save('cold-case', v)} />
+          ) : (
+            <IncidentLab initialCase={i} answers={get('incident')} onChange={v => save('incident', v)} />
+          )}
+        </div>
+      )}
       {tab === 'scope' && (
         <ScopeLab
           spec={spec}
@@ -463,6 +564,8 @@ export function EngineerStudio({
           progress={progress}
           srsRaw={srsRaw}
           saveSrs={v => save('srs', v)}
+          retestRaw={retestRaw}
+          saveRetest={v => save('retest', v)}
           goTab={(to, r, n) => go(to, r ?? rev, n ?? i)}
           openLab={open}
           openQuiz={openQuiz}

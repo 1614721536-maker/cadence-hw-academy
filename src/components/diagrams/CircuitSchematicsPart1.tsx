@@ -135,13 +135,13 @@ export function renderCircuitSchematicPart1(blockId: string): React.ReactNode | 
           {/* Path 1: Main 12V */}
           <text x={22} y={64} fill={PWR} fontSize={11.5} fontFamily="var(--font-mono)" fontWeight={700}>MAIN_12V</text>
           <line x1={96} y1={60} x2={182} y2={60} stroke={PWR} strokeWidth={2.2} />
-          <DiodeH cx={200} cy={60} kind="schottky" refDes="D1" val="SS34 (或LM66100)" color={PWR} />
+          <DiodeH cx={200} cy={60} kind="schottky" refDes="D1" val="SS34 (40V/3A)" color={PWR} />
           <line x1={218} y1={60} x2={410} y2={60} stroke={PWR} strokeWidth={2.2} />
 
           {/* Path 2: UPS 12V */}
           <text x={22} y={144} fill={SIG} fontSize={11.5} fontFamily="var(--font-mono)" fontWeight={700}>UPS_12V</text>
           <line x1={96} y1={140} x2={182} y2={140} stroke={SIG} strokeWidth={2.2} />
-          <DiodeH cx={200} cy={140} kind="schottky" refDes="D2" val="SS34 (防倒灌)" color={SIG} />
+          <DiodeH cx={200} cy={140} kind="schottky" refDes="D2" val="SS34 (40V/3A)" color={SIG} />
           <line x1={218} y1={140} x2={410} y2={140} stroke={SIG} strokeWidth={2.2} />
 
           {/* Join node */}
