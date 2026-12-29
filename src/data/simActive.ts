@@ -220,12 +220,12 @@ function evaluateOpamp(values: SimulationValues): SimulationResult {
 }
 
 const buckParameters: SimulationParam[] = [
-  { key: 'vin', label: '输入电压', unit: 'V', min: 5, max: 24, step: 1, initial: 12, hint: '本例为理想非同步 Buck，输入电压为恒定直流值。' },
-  { key: 'duty', label: '导通占空比', unit: '%', min: 10, max: 90, step: 1, initial: 42, hint: '固定开环占空比；没有反馈控制器，DCM 时输出不一定等于 D·V_IN。' },
+  { key: 'vin', label: '输入电压', unit: 'V', min: 5, max: 24, step: 0.5, initial: 12, hint: '本例为理想非同步 Buck，输入电压为恒定直流值。' },
+  { key: 'duty', label: '导通占空比', unit: '%', min: 10, max: 90, step: 0.5, initial: 42, hint: '固定开环占空比（步长 0.5%，可设 27.5% 对应 12V→3.3V）；没有反馈控制器，DCM 时输出不一定等于 D·V_IN。' },
   { key: 'freq', label: '开关频率', unit: 'kHz', min: 50, max: 1000, step: 10, initial: 500, hint: '频率越高，给定电感下的电流纹波通常更小。' },
-  { key: 'L', label: '储能电感 L', unit: 'µH', min: 2, max: 100, step: 1, initial: 22, hint: '只有在电感未饱和且电感量有效时才适用。' },
+  { key: 'L', label: '储能电感 L', unit: 'µH', min: 2, max: 100, step: 0.5, initial: 22, hint: '只有在电感未饱和且电感量有效时才适用。' },
   { key: 'C', label: '输出电容 C', unit: 'µF', min: 10, max: 470, step: 1, initial: 47, hint: '只计算理想电容充放电纹波；实际有效容值及 ESR/ESL 另算。' },
-  { key: 'load', label: '电阻负载 R', unit: 'Ω', min: 1, max: 200, step: 1, initial: 5, hint: '增大 R 会减轻负载，电流谷值可能降到零，进入断续导通。' },
+  { key: 'load', label: '电阻负载 R', unit: 'Ω', min: 1, max: 200, step: 0.05, initial: 5, hint: '步长 0.05 Ω（可设 1.65 Ω 对应 3.3V/2A）；增大 R 减轻负载，电流谷值降到零时进入断续导通。' },
 ];
 
 interface BuckSegment {
@@ -397,6 +397,7 @@ export const ACTIVE_SIMULATIONS: SimulationModel[] = [
     parameters: buckParameters,
     presets: [
       { label: '连续导通', values: { vin: 12, duty: 42, freq: 500, L: 22, C: 47, load: 5 }, note: '电感谷值大于零；V_OUT≈D·V_IN。' },
+      { label: '跟随课件（12V→3.3V/2A）', values: { vin: 12, duty: 27.5, freq: 500, L: 10, C: 44, load: 1.65 }, note: '对应核心电路 Buck 课件（12V→3.3V、500kHz、10µH、2A）：理想 CCM 复现 3.30 V、2.00 A、0.479 A 峰峰值与 2.24 A 峰值。' },
       { label: '轻载进入 DCM', values: { vin: 12, duty: 42, freq: 500, L: 22, C: 47, load: 100 }, note: '减轻负载后电感电流归零；理想固定占空比下 V_OUT 会改变。' },
       { label: '小电感、高纹波', values: { vin: 12, duty: 42, freq: 100, L: 4, C: 10, load: 5 }, note: '观察较大峰值和输出纹波；小纹波假设可能不再适合。' },
     ],

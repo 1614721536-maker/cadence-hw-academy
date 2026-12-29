@@ -193,12 +193,14 @@ export function renderCircuitSchematicPart1(blockId: string): React.ReactNode | 
           <Gnd x={190} y={194} />
 
           {/* LDO IC Symbol */}
-          <rect x={250} y={44} width={166} height={96} rx={6} fill={PANEL} stroke={GND_COL} strokeWidth={2} />
-          <text x={333} y={70} textAnchor="middle" fill={GND_COL} fontSize={12} fontFamily="var(--font-mono)" fontWeight={700}>U1 AMS1117-3.3</text>
-          <text x={260} y={74} fill={PWR} fontSize={9.5} fontFamily="var(--font-mono)">3 IN</text>
-          <text x={406} y={74} textAnchor="end" fill={SIG} fontSize={9.5} fontFamily="var(--font-mono)">OUT 2</text>
-          <text x={406} y={96} textAnchor="end" fill={SIG} fontSize={9.5} fontFamily="var(--font-mono)">TAB 4</text>
-          <text x={333} y={130} textAnchor="middle" fill={GND_COL} fontSize={9.5} fontFamily="var(--font-mono)">1 GND / ADJ</text>
+          <g data-schematic-part="U1">
+            <rect x={250} y={44} width={166} height={96} rx={6} fill={PANEL} stroke={GND_COL} strokeWidth={2} />
+            <text x={333} y={70} textAnchor="middle" fill={GND_COL} fontSize={12} fontFamily="var(--font-mono)" fontWeight={700}>U1 AMS1117-3.3</text>
+            <text x={260} y={74} fill={PWR} fontSize={9.5} fontFamily="var(--font-mono)">3 IN</text>
+            <text x={406} y={74} textAnchor="end" fill={SIG} fontSize={9.5} fontFamily="var(--font-mono)">OUT 2</text>
+            <text x={406} y={96} textAnchor="end" fill={SIG} fontSize={9.5} fontFamily="var(--font-mono)">TAB 4</text>
+            <text x={333} y={130} textAnchor="middle" fill={GND_COL} fontSize={9.5} fontFamily="var(--font-mono)">1 GND / ADJ</text>
+          </g>
           <line x1={333} y1={140} x2={333} y2={194} stroke={GND_COL} strokeWidth={2} />
           <Gnd x={333} y={194} />
 
@@ -461,13 +463,15 @@ export function renderCircuitSchematicPart1(blockId: string): React.ReactNode | 
         <svg viewBox="0 0 720 250" role="img" aria-label="ULN2803 达林顿阵列多路驱动原理图">
           <Vcc x={526} y={42} label="+24V (继电器供电)" />
           {/* ULN2803 IC */}
-          <rect x={210} y={56} width={174} height={138} rx={6} fill={PANEL} stroke={SIG} strokeWidth={2} />
-          <text x={297} y={80} textAnchor="middle" fill={SIG} fontSize={12} fontFamily="var(--font-mono)" fontWeight={700}>ULN2803A</text>
-          <text x={297} y={98} textAnchor="middle" fill={MUTED} fontSize={9.5}>8 路集电极开路灌电流</text>
-          <text x={220} y={120} fill={SIG} fontSize={9.5} fontFamily="var(--font-mono)">IN1..8 (内置2.7k)</text>
-          <text x={374} y={120} textAnchor="end" fill={PWR} fontSize={9.5} fontFamily="var(--font-mono)">OUT1..8</text>
-          <text x={374} y={154} textAnchor="end" fill={WARN} fontSize={9.5} fontFamily="var(--font-mono)">COM (Pin10)</text>
-          <text x={297} y={184} textAnchor="middle" fill={GND_COL} fontSize={9.5} fontFamily="var(--font-mono)">GND (Pin9)</text>
+          <g data-schematic-part="U1">
+            <rect x={210} y={56} width={174} height={138} rx={6} fill={PANEL} stroke={SIG} strokeWidth={2} />
+            <text x={297} y={80} textAnchor="middle" fill={SIG} fontSize={12} fontFamily="var(--font-mono)" fontWeight={700}>ULN2803A</text>
+            <text x={297} y={98} textAnchor="middle" fill={MUTED} fontSize={9.5}>8 路集电极开路灌电流</text>
+            <text x={220} y={120} fill={SIG} fontSize={9.5} fontFamily="var(--font-mono)">IN1..8 (内置2.7k)</text>
+            <text x={374} y={120} textAnchor="end" fill={PWR} fontSize={9.5} fontFamily="var(--font-mono)">OUT1..8</text>
+            <text x={374} y={154} textAnchor="end" fill={WARN} fontSize={9.5} fontFamily="var(--font-mono)">COM (Pin10)</text>
+            <text x={297} y={184} textAnchor="middle" fill={GND_COL} fontSize={9.5} fontFamily="var(--font-mono)">GND (Pin9)</text>
+          </g>
           <line x1={297} y1={194} x2={297} y2={212} stroke={GND_COL} strokeWidth={2} />
           <Gnd x={297} y={212} />
 
@@ -482,11 +486,13 @@ export function renderCircuitSchematicPart1(blockId: string): React.ReactNode | 
           <line x1={526} y1={102} x2={526} y2={116} stroke={WIRE} strokeWidth={2} />
 
           {/* COM pin -> +24V for internal freewheel diodes! */}
-          <path d="M 384 150 L 636 150 L 636 42 L 526 42" fill="none" stroke={WARN} strokeWidth={1.8} strokeDasharray="5 3" />
-          <Dot x={526} y={42} color={PWR} />
-          <text x={516} y={170} textAnchor="middle" fill={WARN} fontSize={10} fontWeight={700}>
-            COM (Pin 10) 必须接 +24V 以启用内部 8 路续流二极管！
-          </text>
+          <g data-schematic-part="COM">
+            <path d="M 384 150 L 636 150 L 636 42 L 526 42" fill="none" stroke={WARN} strokeWidth={1.8} strokeDasharray="5 3" />
+            <Dot x={526} y={42} color={PWR} />
+            <text x={516} y={170} textAnchor="middle" fill={WARN} fontSize={10} fontWeight={700}>
+              COM (Pin 10) 必须接 +24V 以启用内部 8 路续流二极管！
+            </text>
+          </g>
         </svg>
       );
 
@@ -507,13 +513,15 @@ export function renderCircuitSchematicPart1(blockId: string): React.ReactNode | 
           <line x1={500} y1={106} x2={500} y2={150} stroke={PWR} strokeWidth={2} />
 
           {/* Horizontal NMOS Q1 (Source left=LV, Drain right=HV, Gate tied to 3.3V!) */}
-          <rect x={286} y={118} width={126} height={64} rx={32} fill={PANEL} stroke={SIG} strokeWidth={1.6} />
-          <text x={349} y={145} textAnchor="middle" fill={SIG} fontSize={11} fontFamily="var(--font-mono)" fontWeight={700}>Q1 BSS138</text>
-          <text x={349} y={163} textAnchor="middle" fill={MUTED} fontSize={9.5} fontFamily="var(--font-mono)">S(左) ←─|─→ D(右)</text>
-          {/* Gate up to +3.3V */}
-          <path d="M 349 118 L 349 44 L 196 44" fill="none" stroke={SIG} strokeWidth={1.8} />
-          <Dot x={196} y={44} color={SIG} />
-          <text x={358} y={108} fill={SIG} fontSize={9.5} fontFamily="var(--font-mono)">G 接 3.3V</text>
+          <g data-schematic-part="Q1">
+            <rect x={286} y={118} width={126} height={64} rx={32} fill={PANEL} stroke={SIG} strokeWidth={1.6} />
+            <text x={349} y={145} textAnchor="middle" fill={SIG} fontSize={11} fontFamily="var(--font-mono)" fontWeight={700}>Q1 BSS138</text>
+            <text x={349} y={163} textAnchor="middle" fill={MUTED} fontSize={9.5} fontFamily="var(--font-mono)">S(左) ←─|─→ D(右)</text>
+            {/* Gate up to +3.3V */}
+            <path d="M 349 118 L 349 44 L 196 44" fill="none" stroke={SIG} strokeWidth={1.8} />
+            <Dot x={196} y={44} color={SIG} />
+            <text x={358} y={108} fill={SIG} fontSize={9.5} fontFamily="var(--font-mono)">G 接 3.3V</text>
+          </g>
 
           {/* LV & HV signal rails */}
           <line x1={76} y1={150} x2={286} y2={150} stroke={SIG} strokeWidth={2.2} />

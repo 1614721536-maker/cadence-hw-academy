@@ -136,19 +136,23 @@ export function renderCircuitSchematicPart3(blockId: string): React.ReactNode | 
           <line x1={104} y1={50} x2={296} y2={50} stroke={PWR} strokeWidth={2.2} />
 
           {/* RCD Snubber across primary winding */}
-          <rect x={144} y={64} width={96} height={46} rx={6} fill={ELEV} stroke={WARN} strokeWidth={1.4} />
-          <text x={192} y={84} textAnchor="middle" fill={WARN} fontSize={10} fontWeight={700}>RCD 钳位吸收</text>
-          <text x={192} y={100} textAnchor="middle" fill={MUTED} fontSize={9}>吃掉漏感尖峰防炸管</text>
-          <line x1={192} y1={50} x2={192} y2={64} stroke={WARN} strokeWidth={1.6} />
-          <line x1={192} y1={110} x2={192} y2={126} stroke={WARN} strokeWidth={1.6} />
-          <line x1={192} y1={126} x2={296} y2={126} stroke={WARN} strokeWidth={1.6} />
+          <g data-schematic-part="RCD">
+            <rect x={144} y={64} width={96} height={46} rx={6} fill={ELEV} stroke={WARN} strokeWidth={1.4} />
+            <text x={192} y={84} textAnchor="middle" fill={WARN} fontSize={10} fontWeight={700}>RCD 钳位吸收</text>
+            <text x={192} y={100} textAnchor="middle" fill={MUTED} fontSize={9}>吃掉漏感尖峰防炸管</text>
+            <line x1={192} y1={50} x2={192} y2={64} stroke={WARN} strokeWidth={1.6} />
+            <line x1={192} y1={110} x2={192} y2={126} stroke={WARN} strokeWidth={1.6} />
+            <line x1={192} y1={126} x2={296} y2={126} stroke={WARN} strokeWidth={1.6} />
+          </g>
 
           {/* Coupled Transformer T1 */}
-          <rect x={296} y={42} width={120} height={96} rx={8} fill={PANEL} stroke={PWR} strokeWidth={2} />
-          <text x={356} y={66} textAnchor="middle" fill={PWR} fontSize={11} fontWeight={700}>高频反激变压器</text>
-          <text x={324} y={92} textAnchor="middle" fill={WIRE} fontSize={10} fontFamily="var(--font-mono)">Np ●</text>
-          <text x={388} y={116} textAnchor="middle" fill={SIG} fontSize={10} fontFamily="var(--font-mono)">● Ns</text>
-          <text x={356} y={130} textAnchor="middle" fill={MUTED} fontSize={8.5}>同名端反相(储能)</text>
+          <g data-schematic-part="T1">
+            <rect x={296} y={42} width={120} height={96} rx={8} fill={PANEL} stroke={PWR} strokeWidth={2} />
+            <text x={356} y={66} textAnchor="middle" fill={PWR} fontSize={11} fontWeight={700}>高频反激变压器</text>
+            <text x={324} y={92} textAnchor="middle" fill={WIRE} fontSize={10} fontFamily="var(--font-mono)">Np ●</text>
+            <text x={388} y={116} textAnchor="middle" fill={SIG} fontSize={10} fontFamily="var(--font-mono)">● Ns</text>
+            <text x={356} y={130} textAnchor="middle" fill={MUTED} fontSize={8.5}>同名端反相(储能)</text>
+          </g>
 
           {/* Primary Switch Q1 + Current Sense Rcs */}
           <line x1={296} y1={126} x2={296} y2={140} stroke={WIRE} strokeWidth={2} />
@@ -168,9 +172,11 @@ export function renderCircuitSchematicPart3(blockId: string): React.ReactNode | 
           <Gnd x={560} y={126} label="GND_ISO" />
 
           {/* TL431 + Opto Feedback Loop crossing Isolation */}
-          <rect x={442} y={178} width={170} height={46} rx={8} fill={ELEV} stroke={SIG} strokeWidth={1.5} />
-          <text x={527} y={198} textAnchor="middle" fill={SIG} fontSize={10.5} fontWeight={700}>TL431 + PC817 光耦闭环</text>
-          <text x={527} y={214} textAnchor="middle" fill={MUTED} fontSize={9}>跨隔离带调节 PWM 占空比</text>
+          <g data-schematic-part="U2 / U3">
+            <rect x={442} y={178} width={170} height={46} rx={8} fill={ELEV} stroke={SIG} strokeWidth={1.5} />
+            <text x={527} y={198} textAnchor="middle" fill={SIG} fontSize={10.5} fontWeight={700}>TL431 + PC817 光耦闭环</text>
+            <text x={527} y={214} textAnchor="middle" fill={MUTED} fontSize={9}>跨隔离带调节 PWM 占空比</text>
+          </g>
           <path d="M 632 60 L 632 201 L 612 201" fill="none" stroke={SIG} strokeWidth={1.6} />
           <path d="M 442 201 L 122 201 L 122 174 L 262 174" fill="none" stroke={SIG} strokeWidth={1.6} strokeDasharray="5 3" />
           <rect x={42} y={154} width={144} height={40} rx={6} fill={PANEL} stroke={SIG} strokeWidth={1.5} />
@@ -240,10 +246,16 @@ export function renderCircuitSchematicPart3(blockId: string): React.ReactNode | 
           {/* Charger IC (TP4056 / BQ24075) */}
           <line x1={120} y1={60} x2={120} y2={132} stroke={PWR} strokeWidth={2} />
           <line x1={120} y1={132} x2={166} y2={132} stroke={PWR} strokeWidth={2} />
-          <rect x={166} y={102} width={150} height={92} rx={8} fill={PANEL} stroke={SIG} strokeWidth={1.8} />
-          <text x={241} y={128} textAnchor="middle" fill={SIG} fontSize={11.5} fontFamily="var(--font-mono)" fontWeight={700}>TP4056 / BQ24075</text>
-          <text x={241} y={148} textAnchor="middle" fill={MUTED} fontSize={9.5}>预充→恒流CC→恒压4.2V</text>
-          <text x={241} y={168} textAnchor="middle" fill={GND_COL} fontSize={9.5} fontFamily="var(--font-mono)">R_PROG = 1.2k (1A)</text>
+          <g data-schematic-part="U1">
+            <rect x={166} y={102} width={150} height={74} rx={8} fill={PANEL} stroke={SIG} strokeWidth={1.8} />
+            <text x={241} y={126} textAnchor="middle" fill={SIG} fontSize={11.5} fontFamily="var(--font-mono)" fontWeight={700}>TP4056 / BQ24075</text>
+            <text x={241} y={146} textAnchor="middle" fill={MUTED} fontSize={9.5}>预充→恒流CC→恒压4.2V</text>
+            <text x={241} y={166} textAnchor="middle" fill={GND_COL} fontSize={9} fontFamily="var(--font-mono)">PROG 脚外接定流电阻</text>
+          </g>
+          <line x1={241} y1={176} x2={241} y2={192} stroke={GND_COL} strokeWidth={1.6} />
+          <ResV cx={241} cy={214} refDes="R_PROG" val="1.2k (1A)" labelLeft={true} color={GND_COL} />
+          <line x1={241} y1={236} x2={241} y2={242} stroke={GND_COL} strokeWidth={1.6} />
+          <Gnd x={241} y={242} />
 
           {/* Battery + Power-Path PMOS Q1 */}
           <line x1={316} y1={146} x2={468} y2={146} stroke={SIG} strokeWidth={2.2} />
@@ -278,9 +290,11 @@ export function renderCircuitSchematicPart3(blockId: string): React.ReactNode | 
           <text x={628} y={74} fill={GND_COL} fontSize={11.5} fontFamily="var(--font-mono)" fontWeight={700}>CARD_24V</text>
 
           {/* Generic external MOSFET controller, separate from the SYS-08 integrated eFuse */}
-          <rect x={210} y={142} width={286} height={68} rx={8} fill={PANEL} stroke={SIG} strokeWidth={1.8} />
-          <text x={353} y={168} textAnchor="middle" fill={SIG} fontSize={11.5} fontFamily="var(--font-mono)" fontWeight={700}>外置双 PMOS 热插拔控制器（原理示意）</text>
-          <text x={353} y={188} textAnchor="middle" fill={MUTED} fontSize={9.5}>检测 R_SNS 压差，控制栅极斜率与过流关断</text>
+          <g data-schematic-part="U1">
+            <rect x={210} y={142} width={286} height={68} rx={8} fill={PANEL} stroke={SIG} strokeWidth={1.8} />
+            <text x={353} y={168} textAnchor="middle" fill={SIG} fontSize={11.5} fontFamily="var(--font-mono)" fontWeight={700}>外置双 PMOS 热插拔控制器（原理示意）</text>
+            <text x={353} y={188} textAnchor="middle" fill={MUTED} fontSize={9.5}>检测 R_SNS 压差，控制栅极斜率与过流关断</text>
+          </g>
           <line x1={220} y1={98} x2={220} y2={142} stroke={SIG} strokeWidth={1.6} />
           <line x1={360} y1={98} x2={360} y2={142} stroke={SIG} strokeWidth={1.6} />
           <line x1={448} y1={70} x2={448} y2={142} stroke={WARN} strokeWidth={1.4} strokeDasharray="3 2" />
@@ -294,7 +308,14 @@ export function renderCircuitSchematicPart3(blockId: string): React.ReactNode | 
         <svg viewBox="0 0 740 270" role="img" aria-label="H桥直流电机正反转驱动与防直通原理图">
           <Vcc x={250} y={40} label="+12V / +24V 电机母线" />
           <Vcc x={490} y={40} label="+12V / +24V" />
-          <line x1={250} y1={40} x2={490} y2={40} stroke={PWR} strokeWidth={2.2} />
+          <line x1={122} y1={40} x2={490} y2={40} stroke={PWR} strokeWidth={2.2} />
+
+          {/* Bus Bulk & HF Decoupling Capacitor Bank */}
+          <Dot x={122} y={40} color={PWR} />
+          <line x1={122} y1={40} x2={122} y2={116} stroke={PWR} strokeWidth={1.8} />
+          <CapV cx={122} cy={132} refDes="母线储能电容" val="470µF+10µF" polarized={true} labelLeft={true} color={GND_COL} />
+          <line x1={122} y1={148} x2={122} y2={226} stroke={GND_COL} strokeWidth={1.8} />
+          <Gnd x={122} y={226} />
 
           {/* Left Half-Bridge Q1 (HS) + Q2 (LS) */}
           <line x1={250} y1={40} x2={250} y2={62} stroke={PWR} strokeWidth={2} />
@@ -543,16 +564,22 @@ export function renderCircuitSchematicPart3(blockId: string): React.ReactNode | 
           <text x={32} y={46} fill={SIG} fontSize={11.5} fontWeight={700}>① Quad-SPI 启动 Flash（MT25QL256 / W25Q128）</text>
           <rect x={28} y={76} width={86} height={116} rx={6} fill={ELEV} stroke={SIG} />
           <text x={71} y={136} textAnchor="middle" fill={WIRE} fontSize={11} fontWeight={700}>FPGA/MCU</text>
-          <rect x={242} y={76} width={110} height={116} rx={6} fill={ELEV} stroke={GND_COL} />
-          <text x={297} y={128} textAnchor="middle" fill={GND_COL} fontSize={10.5} fontWeight={700}>QSPI Flash</text>
-          <text x={297} y={148} textAnchor="middle" fill={MUTED} fontSize={9}>SOIC-8 / WSON-8</text>
+          <g data-schematic-part="U_FLASH">
+            <rect x={242} y={76} width={110} height={116} rx={6} fill={ELEV} stroke={GND_COL} />
+            <text x={297} y={128} textAnchor="middle" fill={GND_COL} fontSize={10.5} fontWeight={700}>QSPI Flash</text>
+            <text x={297} y={148} textAnchor="middle" fill={MUTED} fontSize={9}>SOIC-8 / WSON-8</text>
+          </g>
           <line x1={114} y1={92} x2={156} y2={92} stroke={SIG} strokeWidth={1.8} />
           <ResH cx={178} cy={92} refDes="R_CLK" val="33Ω" />
           <line x1={200} y1={92} x2={242} y2={92} stroke={SIG} strokeWidth={1.8} />
           <line x1={114} y1={134} x2={242} y2={134} stroke={GND_COL} strokeWidth={1.8} />
-          <text x={178} y={128} textAnchor="middle" fill={GND_COL} fontSize={9.5} fontFamily="var(--font-mono)">D0~D3 (WP/HOLD)</text>
-          <line x1={114} y1={174} x2={242} y2={174} stroke={PWR} strokeWidth={1.8} />
-          <text x={178} y={168} textAnchor="middle" fill={PWR} fontSize={9.5} fontFamily="var(--font-mono)">CS_n (必接10k上拉!)</text>
+          <text x={168} y={128} textAnchor="middle" fill={GND_COL} fontSize={9.2} fontFamily="var(--font-mono)">D0~D3 (WP/HOLD)</text>
+          <line x1={114} y1={178} x2={242} y2={178} stroke={PWR} strokeWidth={1.8} />
+          <text x={152} y={172} textAnchor="middle" fill={PWR} fontSize={9.2} fontFamily="var(--font-mono)">CS_n</text>
+          <Dot x={212} y={178} color={PWR} />
+          <line x1={212} y1={178} x2={212} y2={170} stroke={PWR} strokeWidth={1.5} />
+          <ResV cx={212} cy={156} refDes="R_CS" val="10k" labelLeft={true} color={PWR} />
+          <text x={212} y={143} textAnchor="middle" fill={PWR} fontSize={7.8} fontFamily="var(--font-mono)">3.3V</text>
           <text x={32} y={216} fill={MUTED} fontSize={9.5}>单线模式时 WP_n / HOLD_n 必须 10kΩ 上拉到 3.3V，防误锁死！</text>
 
           {/* Right: Daisy-Chained JTAG */}
@@ -580,10 +607,12 @@ export function renderCircuitSchematicPart3(blockId: string): React.ReactNode | 
     case 'ethernet-rmii-phy':
       return (
         <svg viewBox="0 0 740 265" role="img" aria-label="以太网 PHY 变压器中心抽头与 Bob-Smith 端接原理图">
-          <rect x={18} y={56} width={144} height={132} rx={8} fill={PANEL} stroke={SIG} strokeWidth={1.8} />
-          <text x={90} y={84} textAnchor="middle" fill={SIG} fontSize={11.5} fontFamily="var(--font-mono)" fontWeight={700}>LAN8720A PHY</text>
-          <text x={152} y={104} textAnchor="end" fill={PWR} fontSize={9.5} fontFamily="var(--font-mono)">TXP / TXN</text>
-          <text x={152} y={162} textAnchor="end" fill={GND_COL} fontSize={9.5} fontFamily="var(--font-mono)">RXP / RXN</text>
+          <g data-schematic-part="U1">
+            <rect x={18} y={56} width={144} height={132} rx={8} fill={PANEL} stroke={SIG} strokeWidth={1.8} />
+            <text x={90} y={84} textAnchor="middle" fill={SIG} fontSize={11.5} fontFamily="var(--font-mono)" fontWeight={700}>LAN8720A PHY</text>
+            <text x={152} y={104} textAnchor="end" fill={PWR} fontSize={9.5} fontFamily="var(--font-mono)">TXP / TXN</text>
+            <text x={152} y={162} textAnchor="end" fill={GND_COL} fontSize={9.5} fontFamily="var(--font-mono)">RXP / RXN</text>
+          </g>
 
           {/* 49.9 Ohm 1% Pull-ups to 3.3V */}
           <Vcc x={238} y={38} label="+3.3V_ETH" />
@@ -598,12 +627,14 @@ export function renderCircuitSchematicPart3(blockId: string): React.ReactNode | 
           <text x={256} y={146} textAnchor="middle" fill={MUTED} fontSize={9.5}>MDI 100Ω 差分 ±5mil</text>
 
           {/* Integrated RJ45 Magnetics (HR911105A) */}
-          <rect x={344} y={46} width={196} height={154} rx={8} fill={PANEL} stroke={GND_COL} strokeWidth={2} />
-          <text x={442} y={70} textAnchor="middle" fill={GND_COL} fontSize={11.5} fontFamily="var(--font-mono)" fontWeight={700}>HR911105A 集成网变</text>
-          <text x={442} y={96} textAnchor="middle" fill={PWR} fontSize={9.5}>原边中心抽头 CT → 3.3V + 0.1µF</text>
-          <text x={442} y={124} textAnchor="middle" fill={SIG} fontSize={9.5}>1:1 隔离变压器 + 共模扼流圈</text>
-          <text x={442} y={152} textAnchor="middle" fill={WARN} fontSize={9.5} fontWeight={700}>变压器正下方四层全挖空！</text>
-          <text x={442} y={180} textAnchor="middle" fill={MUTED} fontSize={9}>副边 Bob-Smith：75Ω × 4 汇合</text>
+          <g data-schematic-part="J1">
+            <rect x={344} y={46} width={196} height={154} rx={8} fill={PANEL} stroke={GND_COL} strokeWidth={2} />
+            <text x={442} y={70} textAnchor="middle" fill={GND_COL} fontSize={11.5} fontFamily="var(--font-mono)" fontWeight={700}>HR911105A 集成网变</text>
+            <text x={442} y={96} textAnchor="middle" fill={PWR} fontSize={9.5}>原边中心抽头 CT → 3.3V + 0.1µF</text>
+            <text x={442} y={124} textAnchor="middle" fill={SIG} fontSize={9.5}>1:1 隔离变压器 + 共模扼流圈</text>
+            <text x={442} y={152} textAnchor="middle" fill={WARN} fontSize={9.5} fontWeight={700}>变压器正下方四层全挖空！</text>
+            <text x={442} y={180} textAnchor="middle" fill={MUTED} fontSize={9}>副边 Bob-Smith：75Ω × 4 汇合</text>
+          </g>
 
           {/* Bob-Smith 1000pF/2kV -> PGND & Chassis Bridge */}
           <line x1={540} y1={124} x2={610} y2={124} stroke={WARN} strokeWidth={2} />
@@ -635,11 +666,13 @@ export function renderCircuitSchematicPart3(blockId: string): React.ReactNode | 
           <line x1={166} y1={132} x2={166} y2={162} stroke={WIRE} strokeWidth={1.8} />
 
           {/* Common-Mode Choke */}
-          <rect x={262} y={50} width={144} height={132} rx={10} fill={PANEL} stroke={SIG} strokeWidth={2} />
-          <text x={334} y={96} textAnchor="middle" fill={SIG} fontSize={11.5} fontWeight={700}>共模电感 CMC</text>
-          <text x={334} y={118} textAnchor="middle" fill={MUTED} fontSize={9.5}>双线同向绕制磁芯</text>
-          <text x={334} y={140} textAnchor="middle" fill={GND_COL} fontSize={9.5}>差模磁通抵消(低阻)</text>
-          <text x={334} y={158} textAnchor="middle" fill={WARN} fontSize={9.5}>共模磁通叠加(高阻)</text>
+          <g data-schematic-part="CMC">
+            <rect x={262} y={50} width={144} height={132} rx={10} fill={PANEL} stroke={SIG} strokeWidth={2} />
+            <text x={334} y={96} textAnchor="middle" fill={SIG} fontSize={11.5} fontWeight={700}>共模电感 CMC</text>
+            <text x={334} y={118} textAnchor="middle" fill={MUTED} fontSize={9.5}>双线同向绕制磁芯</text>
+            <text x={334} y={140} textAnchor="middle" fill={GND_COL} fontSize={9.5}>差模磁通抵消(低阻)</text>
+            <text x={334} y={158} textAnchor="middle" fill={WARN} fontSize={9.5}>共模磁通叠加(高阻)</text>
+          </g>
 
           {/* Y-Caps CY1 / CY2 to PGND */}
           <Dot x={496} y={70} color={PWR} />

@@ -279,10 +279,12 @@ export function renderCircuitSchematicPart2(blockId: string): React.ReactNode | 
           <line x1={426} y1={92} x2={526} y2={92} stroke={SIG} strokeWidth={2} />
           <line x1={570} y1={92} x2={662} y2={92} stroke={SIG} strokeWidth={2} />
           {/* Standard Crystal Symbol */}
-          <line x1={526} y1={78} x2={526} y2={106} stroke={PWR} strokeWidth={2} />
-          <rect x={534} y={74} width={28} height={36} fill={ELEV} stroke={PWR} strokeWidth={2} />
-          <line x1={570} y1={78} x2={570} y2={106} stroke={PWR} strokeWidth={2} />
-          <text x={548} y={64} textAnchor="middle" fill={WIRE} fontSize={10} fontFamily="var(--font-mono)" fontWeight={700}>Y1 8MHz/25MHz</text>
+          <g data-schematic-part="Y1">
+            <line x1={526} y1={78} x2={526} y2={106} stroke={PWR} strokeWidth={2} />
+            <rect x={534} y={74} width={28} height={36} fill={ELEV} stroke={PWR} strokeWidth={2} />
+            <line x1={570} y1={78} x2={570} y2={106} stroke={PWR} strokeWidth={2} />
+            <text x={548} y={64} textAnchor="middle" fill={WIRE} fontSize={10} fontFamily="var(--font-mono)" fontWeight={700}>Y1 8MHz/25MHz</text>
+          </g>
           {/* Load caps C1 / C2 */}
           <Dot x={476} y={92} color={SIG} />
           <line x1={476} y1={92} x2={476} y2={140} stroke={WIRE} strokeWidth={1.8} />
@@ -303,10 +305,12 @@ export function renderCircuitSchematicPart2(blockId: string): React.ReactNode | 
       return (
         <svg viewBox="0 0 740 240" role="img" aria-label="FPGA 多电源轨 PGOOD 级联上电时序原理图">
           {/* Rail 1: 1.0V Core */}
-          <rect x={24} y={54} width={150} height={82} rx={8} fill={PANEL} stroke={PWR} strokeWidth={1.8} />
-          <text x={99} y={78} textAnchor="middle" fill={PWR} fontSize={11.5} fontWeight={700}>① Buck1 (1.0V INT)</text>
-          <text x={99} y={98} textAnchor="middle" fill={MUTED} fontSize={9.5}>最先起电（核心电压）</text>
-          <text x={164} y={124} textAnchor="end" fill={GND_COL} fontSize={9.5} fontFamily="var(--font-mono)">PGOOD1</text>
+          <g data-schematic-part="Buck1">
+            <rect x={24} y={54} width={150} height={82} rx={8} fill={PANEL} stroke={PWR} strokeWidth={1.8} />
+            <text x={99} y={78} textAnchor="middle" fill={PWR} fontSize={11.5} fontWeight={700}>① Buck1 (1.0V INT)</text>
+            <text x={99} y={98} textAnchor="middle" fill={MUTED} fontSize={9.5}>最先起电（核心电压）</text>
+            <text x={164} y={124} textAnchor="end" fill={GND_COL} fontSize={9.5} fontFamily="var(--font-mono)">PGOOD1</text>
+          </g>
 
           {/* RC delay 1 -> Rail 2 EN */}
           <line x1={174} y1={120} x2={220} y2={120} stroke={GND_COL} strokeWidth={2} />
@@ -321,11 +325,13 @@ export function renderCircuitSchematicPart2(blockId: string): React.ReactNode | 
           <line x1={206} y1={76} x2={206} y2={120} stroke={PWR} strokeWidth={1.4} strokeDasharray="3 2" />
 
           {/* Rail 2: 1.8V AUX */}
-          <rect x={300} y={54} width={150} height={82} rx={8} fill={PANEL} stroke={SIG} strokeWidth={1.8} />
-          <text x={375} y={78} textAnchor="middle" fill={SIG} fontSize={11.5} fontWeight={700}>② Buck2 (1.8V AUX)</text>
-          <text x={375} y={98} textAnchor="middle" fill={MUTED} fontSize={9.5}>延时 ~5ms 后开启</text>
-          <text x={310} y={124} fill={SIG} fontSize={9.5} fontFamily="var(--font-mono)">EN2</text>
-          <text x={440} y={124} textAnchor="end" fill={GND_COL} fontSize={9.5} fontFamily="var(--font-mono)">PGOOD2</text>
+          <g data-schematic-part="Buck2">
+            <rect x={300} y={54} width={150} height={82} rx={8} fill={PANEL} stroke={SIG} strokeWidth={1.8} />
+            <text x={375} y={78} textAnchor="middle" fill={SIG} fontSize={11.5} fontWeight={700}>② Buck2 (1.8V AUX)</text>
+            <text x={375} y={98} textAnchor="middle" fill={MUTED} fontSize={9.5}>延时 ~5ms 后开启</text>
+            <text x={310} y={124} fill={SIG} fontSize={9.5} fontFamily="var(--font-mono)">EN2</text>
+            <text x={440} y={124} textAnchor="end" fill={GND_COL} fontSize={9.5} fontFamily="var(--font-mono)">PGOOD2</text>
+          </g>
 
           {/* RC delay 2 -> Rail 3 EN */}
           <line x1={450} y1={120} x2={490} y2={120} stroke={GND_COL} strokeWidth={2} />
@@ -338,10 +344,12 @@ export function renderCircuitSchematicPart2(blockId: string): React.ReactNode | 
           <Gnd x={546} y={198} />
 
           {/* Rail 3: 3.3V IO */}
-          <rect x={566} y={54} width={152} height={82} rx={8} fill={PANEL} stroke={GND_COL} strokeWidth={1.8} />
-          <text x={642} y={78} textAnchor="middle" fill={GND_COL} fontSize={11.5} fontWeight={700}>③ Buck3 (3.3V IO)</text>
-          <text x={642} y={98} textAnchor="middle" fill={MUTED} fontSize={9.5}>最后起电防 Latch-up</text>
-          <text x={576} y={124} fill={SIG} fontSize={9.5} fontFamily="var(--font-mono)">EN3</text>
+          <g data-schematic-part="Buck3">
+            <rect x={566} y={54} width={152} height={82} rx={8} fill={PANEL} stroke={GND_COL} strokeWidth={1.8} />
+            <text x={642} y={78} textAnchor="middle" fill={GND_COL} fontSize={11.5} fontWeight={700}>③ Buck3 (3.3V IO)</text>
+            <text x={642} y={98} textAnchor="middle" fill={MUTED} fontSize={9.5}>最后起电防 Latch-up</text>
+            <text x={576} y={124} fill={SIG} fontSize={9.5} fontFamily="var(--font-mono)">EN3</text>
+          </g>
         </svg>
       );
 
@@ -523,12 +531,14 @@ export function renderCircuitSchematicPart2(blockId: string): React.ReactNode | 
           <text x={226} y={248} textAnchor="middle" fill={PWR} fontSize={9.5} fontWeight={700}>隔离带按安规核算</text>
 
           {/* ADM2483 */}
-          <rect x={156} y={64} width={140} height={122} rx={8} fill={PANEL} stroke={SIG} strokeWidth={1.8} />
-          <text x={226} y={92} textAnchor="middle" fill={SIG} fontSize={11.5} fontFamily="var(--font-mono)" fontWeight={700}>ADM2483</text>
-          <text x={166} y={116} fill={SIG} fontSize={9.5} fontFamily="var(--font-mono)">TX/RX</text>
-          <text x={166} y={142} fill={PWR} fontSize={9.5} fontFamily="var(--font-mono)">DE/RE#</text>
-          <text x={286} y={110} textAnchor="end" fill={GND_COL} fontSize={10} fontFamily="var(--font-mono)" fontWeight={700}>A</text>
-          <text x={286} y={156} textAnchor="end" fill={SIG} fontSize={10} fontFamily="var(--font-mono)" fontWeight={700}>B</text>
+          <g data-schematic-part="U1">
+            <rect x={156} y={64} width={140} height={122} rx={8} fill={PANEL} stroke={SIG} strokeWidth={1.8} />
+            <text x={226} y={92} textAnchor="middle" fill={SIG} fontSize={11.5} fontFamily="var(--font-mono)" fontWeight={700}>ADM2483</text>
+            <text x={166} y={116} fill={SIG} fontSize={9.5} fontFamily="var(--font-mono)">TX/RX</text>
+            <text x={166} y={142} fill={PWR} fontSize={9.5} fontFamily="var(--font-mono)">DE/RE#</text>
+            <text x={286} y={110} textAnchor="end" fill={GND_COL} fontSize={10} fontFamily="var(--font-mono)" fontWeight={700}>A</text>
+            <text x={286} y={156} textAnchor="end" fill={SIG} fontSize={10} fontFamily="var(--font-mono)" fontWeight={700}>B</text>
+          </g>
 
           {/* MCU side + DE pull-down */}
           <line x1={62} y1={112} x2={156} y2={112} stroke={SIG} strokeWidth={1.8} />
@@ -574,11 +584,13 @@ export function renderCircuitSchematicPart2(blockId: string): React.ReactNode | 
     case 'can-transceiver':
       return (
         <svg viewBox="0 0 760 295" role="img" aria-label="CAN 总线收发器分裂终端、共模扼流圈与三端 PESD1CAN 防护原理图">
-          <rect x={36} y={64} width={160} height={124} rx={8} fill={PANEL} stroke={SIG} strokeWidth={1.8} />
-          <text x={116} y={98} textAnchor="middle" fill={SIG} fontSize={11} fontFamily="var(--font-mono)" fontWeight={700}>U1 · TJA1051</text>
-          <text x={116} y={118} textAnchor="middle" fill={MUTED} fontSize={9.5}>CAN 收发器 (TX/RX)</text>
-          <text x={186} y={88} textAnchor="end" fill={PWR} fontSize={10} fontFamily="var(--font-mono)" fontWeight={700}>CANH</text>
-          <text x={186} y={176} textAnchor="end" fill={SIG} fontSize={10} fontFamily="var(--font-mono)" fontWeight={700}>CANL</text>
+          <g data-schematic-part="U1">
+            <rect x={36} y={64} width={160} height={124} rx={8} fill={PANEL} stroke={SIG} strokeWidth={1.8} />
+            <text x={116} y={98} textAnchor="middle" fill={SIG} fontSize={11} fontFamily="var(--font-mono)" fontWeight={700}>U1 · TJA1051</text>
+            <text x={116} y={118} textAnchor="middle" fill={MUTED} fontSize={9.5}>CAN 收发器 (TX/RX)</text>
+            <text x={186} y={88} textAnchor="end" fill={PWR} fontSize={10} fontFamily="var(--font-mono)" fontWeight={700}>CANH</text>
+            <text x={186} y={176} textAnchor="end" fill={SIG} fontSize={10} fontFamily="var(--font-mono)" fontWeight={700}>CANL</text>
+          </g>
 
           {/* Differential Bus Rails */}
           <line x1={196} y1={84} x2={680} y2={84} stroke={PWR} strokeWidth={2.2} />

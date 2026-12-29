@@ -225,23 +225,25 @@ export function renderCircuitSchematicPart4(blockId: string): React.ReactNode | 
           <Gnd x={502} y={128} />
 
           {/* Central IC: U1 (74LVC8T245 / 74LVC1T45) */}
-          <rect x={224} y={62} width={232} height={154} rx={8} fill={PANEL} stroke={SIG} strokeWidth={2} />
-          <line x1={340} y1={62} x2={340} y2={216} stroke={MUTED} strokeWidth={1.4} strokeDasharray="5 4" />
-          <text x={340} y={84} textAnchor="middle" fill={SIG} fontSize={11} fontFamily="var(--font-mono)" fontWeight={700}>
-            U1 (74LVC8T245 / 1T45)
-          </text>
-          <text x={340} y={100} textAnchor="middle" fill={GND_COL} fontSize={9} fontFamily="var(--font-mono)" fontWeight={700}>
-            支持 I_off 局部掉电高阻隔离
-          </text>
+          <g data-schematic-part="U1">
+            <rect x={224} y={62} width={232} height={154} rx={8} fill={PANEL} stroke={SIG} strokeWidth={2} />
+            <line x1={340} y1={62} x2={340} y2={216} stroke={MUTED} strokeWidth={1.4} strokeDasharray="5 4" />
+            <text x={340} y={84} textAnchor="middle" fill={SIG} fontSize={11} fontFamily="var(--font-mono)" fontWeight={700}>
+              U1 (74LVC8T245 / 1T45)
+            </text>
+            <text x={340} y={100} textAnchor="middle" fill={GND_COL} fontSize={9} fontFamily="var(--font-mono)" fontWeight={700}>
+              支持 I_off 局部掉电高阻隔离
+            </text>
 
-          {/* Left side pins */}
-          <text x={234} y={128} fill={SIG} fontSize={9.5} fontFamily="var(--font-mono)">A1..A8 (1.8V)</text>
-          <text x={234} y={162} fill={WARN} fontSize={9.5} fontFamily="var(--font-mono)">DIR (高=A→B)</text>
-          <text x={234} y={194} fill={WARN} fontSize={9.5} fontFamily="var(--font-mono)">OE# (低使能)</text>
-          {/* Right side pins */}
-          <text x={446} y={128} textAnchor="end" fill={PWR} fontSize={9.5} fontFamily="var(--font-mono)">B1..B8 (3.3V)</text>
-          <text x={446} y={164} textAnchor="end" fill={MUTED} fontSize={9} fontFamily="var(--font-mono)">强推挽 24mA</text>
-          <text x={446} y={194} textAnchor="end" fill={GND_COL} fontSize={9} fontFamily="var(--font-mono)">VCCA=0→高阻!</text>
+            {/* Left side pins */}
+            <text x={234} y={128} fill={SIG} fontSize={9.5} fontFamily="var(--font-mono)">A1..A8 (1.8V)</text>
+            <text x={234} y={162} fill={WARN} fontSize={9.5} fontFamily="var(--font-mono)">DIR (高=A→B)</text>
+            <text x={234} y={194} fill={WARN} fontSize={9.5} fontFamily="var(--font-mono)">OE# (低使能)</text>
+            {/* Right side pins */}
+            <text x={446} y={128} textAnchor="end" fill={PWR} fontSize={9.5} fontFamily="var(--font-mono)">B1..B8 (3.3V)</text>
+            <text x={446} y={164} textAnchor="end" fill={MUTED} fontSize={9} fontFamily="var(--font-mono)">强推挽 24mA</text>
+            <text x={446} y={194} textAnchor="end" fill={GND_COL} fontSize={9} fontFamily="var(--font-mono)">VCCA=0→高阻!</text>
+          </g>
 
           {/* Left Signal Wire */}
           <line x1={60} y1={124} x2={224} y2={124} stroke={SIG} strokeWidth={2} />
@@ -308,20 +310,22 @@ export function renderCircuitSchematicPart4(blockId: string): React.ReactNode | 
           <Gnd x={534} y={106} label="GND2" color={WARN} />
 
           {/* U1 Digital Isolator (3+1 channels) */}
-          <rect x={236} y={62} width={268} height={110} rx={8} fill={PANEL} stroke={SIG} strokeWidth={2} />
-          <text x={370} y={80} textAnchor="middle" fill={SIG} fontSize={10.5} fontFamily="var(--font-mono)" fontWeight={700}>
-            U1 (ISO7741 / ADuM1401 · 3+1通道)
-          </text>
-          {/* 3 Forward SPI arrows + 1 Return arrow */}
-          <text x={246} y={102} fill={SIG} fontSize={9} fontFamily="var(--font-mono)">SCLK →</text>
-          <text x={246} y={120} fill={SIG} fontSize={9} fontFamily="var(--font-mono)">MOSI →</text>
-          <text x={246} y={138} fill={SIG} fontSize={9} fontFamily="var(--font-mono)">CS#  →</text>
-          <text x={246} y={158} fill={GND_COL} fontSize={9} fontFamily="var(--font-mono)">MISO ←</text>
+          <g data-schematic-part="U1">
+            <rect x={236} y={62} width={268} height={110} rx={8} fill={PANEL} stroke={SIG} strokeWidth={2} />
+            <text x={370} y={80} textAnchor="middle" fill={SIG} fontSize={10.5} fontFamily="var(--font-mono)" fontWeight={700}>
+              U1 (ISO7741 / ADuM1401 · 3+1通道)
+            </text>
+            {/* 3 Forward SPI arrows + 1 Return arrow */}
+            <text x={246} y={102} fill={SIG} fontSize={9} fontFamily="var(--font-mono)">SCLK →</text>
+            <text x={246} y={120} fill={SIG} fontSize={9} fontFamily="var(--font-mono)">MOSI →</text>
+            <text x={246} y={138} fill={SIG} fontSize={9} fontFamily="var(--font-mono)">CS#  →</text>
+            <text x={246} y={158} fill={GND_COL} fontSize={9} fontFamily="var(--font-mono)">MISO ←</text>
 
-          <text x={494} y={102} textAnchor="end" fill={PWR} fontSize={9} fontFamily="var(--font-mono)">→ SCLK_ISO</text>
-          <text x={494} y={120} textAnchor="end" fill={PWR} fontSize={9} fontFamily="var(--font-mono)">→ MOSI_ISO</text>
-          <text x={494} y={138} textAnchor="end" fill={PWR} fontSize={9} fontFamily="var(--font-mono)">→ CS_ISO</text>
-          <text x={494} y={158} textAnchor="end" fill={GND_COL} fontSize={9} fontFamily="var(--font-mono)">← MISO_ISO</text>
+            <text x={494} y={102} textAnchor="end" fill={PWR} fontSize={9} fontFamily="var(--font-mono)">→ SCLK_ISO</text>
+            <text x={494} y={120} textAnchor="end" fill={PWR} fontSize={9} fontFamily="var(--font-mono)">→ MOSI_ISO</text>
+            <text x={494} y={138} textAnchor="end" fill={PWR} fontSize={9} fontFamily="var(--font-mono)">→ CS_ISO</text>
+            <text x={494} y={158} textAnchor="end" fill={GND_COL} fontSize={9} fontFamily="var(--font-mono)">← MISO_ISO</text>
+          </g>
 
           {/* Left SPI + R_S1 */}
           <line x1={46} y1={116} x2={104} y2={116} stroke={SIG} strokeWidth={2} />
@@ -340,13 +344,15 @@ export function renderCircuitSchematicPart4(blockId: string): React.ReactNode | 
           </text>
 
           {/* Isolated Power Module U2 */}
-          <rect x={274} y={188} width={192} height={46} rx={7} fill={PANEL} stroke={PWR} strokeWidth={1.8} />
-          <text x={370} y={208} textAnchor="middle" fill={PWR} fontSize={10} fontFamily="var(--font-mono)" fontWeight={700}>
-            U2 (B0505S / SN6501+LDO)
-          </text>
-          <text x={370} y={224} textAnchor="middle" fill={MUTED} fontSize={8.5} fontFamily="var(--font-mono)">
-            +5V_PRI/GND1 → +3V3_ISO/GND2
-          </text>
+          <g data-schematic-part="U2">
+            <rect x={274} y={188} width={192} height={46} rx={7} fill={PANEL} stroke={PWR} strokeWidth={1.8} />
+            <text x={370} y={208} textAnchor="middle" fill={PWR} fontSize={10} fontFamily="var(--font-mono)" fontWeight={700}>
+              U2 (B0505S / SN6501+LDO)
+            </text>
+            <text x={370} y={224} textAnchor="middle" fill={MUTED} fontSize={8.5} fontFamily="var(--font-mono)">
+              +5V_PRI/GND1 → +3V3_ISO/GND2
+            </text>
+          </g>
           <line x1={182} y1={211} x2={274} y2={211} stroke={SIG} strokeWidth={1.8} />
           <text x={176} y={215} textAnchor="end" fill={SIG} fontSize={9.5} fontFamily="var(--font-mono)">+5V_PRI</text>
           <line x1={466} y1={211} x2={560} y2={211} stroke={PWR} strokeWidth={1.8} />
@@ -667,7 +673,7 @@ export function renderCircuitSchematicPart4(blockId: string): React.ReactNode | 
           <line x1={62} y1={192} x2={394} y2={192} stroke={SIG} strokeWidth={2.2} />
 
           {/* Fuse F1 (MUST be before MOV!) */}
-          <g>
+          <g data-schematic-part="F1">
             <rect x={122} y={62} width={44} height={20} rx={4} fill={PANEL} stroke={WARN} strokeWidth={1.9} />
             <path d="M 128 72 Q 136 65 144 72 Q 152 79 160 72" fill="none" stroke={WARN} strokeWidth={1.7} />
             <text x={144} y={54} textAnchor="middle" fill={WIRE} fontSize={9.5} fontFamily="var(--font-mono)" fontWeight={700}>F1</text>
@@ -679,7 +685,7 @@ export function renderCircuitSchematicPart4(blockId: string): React.ReactNode | 
           <Dot x={196} y={72} color={WARN} />
           <Dot x={196} y={192} color={SIG} />
           <line x1={196} y1={72} x2={196} y2={108} stroke={WARN} strokeWidth={1.8} />
-          <g>
+          <g data-schematic-part="MOV">
             <rect x={182} y={108} width={28} height={46} rx={4} fill={PANEL} stroke={WARN} strokeWidth={1.8} />
             <line x1={178} y1={146} x2={212} y2={116} stroke={WARN} strokeWidth={1.6} />
             <text x={216} y={128} fill={WIRE} fontSize={9.5} fontFamily="var(--font-mono)" fontWeight={700}>MOV</text>
@@ -705,7 +711,7 @@ export function renderCircuitSchematicPart4(blockId: string): React.ReactNode | 
           <line x1={376} y1={72} x2={394} y2={72} stroke={WARN} strokeWidth={2.2} />
 
           {/* Full-Bridge Rectifier BR1 */}
-          <g>
+          <g data-schematic-part="BR1">
             <rect x={394} y={56} width={104} height={152} rx={8} fill={PANEL} stroke={PWR} strokeWidth={2.2} />
             <polygon points="446,74 476,132 446,190 416,132" fill="none" stroke={PWR} strokeWidth={1.6} />
             <text x={446} y={128} textAnchor="middle" fill={WIRE} fontSize={10.5} fontFamily="var(--font-mono)" fontWeight={700}>BR1</text>

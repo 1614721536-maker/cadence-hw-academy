@@ -20,8 +20,8 @@ function input(values: SimulationValues, parameters: SimulationParam[], key: str
  * ============================================================================ */
 const buckLoopParams: SimulationParam[] = [
   { key: 'vin', label: '输入母线 V_IN', unit: 'V', min: 6, max: 36, step: 0.5, initial: 12, hint: '稳态占空比 D ≈ V_OUT / V_IN；输入必须高于设定输出。' },
-  { key: 'vref', label: '内部基准 V_REF', unit: 'V', min: 0.6, max: 1.25, step: 0.05, initial: 0.8, hint: '换芯片时必须按新数据手册核对 V_REF，不能直接沿用旧分压。' },
-  { key: 'rTop', label: '反馈上臂 R_TOP', unit: 'kΩ', min: 5, max: 100, step: 0.25, initial: 31.25, hint: 'V_SET = V_REF × (1 + R_TOP / R_BOT)；增大上臂抬高目标输出。' },
+  { key: 'vref', label: '内部基准 V_REF', unit: 'V', min: 0.55, max: 1.25, step: 0.002, initial: 0.8, hint: '换芯片时必须按新数据手册核对 V_REF（如 TPS54202 为 0.596 V），不能直接沿用旧分压。' },
+  { key: 'rTop', label: '反馈上臂 R_TOP', unit: 'kΩ', min: 5, max: 100, step: 0.05, initial: 31.25, hint: 'V_SET = V_REF × (1 + R_TOP / R_BOT)；增大上臂抬高目标输出。' },
   { key: 'rBot', label: '反馈下臂 R_BOT', unit: 'kΩ', min: 5, max: 50, step: 0.5, initial: 10, hint: '增大下臂降低目标输出；R_TOP 开路时由 R_BOT 把 FB 拉低。' },
   { key: 'l', label: '功率电感 L', unit: 'µH', min: 2.2, max: 47, step: 0.2, initial: 10, hint: '电感越大稳态纹波越小，但负载阶跃时的电感电流变化斜率 (V_IN−V_OUT)/L 越慢。' },
   { key: 'c', label: '有效输出电容 C_OUT', unit: 'µF', min: 10, max: 470, step: 5, initial: 45, hint: '请代入直流偏压后的有效容值而非标称容值；容值越大下冲越浅。' },
@@ -1151,6 +1151,7 @@ export const POWER_CONTROL_SIMULATIONS: SimulationModel[] = [
     parameters: buckLoopParams,
     presets: [
       { label: '12V→3.3V 正常阶跃', values: {}, note: '典型同步 Buck 闭环参数，观察 0.5A→2.0A 阶跃下冲与卸载恢复。' },
+      { label: '跟随课件（TPS54202 45.3k/10k）', values: { vin: 12, vref: 0.596, rTop: 45.3, rBot: 10, l: 10, c: 30, esr: 10, iBase: 0.5, iStep: 1.5 }, note: '对应核心电路 Buck 课件（V_REF=0.596V、Rtop=45.3kΩ、Rbot=10kΩ、L=10µH、有效 COUT≈30µF），目标 V_SET≈3.296 V。' },
       { label: '反馈上臂 R_TOP 开路（模拟）', values: { fault: 1 }, note: '模拟 R_TOP 开路后 FB 被 R_BOT 拉零，占空比失控冲向过压（仅教学，严禁实板操作）。' },
       { label: '补偿不足欠阻尼振铃（模拟）', values: { fault: 2 }, note: '模拟相位裕度过低时的衰减振铃，对比正常 ζ=0.70 响应。' },
       { label: '电容失容 / 高 ESR（模拟）', values: { fault: 3 }, note: '模拟输出电容有效容值缩水至 1/4 且 ESR 恶化 5 倍时的台阶深跌。' },

@@ -28,6 +28,7 @@ export interface DiagramPartSelection {
 interface CircuitBlockDiagramProps {
   blockId: CircuitBlockId;
   layerState?: (ref: string) => 'current' | 'past' | 'future' | undefined;
+  onDetectedRefs?: (refs: string[]) => void;
   highlightedPart?: HighlightedPartRef | null;
   keyParts?: { part: string; value: string }[];
   onSelectPart?: (part: DiagramPartSelection) => void;
@@ -38,20 +39,35 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 export const CircuitBlockDiagram: React.FC<CircuitBlockDiagramProps> = ({
   blockId,
   layerState,
+  onDetectedRefs,
   highlightedPart,
   keyParts,
   onSelectPart,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
 
+  const onDetectedRefsRef = useRef(onDetectedRefs);
+  onDetectedRefsRef.current = onDetectedRefs;
+
+  useEffect(() => {
+    const groups = containerRef.current?.querySelectorAll('g[data-schematic-part]');
+    const found: string[] = [];
+    groups?.forEach(group => {
+      const ref = group.getAttribute('data-schematic-part') ?? '';
+      if (ref) found.push(ref);
+    });
+    onDetectedRefsRef.current?.(found);
+  }, [blockId]);
+
   useEffect(() => {
     const groups = containerRef.current?.querySelectorAll('g[data-schematic-part]');
     groups?.forEach(group => {
-      const state = layerState?.(group.getAttribute('data-schematic-part') ?? '');
-      if (state) group.setAttribute('data-study-layer',state);
+      const ref = group.getAttribute('data-schematic-part') ?? '';
+      const state = layerState?.(ref);
+      if (state) group.setAttribute('data-study-layer', state);
       else group.removeAttribute('data-study-layer');
     });
-  }, [blockId,layerState]);
+  }, [blockId, layerState]);
 
   const svg =
     renderCircuitSchematicPart1(blockId) ??
