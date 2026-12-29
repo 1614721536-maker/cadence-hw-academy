@@ -17,7 +17,7 @@ interface Props {
   onAskTutor: (prompt: string) => void;
 }
 
-function ParameterControl({ parameter, value, onChange, prefix = 'sim-' }: {
+export function ParameterControl({ parameter, value, onChange, prefix = 'sim-' }: {
   parameter: SimulationParam;
   value: number;
   onChange: (value: number) => void;
@@ -72,7 +72,7 @@ function nearest(points: SimulationPoint[], x: number) {
     !best || Math.abs(point.x - x) < Math.abs(best.x - x) ? point : best, undefined);
 }
 
-function PlotCard({ plot, cursor, onCursor }: {
+export function PlotCard({ plot, cursor, onCursor }: {
   plot: SimulationPlot; cursor: number; onCursor: (value: number) => void;
 }) {
   const plotRef = useRef<HTMLDivElement>(null);

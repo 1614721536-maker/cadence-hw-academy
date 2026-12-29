@@ -32,6 +32,9 @@ import {
 import { Sidebar } from './components/Sidebar';
 import { SearchModal } from './components/SearchModal';
 import { Dashboard } from './components/Dashboard';
+import { DailyStudy } from './components/DailyStudy';
+import { reviewTarget } from './data/masteryProfile';
+import { recordKey, type StudyLaunch, type StudySave } from './data/dailyStudy';
 import { CurriculumView } from './components/CurriculumView';
 import { CircuitBlocksView } from './components/CircuitBlocksView';
 import { CompositeCircuitsView } from './components/CompositeCircuitsView';
@@ -68,6 +71,8 @@ export const App: React.FC = () => {
   );
   const [lastVisited, setLastVisited] = useState<LastVisitedState | null>(() => loadLastVisited());
   const [activeSection, setActiveSection] = useState<NavSection>('dashboard');
+  const [launch,setLaunch] = useState<StudyLaunch>();
+  useEffect(()=>{ if (activeSection !== 'circuits') setLaunch(undefined); },[activeSection]);
   const [selectedLessonId, setSelectedLessonId] = useState<string>(LESSONS[0].id);
   const [curriculumCollapseToc, setCurriculumCollapseToc] = useState(false);
   const [selectedCircuitBlockId, setSelectedCircuitBlockId] = useState<CircuitBlockId | null>(
@@ -604,6 +609,9 @@ export const App: React.FC = () => {
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, []);
 
+  const saveStudy: StudySave = (key,answers) => updateProgress(prev=>({
+    ...prev,labResponses:{...prev.labResponses,[key]:answers},
+  }));
   const saveStudio = (key:string,answers:string[]) => updateProgress(prev => ({
     ...prev, labResponses:{ ...prev.labResponses, [studioKey(key)]: answers },
   }));
@@ -714,6 +722,21 @@ export const App: React.FC = () => {
           )}
 
           {activeSection === 'dashboard' && (
+            <>
+            <DailyStudy progress={progress} save={saveStudy}
+              start={target=>{setLaunch(target);handleOpenCircuitBlock(target.id);}}
+              review={id=>{
+                const target = reviewTarget(id ?? '');
+                if (target?.kind==='quiz') handleOpenQuizQuestion(target.id);
+                else if (target?.kind==='part') handleOpenLab(target.id,target.ref);
+                else {
+                  const tab = target?.kind ?? 'profile';
+                  const rev = tab==='defense' || tab==='design'?'B':studioView[1] ?? 'A';
+                  const scene = target && 'index' in target ? target.index : 0;
+                  saveStudio('view',[tab,rev,String(scene)]);
+                  handleNavigate('studio');
+                }
+              }}/>
             <Dashboard
               progress={progress}
               lastVisited={lastVisited}
@@ -727,6 +750,7 @@ export const App: React.FC = () => {
               onImportProgress={handleImportProgress}
               onResetProgress={handleResetProgress}
             />
+            </>
           )}
 
           {activeSection === 'curriculum' && (
@@ -748,6 +772,15 @@ export const App: React.FC = () => {
 
           {activeSection === 'circuits' && (
             <CircuitBlocksView
+              study={id=>({
+                mode:launch?.id===id?launch.mode:undefined,
+                record:progress.labResponses?.[recordKey(id)] ?? [],
+                save:saveStudy,back:()=>handleNavigate('dashboard'),
+                open:(model,values)=>{
+                  setSimulationSettings(prev=>({...prev,[model]:values}));
+                  handleOpenSimulation(model);
+                },
+              })}
               selectedBlockId={selectedCircuitBlockId}
               masteredCircuits={progress.masteredCircuits ?? []}
               onSelectBlock={setSelectedCircuitBlockId}

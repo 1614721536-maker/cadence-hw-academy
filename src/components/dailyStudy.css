@@ -1,0 +1,32 @@
+.study61 {min-width:0; max-width:100%; overflow-wrap:anywhere; scroll-margin-top:84px; line-height:1.65}
+.study61[aria-label="每日学习计划"] {margin-bottom:18px; border-top:3px solid var(--accent)}
+.study61 .study-actions,.study61 .study-tasks {display:flex; align-items:center; flex-wrap:wrap; gap:8px}
+.study61 .study-tasks .btn {flex:1 1 135px; min-height:44px}
+.study61 .btn {white-space:normal; max-width:100%}
+.study61 [aria-pressed="true"],.study61 [aria-current="step"] {border-color:var(--accent); color:var(--accent); background:var(--accent-soft)}
+.study61 small,.study61 summary {font-size:13px; color:var(--muted)}
+.study61 summary {cursor:pointer; color:var(--accent); padding:6px 0}
+.study61 select,.study61 input:not([type=range]),.study61 textarea,.study-option,.study-output,.study-dialogue {
+  color:var(--text); background:var(--elevated); border:1px solid var(--border); border-radius:10px;
+  padding:9px 12px; min-width:0; max-width:100%; font:inherit
+}
+.study61 .study-actions :is(select,input) {flex:1 1 200px; width:100%; text-overflow:ellipsis}
+.study61 textarea {min-height:96px; width:100%; resize:vertical}
+.study61 .study-dialogue p {white-space:pre-wrap; margin-bottom:8px}
+.study61 .study-option {width:100%; text-align:left; cursor:pointer; white-space:normal; line-height:1.65}
+.study61 .study-option:enabled:hover {border-color:var(--accent)}
+.study61 .study-option:disabled:not([aria-pressed="true"]) {opacity:.62}
+.study61 .study-output h3 {color:var(--accent); margin:4px 0}
+.study61 .study-alert {color:var(--amber,#d97706)}
+.study61 .study-zoom {overflow-x:auto; max-width:100%; touch-action:pan-x pan-y}
+.study61 .study-zoom .diagram-box {min-width:850px}
+.study61 [data-study-layer="future"] {opacity:.12}
+.study61 [data-study-layer="past"] {opacity:.65}
+.study61 [data-study-layer="current"] {filter:drop-shadow(0 0 3px var(--accent))}
+.study61 .sim-number input[type=number] {padding:4px 6px}
+@media(max-width:640px) {
+  .study61 {padding:12px; font-size:14px}
+  .study61 .btn {min-height:38px}
+  .study61 .study-tasks .btn {flex-basis:122px; padding:7px}
+  .study61 .study-actions :is(input,select),.study61 textarea {font-size:16px}
+}

@@ -27,6 +27,7 @@ export interface DiagramPartSelection {
 
 interface CircuitBlockDiagramProps {
   blockId: CircuitBlockId;
+  layerState?: (ref: string) => 'current' | 'past' | 'future' | undefined;
   highlightedPart?: HighlightedPartRef | null;
   keyParts?: { part: string; value: string }[];
   onSelectPart?: (part: DiagramPartSelection) => void;
@@ -36,11 +37,21 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 
 export const CircuitBlockDiagram: React.FC<CircuitBlockDiagramProps> = ({
   blockId,
+  layerState,
   highlightedPart,
   keyParts,
   onSelectPart,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const groups = containerRef.current?.querySelectorAll('g[data-schematic-part]');
+    groups?.forEach(group => {
+      const state = layerState?.(group.getAttribute('data-schematic-part') ?? '');
+      if (state) group.setAttribute('data-study-layer',state);
+      else group.removeAttribute('data-study-layer');
+    });
+  }, [blockId,layerState]);
 
   const svg =
     renderCircuitSchematicPart1(blockId) ??

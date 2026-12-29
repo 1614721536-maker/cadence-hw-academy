@@ -46,7 +46,10 @@ import {
   type CoreDeepPartResolution,
 } from '../utils/schematicHighlight';
 
+import { StudyWorkbench, type StudyTools } from './StudyWorkbench';
+
 interface CircuitBlocksViewProps {
+  study?: (id:CircuitBlockId)=>StudyTools;
   selectedBlockId: CircuitBlockId | null;
   masteredCircuits: string[];
   onSelectBlock: (id: CircuitBlockId | null) => void;
@@ -85,6 +88,7 @@ const CALC_LABELS: Record<CalcTab, string> = {
 };
 
 export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
+  study,
   selectedBlockId,
   masteredCircuits,
   onSelectBlock,
@@ -102,6 +106,7 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
   const [beginnerMode, setBeginnerMode] = useState(true);
   const [showAdvanced, setShowAdvanced] = useState(true);
   const [stickyDiagram, setStickyDiagram] = useState(true);
+  const [studyMode,setStudyMode] = useState<StudyTools['mode']>(()=>selectedBlockId?study?.(selectedBlockId).mode:undefined);
   const [query, setQuery] = useState('');
   const [showList, setShowList] = useState(true);
   const [zoomOpen, setZoomOpen] = useState(false);
@@ -276,6 +281,8 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
   const isMastered = masteredSet.has(activeBlock.id);
 
   const activeDeepBundle = CORE_PART_DEEP_DIVES[activeBlock.id];
+  const studyTools = study?.(activeBlock.id);
+  useEffect(()=>{setStudyMode(studyTools?.mode);},[activeBlock.id,studyTools?.mode]);
   const deepPartEntries = Object.entries(activeDeepBundle.parts);
   const effectiveDeepKey = activeDeepBundle.parts[selectedDeepPartKey]
     ? selectedDeepPartKey
@@ -583,7 +590,10 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
             </div>
           </div>
 
-          {/* Sticky Schematic Dock: stays pinned while reading component cards, steps, and formulas */}
+          {studyTools && <StudyWorkbench key={activeBlock.id} block={activeBlock} tools={studyTools}
+            source={effectiveDeepKey} active={studyMode} setActive={setStudyMode}/>}
+          {/* Keep the original pinned reference available outside guided training. */}
+          {!studyMode && (
           <div
             className={stickyDiagram ? 'card stack-sm schematic-sticky-dock' : 'card stack-sm'}
             data-testid="schematic-dock"
@@ -652,7 +662,7 @@ export const CircuitBlocksView: React.FC<CircuitBlocksViewProps> = ({
               keyParts={activeBlock.keyParts}
               onSelectPart={handleSelectPartFromDiagram}
             />
-          </div>
+          </div>)}
 
           {/* Front-and-center Per-Component Role Breakdown right under the schematic */}
           <div className="card stack-md">
