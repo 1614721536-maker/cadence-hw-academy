@@ -535,8 +535,16 @@ export function computeMasteryProfile(progress: UserProgress, today = todayDay()
       total: calcTotal,
       pct: pct(calcCount, calcTotal),
       status: layerStatus(calcCount, calcTotal),
-      summary: `波形 ${wave.passed}/${WAVE_SCENES.length} · Rev A/B ${Number(designA.passed) + Number(tradeoff.passed && designB.passed)}/2 · 换参练习 ${retest.passedSets}/2 组（${retest.spacedMastered ? `隔周达标·间隔 ${retest.dayGap} 天` : retest.bothPassed ? '同日练完·待隔周复测' : '待完成'}）`,
-      note: '允许同日练习两套参数，但只有间隔 ≥7 天通过另一套参数才计为「隔周复测达标」。',
+      summary: `波形 ${wave.passed}/${WAVE_SCENES.length} · Rev A/B ${Number(designA.passed) + Number(tradeoff.passed && designB.passed)}/2 · 换参练习 ${retest.passedSets}/2 组（${
+        retest.spacedMastered
+          ? `隔周综合达标·间隔 ${retest.dayGap} 天`
+          : retest.strictBothPassed
+            ? `已通过数值与判断·间隔 ${retest.dayGap ?? 0} 天（须满 7 天开空白卷重测）`
+            : retest.bothPassed
+              ? '仅数值通过·工程判断未全过'
+              : '待完成'
+      }）`,
+      note: '允许随时练习两套参数，但只有数值与工程判断双通过且间隔 ≥7 天独立重测才计为「隔周综合达标」。',
     },
     {
       id: 'debug',

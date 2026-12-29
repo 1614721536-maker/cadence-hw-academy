@@ -9,8 +9,8 @@ import { CircuitBlocksView } from '../components/CircuitBlocksView';
 import { CircuitBlockDiagram } from '../components/diagrams/CircuitBlockDiagrams';
 import { ColdStartIncidentLab } from '../components/ColdStartIncidentLab';
 import { EngineerStudio } from '../components/EngineerStudio';
-import { parseColdCase } from './coldStartIncident';
-import { RETEST_DRILLS, evaluateRetestDrills, submitRetestSet, updateRetestAnswer, updateRetestVerdict } from './retestDrills';
+import { COLD_VARIANTS, parseColdCase } from './coldStartIncident';
+import { RETEST_DRILLS, evaluateRetestDrills, startFreshRetestSet, submitRetestSet, updateRetestAnswer, updateRetestVerdict } from './retestDrills';
 import { computeMasteryProfile } from './masteryProfile';
 import { PROJECTS } from './projects';
 import { analyzeScope, parseScopeCsv } from './scopeCsv';
@@ -322,16 +322,38 @@ describe('v57 Codex Audit Remediation Verification', () => {
   });
 
   it('v58: enforces threshold-safe retest bounds, spaced-week distinction, 5-case L4 gate, L3 checklist isolation, cold-start redo, and LM74700-Q1 copy', () => {
-    // 1. Threshold-safe retest bounds + separate numeric & verdict scoring + same-day vs >=7-day spaced mastery
+    // 1. Threshold-safe retest bounds + balanced option order + separate verdict gating + blank fresh attempt
     let rawBad: string[] = [];
-    ['0.496', '3.296', '87.6', '890'].forEach((v, i) => {
+    ['0.496', '3.296', '87.6', '901'].forEach((v, i) => {
       rawBad = updateRetestAnswer(rawBad, 'A', i, v);
     });
     rawBad = submitRetestSet(rawBad, 'A', '2026-12-15');
     const badEval = evaluateRetestDrills(rawBad, '2026-12-15');
     expect(badEval.setA.results[0]).toBe(false); // 0.496 V crosses 0.50 V limit -> rejected
-    expect(badEval.setA.results[3]).toBe(false); // 890 µs leaves 0.559 LSB > 0.5 LSB -> rejected
+    expect(badEval.setA.results[3]).toBe(false); // 901 µs leaves 0.50046 LSB > 0.5 LSB -> rejected
     expect(badEval.setA.passed).toBe(false);
+
+    // Non-minimal settling time & 931.7 µs (> 0.5 LSB) on Set B rejected
+    const nonMinA = submitRetestSet(updateRetestAnswer([], 'A', 3, '905'), 'A', '2026-12-15');
+    expect(evaluateRetestDrills(nonMinA, '2026-12-15').setA.results[3]).toBe(false);
+    const truncB = submitRetestSet(updateRetestAnswer([], 'B', 3, '931.7'), 'B', '2026-12-15');
+    expect(evaluateRetestDrills(truncB, '2026-12-15').setB.results[3]).toBe(false);
+
+    // Verdict option order must be balanced (4 first, 4 second) and leak zero numeric answers
+    const firstFlags = RETEST_DRILLS.flatMap((d) =>
+      (['A', 'B'] as const).map((sid) => d.sets[sid].verdictOptions[0].id === d.sets[sid].expectedVerdict)
+    );
+    expect(firstFlags.filter(Boolean).length).toBe(4);
+    expect(firstFlags.filter((x) => !x).length).toBe(4);
+    for (const drill of RETEST_DRILLS) {
+      for (const sid of ['A', 'B'] as const) {
+        const v = drill.sets[sid];
+        expect(v.question).not.toContain(String(v.expected));
+        for (const opt of v.verdictOptions) {
+          expect(opt.label).not.toContain(String(v.expected));
+        }
+      }
+    }
 
     let rawSameDay: string[] = [];
     for (const [sid, vals] of [
@@ -346,21 +368,38 @@ describe('v57 Codex Audit Remediation Verification', () => {
     }
     const sameDayEval = evaluateRetestDrills(rawSameDay, '2026-12-15');
     expect(sameDayEval.bothPassed).toBe(true);
-    expect(sameDayEval.setA.strictWithVerdictsPassed).toBe(true);
-    expect(sameDayEval.setB.strictWithVerdictsPassed).toBe(true);
+    expect(sameDayEval.strictBothPassed).toBe(true);
     expect(sameDayEval.dayGap).toBe(0);
-    expect(sameDayEval.spacedMastered).toBe(false); // same-day practice != spaced retention
+    expect(sameDayEval.spacedMastered).toBe(false);
 
-    const rawSpaced = submitRetestSet(rawSameDay, 'B', '2026-12-22');
-    const spacedEval = evaluateRetestDrills(rawSpaced, '2026-12-22');
+    // Re-submitting already-submitted historical Set B 7 days later WITHOUT starting a blank attempt MUST NOT refresh date!
+    const forgedSubmit = submitRetestSet(rawSameDay, 'B', '2026-12-22');
+    expect(evaluateRetestDrills(forgedSubmit, '2026-12-22').spacedMastered).toBe(false);
+
+    // Starting a blank attempt and filling numbers only (verdicts blank/wrong) after 7 days STILL must NOT grant spacedMastered!
+    let freshNoVerdicts = startFreshRetestSet(rawSameDay, 'B');
+    ['0.460', '4.984', '141.25', '932'].forEach((v, i) => {
+      freshNoVerdicts = updateRetestAnswer(freshNoVerdicts, 'B', i, v);
+    });
+    freshNoVerdicts = submitRetestSet(freshNoVerdicts, 'B', '2026-12-22');
+    expect(evaluateRetestDrills(freshNoVerdicts, '2026-12-22').spacedMastered).toBe(false);
+
+    // Genuine independent blank attempt with both numeric AND verdict passes after >= 7 days earns spacedMastered!
+    let freshFull = startFreshRetestSet(rawSameDay, 'B');
+    ['0.460', '4.984', '141.25', '932'].forEach((v, i) => {
+      freshFull = updateRetestAnswer(freshFull, 'B', i, v);
+      freshFull = updateRetestVerdict(freshFull, 'B', i, RETEST_DRILLS[i].sets.B.expectedVerdict);
+    });
+    freshFull = submitRetestSet(freshFull, 'B', '2026-12-22');
+    const spacedEval = evaluateRetestDrills(freshFull, '2026-12-22');
     expect(spacedEval.dayGap).toBe(7);
     expect(spacedEval.spacedMastered).toBe(true);
-    // Ensure retest drill prompts never leak their own computed numeric answers
-    for (const drill of RETEST_DRILLS) {
-      for (const sid of ['A', 'B'] as const) {
-        const v = drill.sets[sid];
-        expect(v.question).not.toContain(String(v.expected));
-      }
+
+    // Cold-start V_OUT waveform points must be identical between single-channel V_OUT and RESET_N overlay for both variants
+    for (const variant of Object.values(COLD_VARIANTS)) {
+      const voutPts = variant.probes.find((p) => p.id === 'vout')!.trace!.channels[0].points;
+      const overlayPts = variant.probes.find((p) => p.id === 'reset')!.trace!.channels[0].points;
+      expect(overlayPts).toEqual(voutPts);
     }
 
     // 2. Five-case L4 gate: none / board-only / scope-only / both-same-rev / invalidated-after-edit

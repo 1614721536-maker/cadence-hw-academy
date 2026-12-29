@@ -257,6 +257,27 @@ export const COLD_SHOCK_GATE = [
   },
 ] as const;
 
+// Shared single-source V_OUT sample arrays so single-channel and RESET_N overlay charts are 100% identical.
+const VARIANT_A_VOUT_POINTS: [number, number][] = [
+  [-50, 3.3],
+  [0, 3.3],
+  [4, 2.75],
+  [45, 2.68],
+  [120, 2.81],
+  [185, 2.94],
+  [200, 3.08],
+];
+
+const VARIANT_B_VOUT_POINTS: [number, number][] = [
+  [-50, 3.3],
+  [0, 3.3],
+  [15, 3.24],
+  [48, 2.88],
+  [105, 2.55],
+  [180, 2.68],
+  [200, 2.95],
+];
+
 export const COLD_VARIANTS: Record<ColdVariantId, ColdVariantSpec> = {
   A: {
     id: 'A',
@@ -323,7 +344,7 @@ export const COLD_VARIANTS: Record<ColdVariantId, ColdVariantSpec> = {
             {
               label: 'V_OUT (异常板)',
               color: '#ffd073',
-              points: [[-50, 3.3], [0, 3.3], [4, 2.75], [45, 2.68], [120, 2.81], [185, 2.94], [200, 3.08]],
+              points: VARIANT_A_VOUT_POINTS,
             },
             {
               label: 'V_OUT (正常板 Rev B0)',
@@ -338,13 +359,13 @@ export const COLD_VARIANTS: Record<ColdVariantId, ColdVariantSpec> = {
         label: '示波器 CH3 · RESET_N（MCU 复位脚）',
         summary: '原始波形记录：t = +24 µs 仍为 3.30 V，t = +26 µs 拉低至 0.08 V（晚于 V_OUT 跌破 2.90 V）',
         detail:
-          '同触发时基游标：t = +4 µs 时 CH2 已破 2.90 V，t = +24 µs 时 RESET_N 仍高（3.30 V），t = +26 µs 被拉低至 0.08 V 并维持 12 ms 复位脉宽。',
+          '同触发时基游标（采样点 + 折线插值对照）：按折线插值约 t ≈ +2.9 µs 时 V_OUT 穿越 2.90 V（t = +4 µs 采样点已跌至 2.75 V），t = +24 µs 时 RESET_N 仍高（3.30 V），t = +26 µs 采样点被拉低至 0.08 V 并维持 12 ms 复位脉宽。',
         cursors: [
-          { tUs: 4, valueV: 3.3, note: 'V_OUT 破 BOR 时刻' },
+          { tUs: 4, valueV: 3.3, note: 'V_OUT 已低于 BOR' },
           { tUs: 26, valueV: 0.08, note: 'RESET_N 滞后拉低' },
         ],
         trace: {
-          axis: '时间 / µs（同触发时基对比）',
+          axis: '时间 / µs（同触发时基对比 · 复用同一组 V_OUT 采样）',
           limits: [0, 3.6],
           ticks: [-50, 0, 50, 100, 150, 200],
           reference: { value: 2.9, label: 'BOR 2.90 V' },
@@ -352,7 +373,7 @@ export const COLD_VARIANTS: Record<ColdVariantId, ColdVariantSpec> = {
             {
               label: 'V_OUT',
               color: '#ffd073',
-              points: [[-50, 3.3], [0, 3.3], [4, 2.75], [45, 2.68], [185, 2.94], [200, 3.08]],
+              points: VARIANT_A_VOUT_POINTS,
             },
             {
               label: 'RESET_N',
@@ -383,7 +404,7 @@ export const COLD_VARIANTS: Record<ColdVariantId, ColdVariantSpec> = {
     blindLabel: '盲测异常板 #B（同现象隐藏变体）',
     hiddenTitle: '隐藏根因 B：输入路径器件换料后低温压降拖垮 V_IN',
     postSubmitDerivation:
-      '完整推导复盘：由 CH1 与 CH2 同步游标可见，t = +8 µs 时输入节点 V_IN 已率先跌破 8.0 V UVLO 并在 t = +30 µs 探底至 7.45 V（总压降 4.35 V）；CH2 在 t = 0 仅微跌 60 mV（证明输出电容 ESR 正常），直到 t = +48 µs 才因 Buck 欠压停机而单调滑落至 2.55 V，随后 RESET_N 于 t = +78 µs 拉低。',
+      '完整推导复盘：由 CH1 与 CH2 同步游标可见，V_IN 按采样折线插值约在 t ≈ +9.7 µs 穿越 8.0 V UVLO 门限（t = +10 µs 采样点已跌至 7.90 V < 8.0 V），并于 t = +30 µs 采样点探底 7.45 V（总压降 4.35 V）；CH2 在 t = +15 µs 采样点仅微跌至 3.24 V（证明输出电容 ESR 正常），按折线插值约 t ≈ +46.2 µs 才跌破 2.90 V（t = +48 µs 采样点 2.88 V）并滑落至 2.55 V，随后 RESET_N 于 t = +78 µs 采样点拉低。',
     numericPrompt: '根据 CH1 原始波形游标，填入 600 mA 发送突发期间调压器输入节点（V_IN）的最低谷底电压',
     numericUnit: 'V',
     expectedValue: 7.45,
@@ -447,7 +468,7 @@ export const COLD_VARIANTS: Record<ColdVariantId, ColdVariantSpec> = {
             {
               label: 'V_OUT (异常板)',
               color: '#ffd073',
-              points: [[-50, 3.3], [0, 3.3], [15, 3.24], [48, 2.88], [105, 2.55], [180, 2.68], [200, 2.95]],
+              points: VARIANT_B_VOUT_POINTS,
             },
           ],
         },
@@ -457,13 +478,13 @@ export const COLD_VARIANTS: Record<ColdVariantId, ColdVariantSpec> = {
         label: '示波器 CH3 · RESET_N（MCU 复位脚）',
         summary: '原始波形记录：t = +76 µs 仍高，t = +78 µs 拉低至 0.06 V（晚于 V_IN 与 V_OUT 跌落）',
         detail:
-          '同触发时基游标：t = +10 µs V_IN 已破 8.0 V；t = +48 µs V_OUT 破 2.90 V；t = +78 µs RESET_N 拉低至 0.06 V。',
+          '同触发时基游标（采样点 + 折线插值对照）：V_IN 于 t = +10 µs 采样点已跌至 7.90 V（折线插值约 +9.7 µs 过 8.0 V）；V_OUT 于 t = +48 µs 采样点跌至 2.88 V（折线插值约 +46.2 µs 过 2.90 V）；RESET_N 于 t = +78 µs 采样点拉低至 0.06 V。',
         cursors: [
-          { tUs: 48, valueV: 3.3, note: 'V_OUT 破 BOR 时刻' },
+          { tUs: 48, valueV: 3.3, note: 'V_OUT 已低于 BOR' },
           { tUs: 78, valueV: 0.06, note: 'RESET_N 滞后拉低' },
         ],
         trace: {
-          axis: '时间 / µs（三通道先后因果关系）',
+          axis: '时间 / µs（三通道先后因果关系 · 复用同一组 V_OUT 采样）',
           limits: [0, 3.6],
           ticks: [-50, 0, 50, 100, 150, 200],
           reference: { value: 2.9, label: 'BOR 2.90 V' },
@@ -471,7 +492,7 @@ export const COLD_VARIANTS: Record<ColdVariantId, ColdVariantSpec> = {
             {
               label: 'V_OUT',
               color: '#ffd073',
-              points: [[-50, 3.3], [0, 3.3], [15, 3.24], [48, 2.88], [105, 2.55], [200, 2.95]],
+              points: VARIANT_B_VOUT_POINTS,
             },
             {
               label: 'RESET_N',

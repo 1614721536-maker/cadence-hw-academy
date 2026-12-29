@@ -1,14 +1,19 @@
 /**
- * Alternating-parameter retest drills (隔周换参复测 · v58).
+ * Alternating-parameter retest drills (隔周换参复测 · v59).
  *
  * Key rigor invariants:
  * - Numeric acceptance intervals [minValid, maxValid] NEVER cross the engineering
- *   pass/fail threshold (e.g. >0.50 V hold-up drop rejects 0.496 V; 901.09 µs
- *   minimum 0.5-LSB settling rejects 890 µs).
- * - Separates numeric accuracy from engineering conclusion (verdict) per drill.
- * - Allows same-day dual-set practice (`bothPassed`) while tracking spaced-week
- *   retention separately (`spacedMastered`, requiring >= 7 calendar days between
- *   Set A and Set B passes).
+ *   pass/fail threshold and reject non-minimal settling answers:
+ *   - Hold-up A (exact 0.5045 V > 0.50 V): [0.502, 0.508], rejects 0.496 V.
+ *   - ADC A (exact 901.091 µs): [901.09, 902.2], rejects 890 µs & 901 µs
+ *     (residual 0.50046 LSB > 0.5 LSB), accepts theory 901.1 µs & min int 902 µs.
+ *   - ADC B (exact 931.728 µs): [931.73, 932.2], rejects 931.7 µs (0.50014 LSB)
+ *     for timer setting and accepts exact/min-integer 932 µs.
+ * - Verdict option order is balanced across all 8 drills (4 first, 4 second).
+ * - `spacedMastered` requires BOTH numeric AND engineering verdicts passed on
+ *   BOTH sets with >= 7 calendar days between independent submissions.
+ * - Re-submitting an already-submitted historical record does NOT overwrite its
+ *   date; formal spaced retest requires starting a blank attempt (`startFreshRetestSet`).
  *
  * Persistence: compact 18-slot string array under studioKey('retest'):
  *   [0..3]   Set A numeric answers
@@ -57,9 +62,10 @@ export const RETEST_DRILLS: RetestDrill[] = [
         maxValid: 0.508,
         verdictPrompt: '按 0.50 V 门限判定本组参数是否满足需求：',
         expectedVerdict: 'exceed',
+        // Correct option placed 2nd (balanced ordering)
         verdictOptions: [
-          { id: 'exceed', label: '超出 0.50 V 门限（不满足）' },
           { id: 'ok', label: '≤ 0.50 V 门限（满足）' },
+          { id: 'exceed', label: '超出 0.50 V 门限（不满足）' },
         ],
         takeaway: '0.4545 V + 0.050 V = 0.5045 V（≈ 0.505 V）> 0.50 V，单靠理想公式 C≥200 µF 会漏算 ESR 瞬时台阶导致误判。',
       },
@@ -72,9 +78,10 @@ export const RETEST_DRILLS: RetestDrill[] = [
         maxValid: 0.465,
         verdictPrompt: '按 0.50 V 门限判定本组常温参数是否满足需求：',
         expectedVerdict: 'ok',
+        // Correct option placed 2nd (balanced ordering)
         verdictOptions: [
-          { id: 'ok', label: '≤ 0.50 V 门限（常温满足，但仍需复核低温 ESR 余量）' },
           { id: 'exceed', label: '超出 0.50 V 门限（不满足）' },
+          { id: 'ok', label: '≤ 0.50 V 门限（常温满足，但仍需复核低温 ESR 余量）' },
         ],
         takeaway: '0.3636 V + 0.096 V = 0.4596 V（≈ 0.460 V）≤ 0.50 V，但仅余 40 mV，低温 ESR 翻倍至 0.24 Ω 将飙至 0.556 V 超限。',
       },
@@ -94,6 +101,7 @@ export const RETEST_DRILLS: RetestDrill[] = [
         maxValid: 3.31,
         verdictPrompt: '判定该标称输出是否落在 3.30 V ± 2% 内：',
         expectedVerdict: 'ok',
+        // Correct option placed 1st
         verdictOptions: [
           { id: 'ok', label: '落在 3.30 V ± 2% 窗口内' },
           { id: 'exceed', label: '超出 3.30 V ± 2% 窗口' },
@@ -109,9 +117,10 @@ export const RETEST_DRILLS: RetestDrill[] = [
         maxValid: 5.0,
         verdictPrompt: '判定该标称输出是否落在 5.00 V ± 2% 内：',
         expectedVerdict: 'ok',
+        // Correct option placed 2nd
         verdictOptions: [
-          { id: 'ok', label: '落在 5.00 V ± 2% 窗口内' },
           { id: 'exceed', label: '超出 5.00 V ± 2% 窗口' },
+          { id: 'ok', label: '落在 5.00 V ± 2% 窗口内' },
         ],
         takeaway: '0.800 × (1 + 5.23) = 4.984 V，满足 5.00 V ± 2% 标称窗口（量产仍需再叠 1% 电阻与 V_ref 容差做 WCCA）。',
       },
@@ -131,6 +140,7 @@ export const RETEST_DRILLS: RetestDrill[] = [
         maxValid: 88.8,
         verdictPrompt: '按 125 °C 结温红线判定该方案：',
         expectedVerdict: 'ok',
+        // Correct option placed 1st
         verdictOptions: [
           { id: 'ok', label: '< 125 °C 结温红线（满载热安全）' },
           { id: 'exceed', label: '≥ 125 °C（热超限，须换 Buck）' },
@@ -146,6 +156,7 @@ export const RETEST_DRILLS: RetestDrill[] = [
         maxValid: 142.5,
         verdictPrompt: '按 125 °C 结温红线判定该方案：',
         expectedVerdict: 'exceed',
+        // Correct option placed 1st
         verdictOptions: [
           { id: 'exceed', label: '超过 125 °C 红线（热失效，不可硬用 LDO）' },
           { id: 'ok', label: '< 125 °C（可直接选用 LDO）' },
@@ -157,37 +168,41 @@ export const RETEST_DRILLS: RetestDrill[] = [
   {
     id: 'rc-settle',
     title: '12-bit ADC RC 前端 0.5 LSB 最小等待时间',
-    formulaHint: 'τ = R_th × C_in；t_min(0.5 LSB, 12-bit) = ln(8192) × τ ≈ 9.0109 × τ',
+    formulaHint: 'τ = R_th × C_in；t_min(0.5 LSB, 12-bit) = ln(8192) × τ ≈ 9.01091 × τ',
     sets: {
       A: {
         params: '戴维南源阻 R_th = 10.0 kΩ，滤波电容 C_in = 10 nF',
-        question: '计算 0.5 LSB 所需最小等待时间 t_min（保留 1 位小数或向上取整至整微秒，严禁向下截断）',
+        question: '计算满足残差 ≤ 0.5 LSB 的理论最小时间（保留 1 位小数）或定时器最小整微秒设置（向上取整，严禁向下截断）',
         unit: 'µs',
         expected: 901.1,
-        minValid: 901.0,
-        maxValid: 905.0,
-        verdictPrompt: '若软件只等待 890 µs 就启动 ADC 采样，残差约 0.559 LSB，结论为：',
+        // Exact threshold is 901.0913 µs: rejects 901 (0.50046 LSB > 0.5 LSB) and rejects non-minimal values > 902.2
+        minValid: 901.09,
+        maxValid: 902.2,
+        verdictPrompt: '若定时器只能设整微秒，按理论公式向下截断取整时残差略超 0.5 LSB，应选：',
         expectedVerdict: 'exceed',
+        // Correct option placed 2nd
         verdictOptions: [
-          { id: 'exceed', label: '残差 > 0.5 LSB（建立不足，拒绝放行）' },
-          { id: 'ok', label: '残差 ≤ 0.5 LSB（可以放行）' },
+          { id: 'ok', label: '向下截断取整已足够，无需向上取整' },
+          { id: 'exceed', label: '向下截断会超出 0.5 LSB 门限，最小整数设置必须向上取整' },
         ],
-        takeaway: '100 × ln(8192) ≈ 901.091 µs；工程取整必须向上取整至 902 µs，890 µs 残差 0.559 LSB 仍超 0.5 LSB 门限！',
+        takeaway: '理论最小时间 100 × ln(8192) ≈ 901.091 µs（保留 1 位小数 901.1 µs）；901 µs 残差 0.5005 LSB > 0.5 LSB，定时器最小整微秒设置必须取 902 µs。',
       },
       B: {
-        params: '换参：戴维南源阻 R_th = 4.7 kΩ，滤波电容 C_in = 22 nF',
-        question: '计算换参后的 0.5 LSB 最小等待时间 t_min（保留 1 位小数或向上取整至整微秒，严禁向下截断）',
+        params: '换参：戴维南源阻 R_th = 4.7 kΩ，滤波电容 C_in = 22 nF（定时器仅支持整微秒设定）',
+        question: '计算满足残差 ≤ 0.5 LSB 的最小整数微秒设置（理论值保留 1 位小数仅供对比，定时器不得低于理论下限）',
         unit: 'µs',
         expected: 932,
-        minValid: 931.7,
-        maxValid: 936.0,
+        // Exact threshold is 931.7284 µs: rejects 931.7 (0.50014 LSB > 0.5 LSB) and rejects non-minimal values > 932.2
+        minValid: 931.73,
+        maxValid: 932.2,
         verdictPrompt: '相比 A 组，将电阻减半并把电容翻倍后所需最小等待时间：',
         expectedVerdict: 'exceed',
+        // Correct option placed 1st
         verdictOptions: [
-          { id: 'exceed', label: '反而更长（直接沿用 A 组等待时间会建立不足）' },
+          { id: 'exceed', label: '反而更长（沿用 A 组等待时间会建立不足，须按新参数重新向上取整）' },
           { id: 'ok', label: '更短（直接沿用 A 组等待时间足够）' },
         ],
-        takeaway: 'τ = 103.4 µs，103.4 × ln(8192) ≈ 931.73 µs → 整微秒须向上取整 932 µs；沿用 A 组 902 µs 残差超 0.5 LSB。',
+        takeaway: 'τ = 103.4 µs，理论最小时间 103.4 × ln(8192) ≈ 931.73 µs（一位小数 931.7 µs 残差 0.50014 LSB 略超限），定时器最小整微秒设置必须向上取整为 932 µs。',
       },
     },
   },
@@ -213,6 +228,7 @@ export interface RetestSummary {
   setB: RetestSetStatus;
   passedSets: number;
   bothPassed: boolean;
+  strictBothPassed: boolean;
   dayGap: number | null;
   spacedMastered: boolean;
   totalPassedDrills: number;
@@ -289,8 +305,11 @@ export function evaluateRetestDrills(raw: string[] = [], isoDay = ''): RetestSum
   const setB = evalSet(raw, 'B');
   const passedSets = Number(setA.passed) + Number(setB.passed);
   const bothPassed = passedSets === 2;
-  const dayGap = bothPassed ? daysBetween(setA.submittedAt, setB.submittedAt) : null;
-  const spacedMastered = Boolean(bothPassed && dayGap !== null && dayGap >= 7);
+  const strictBothPassed = setA.strictWithVerdictsPassed && setB.strictWithVerdictsPassed;
+  const dayGap =
+    setA.submittedAt && setB.submittedAt ? daysBetween(setA.submittedAt, setB.submittedAt) : null;
+  // Comprehensive spaced mastery requires BOTH numeric AND engineering verdicts passed on BOTH sets with >= 7 days gap!
+  const spacedMastered = Boolean(strictBothPassed && dayGap !== null && dayGap >= 7);
 
   return {
     recommendedSet: recommendedRetestSet(isoDay),
@@ -298,6 +317,7 @@ export function evaluateRetestDrills(raw: string[] = [], isoDay = ''): RetestSum
     setB,
     passedSets,
     bothPassed,
+    strictBothPassed,
     dayGap,
     spacedMastered,
     totalPassedDrills: setA.passedCount + setB.passedCount,
@@ -326,8 +346,32 @@ export function updateRetestVerdict(
   return next;
 }
 
+/**
+ * Open a blank exam sheet for formal spaced retesting on one parameter set while
+ * preserving the other set's historical record untouched.
+ */
+export function startFreshRetestSet(raw: string[], setId: RetestSetId): string[] {
+  const next = normalizeRetest(raw);
+  const numOffset = setId === 'A' ? 0 : 4;
+  const verdictOffset = setId === 'A' ? 10 : 14;
+  for (let i = 0; i < RETEST_DRILLS.length; i++) {
+    next[numOffset + i] = '';
+    next[verdictOffset + i] = '';
+  }
+  next[setId === 'A' ? 8 : 9] = '';
+  return next;
+}
+
+/**
+ * Submit a parameter set. Refuses to overwrite an already-submitted timestamp so
+ * clicking submit on prefilled historical answers can NEVER forge a >=7-day gap.
+ */
 export function submitRetestSet(raw: string[], setId: RetestSetId, today: string): string[] {
   const next = normalizeRetest(raw);
-  next[setId === 'A' ? 8 : 9] = today.slice(0, 16);
+  const dateIdx = setId === 'A' ? 8 : 9;
+  if (next[dateIdx]) {
+    return next;
+  }
+  next[dateIdx] = today.slice(0, 16);
   return next;
 }

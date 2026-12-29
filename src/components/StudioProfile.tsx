@@ -13,6 +13,7 @@ import {
 } from '../data/masteryProfile';
 import {
   RETEST_DRILLS,
+  startFreshRetestSet,
   submitRetestSet,
   updateRetestAnswer,
   updateRetestVerdict,
@@ -125,7 +126,7 @@ export function StudioProfile({
         ...profile.evidenceLayers.map(
           (l) => `- ${l.tier} ${l.title}：${l.status}（${l.count}/${l.total}，${l.summary}）`
         ),
-        `【隔周换参复测】练习通过 ${profile.retest.passedSets}/2 组（A 组 ${profile.retest.setA.passedCount}/4 · B 组 ${profile.retest.setB.passedCount}/4）｜隔周达标：${profile.retest.spacedMastered ? `已达标（间隔 ${profile.retest.dayGap} 天）` : profile.retest.bothPassed ? `未满 7 天（同日/短间隔 ${profile.retest.dayGap ?? 0} 天仅计练习）` : '待完成'}`,
+        `【隔周换参复测】数值通过 ${profile.retest.passedSets}/2 组（A 组数值 ${profile.retest.setA.passedCount}/4·判断 ${profile.retest.setA.verdictPassedCount}/4；B 组数值 ${profile.retest.setB.passedCount}/4·判断 ${profile.retest.setB.verdictPassedCount}/4）｜隔周综合达标：${profile.retest.spacedMastered ? `已达标（间隔 ${profile.retest.dayGap} 天）` : profile.retest.strictBothPassed ? `尚缺间隔天数（当前仅间隔 ${profile.retest.dayGap ?? 0} 天，须满 7 天开空白卷复测）` : profile.retest.bothPassed ? '仅数值复测通过（工程判断未全过）' : '待完成'}`,
         '【八维能力评估】',
         ...profile.radar.map(a => `- ${a.label}：站内进度 ${a.score}%｜${a.evidenceTag}（${a.detail}）`),
         '【错题与待练器件 Top 8】',
@@ -245,16 +246,16 @@ export function StudioProfile({
         </div>
       </section>
 
-      {/* Different-Parameter Retest (隔周换参复测 · v58) */}
+      {/* Different-Parameter Retest (隔周换参复测 · v59) */}
       <section className="card stack-md" aria-label="隔周换参复测" data-testid="retest-drills">
         <div className="st-bar">
           <div>
             <h3>
               <RefreshCw size={16} style={{ verticalAlign: '-2px', marginRight: '6px' }} />
-              隔周换参复测（数值核算与工程结论分开判分 · 同日练习与隔周达标分列）
+              隔周换参复测（数值与工程判断双达标 · 正式复测须开空白卷且间隔 ≥ 7 天）
             </h3>
             <p className="text-muted" style={{ fontSize: '13px', marginTop: '4px' }}>
-              同一工程原理配置 A/B 两套参数并按周轮换（本周推荐：{profile.retest.recommendedSet} 组）。允许随时练习两组，但只有两组通过日期相隔 ≥ 7 天才标记「隔周复测达标」。
+              同一工程原理配置 A/B 两套参数并按周轮换（本周推荐：{profile.retest.recommendedSet} 组）。已提交历史答卷仅供查阅，不可直接重交刷新日期；隔周正式复测请点「开空白卷重测」。
             </p>
           </div>
           <div className="flex-row flex-wrap" style={{ gap: '6px' }}>
@@ -269,10 +270,12 @@ export function StudioProfile({
               data-testid="retest-spaced-badge"
             >
               {profile.retest.spacedMastered
-                ? `隔周复测达标（间隔 ${profile.retest.dayGap} 天）`
-                : profile.retest.bothPassed
-                  ? `同日/短间隔练习通过（仅间隔 ${profile.retest.dayGap ?? 0} 天，待满 7 天复测）`
-                  : '隔周复测：待完成'}
+                ? `隔周复测综合达标（间隔 ${profile.retest.dayGap} 天）`
+                : profile.retest.strictBothPassed
+                  ? `双组数值与判断已通过（当前仅间隔 ${profile.retest.dayGap ?? 0} 天，满 7 天开空白卷重测后达标）`
+                  : profile.retest.bothPassed
+                    ? `仅数值复测通过（工程判断 ${profile.retest.setA.verdictPassedCount + profile.retest.setB.verdictPassedCount}/${RETEST_DRILLS.length * 2} 未全过）`
+                    : '隔周复测：待完成'}
             </span>
             {(['A', 'B'] as const).map((sid) => {
               const st = sid === 'A' ? profile.retest.setA : profile.retest.setB;
@@ -284,7 +287,8 @@ export function StudioProfile({
                   data-testid={`retest-set-${sid}`}
                   onClick={() => setActiveRetestSet(sid)}
                 >
-                  参数组 {sid}（{st.passedCount}/{RETEST_DRILLS.length}）{st.passed ? ' ✓' : ''}
+                  参数组 {sid}（数 {st.passedCount}/4 · 判 {st.verdictPassedCount}/4）
+                  {st.strictWithVerdictsPassed ? ' ✓' : ''}
                 </button>
               );
             })}
@@ -308,11 +312,9 @@ export function StudioProfile({
                       <span className={`badge ${ok ? 'badge-green' : 'badge-amber'}`}>
                         {ok ? '数值通过' : '数值超差'}
                       </span>
-                      {selectedVerdict && (
-                        <span className={`badge ${verdictOk ? 'badge-green' : 'badge-amber'}`}>
-                          {verdictOk ? '结论正确' : '结论有误'}
-                        </span>
-                      )}
+                      <span className={`badge ${verdictOk ? 'badge-green' : 'badge-amber'}`}>
+                        {verdictOk ? '判断正确' : selectedVerdict ? '判断有误' : '判断未作答'}
+                      </span>
                     </span>
                   )}
                 </div>
@@ -330,6 +332,7 @@ export function StudioProfile({
                       data-testid={`retest-input-${activeRetestSet}-${idx}`}
                       placeholder="只填数值"
                       value={val}
+                      disabled={submitted}
                       onChange={(e) =>
                         saveRetest && saveRetest(updateRetestAnswer(retestRaw, activeRetestSet, idx, e.target.value))
                       }
@@ -340,18 +343,19 @@ export function StudioProfile({
                   </div>
                 </label>
                 <div className="stack-sm" style={{ gap: '4px', paddingTop: '2px' }}>
-                  <small>② 工程结论：{v.verdictPrompt}</small>
+                  <small>② 工程判断：{v.verdictPrompt}</small>
                   <div className="flex-row flex-wrap" style={{ gap: '6px' }}>
                     {v.verdictOptions.map((opt) => (
                       <label
                         key={opt.id}
-                        style={{ display: 'flex', gap: '4px', alignItems: 'center', fontSize: '12px', cursor: 'pointer' }}
+                        style={{ display: 'flex', gap: '4px', alignItems: 'center', fontSize: '12px', cursor: submitted ? 'default' : 'pointer' }}
                       >
                         <input
                           type="radio"
                           name={`retest-verdict-${activeRetestSet}-${idx}`}
                           value={opt.id}
                           checked={selectedVerdict === opt.id}
+                          disabled={submitted}
                           onChange={() =>
                             saveRetest &&
                             saveRetest(updateRetestVerdict(retestRaw, activeRetestSet, idx, opt.id))
@@ -363,10 +367,12 @@ export function StudioProfile({
                   </div>
                 </div>
                 {submitted && (
-                  <small className={ok ? 'text-green' : 'text-amber'}>
-                    {ok
+                  <small className={ok && verdictOk ? 'text-green' : 'text-amber'}>
+                    {ok && verdictOk
                       ? `✓ ${v.takeaway}`
-                      : `数值未落在不跨门限的合格区间（请严格按 ${drill.formulaHint} 代入并向上保留安全余量）。`}
+                      : !ok
+                        ? `数值未落在不跨门限的最小合格区间（请严格按 ${drill.formulaHint} 验算，严禁向下截断）。`
+                        : '数值通过，但工程判断尚未正确；请点下方「开空白卷重测」重新独立作答。'}
                   </small>
                 )}
               </div>
@@ -376,18 +382,33 @@ export function StudioProfile({
 
         <div className="flex-between flex-wrap" style={{ gap: '8px' }}>
           <small>
-            练习记录：数值全对 {profile.retest.passedSets}/2 组（本组结论正确 {currentSetStatus.verdictPassedCount}/{RETEST_DRILLS.length}）
-            {currentSetStatus.submittedAt ? ` · 本组最近核对：${currentSetStatus.submittedAt}` : ''}
+            历史记录：A 组（{profile.retest.setA.submittedAt || '未提交'}）· B 组（{profile.retest.setB.submittedAt || '未提交'}）
+            {profile.retest.dayGap !== null ? ` · 间隔 ${profile.retest.dayGap} 天` : ''}
           </small>
-          <button
-            type="button"
-            className="btn btn-sm btn-primary"
-            data-testid="retest-submit-btn"
-            disabled={!saveRetest}
-            onClick={() => saveRetest && saveRetest(submitRetestSet(retestRaw, activeRetestSet, today))}
-          >
-            核对参数组 {activeRetestSet} 计算与结论
-          </button>
+          <div className="flex-row flex-wrap" style={{ gap: '6px' }}>
+            {currentSetStatus.submittedAt && (
+              <button
+                type="button"
+                className="btn btn-sm"
+                data-testid="retest-fresh-btn"
+                disabled={!saveRetest}
+                onClick={() => saveRetest && saveRetest(startFreshRetestSet(retestRaw, activeRetestSet))}
+              >
+                <RotateCcw size={13} /> 开空白卷重测（参数组 {activeRetestSet}）
+              </button>
+            )}
+            <button
+              type="button"
+              className="btn btn-sm btn-primary"
+              data-testid="retest-submit-btn"
+              disabled={!saveRetest || Boolean(currentSetStatus.submittedAt)}
+              onClick={() => saveRetest && saveRetest(submitRetestSet(retestRaw, activeRetestSet, today))}
+            >
+              {currentSetStatus.submittedAt
+                ? `参数组 ${activeRetestSet} 已提交（请开空白卷重测）`
+                : `核对参数组 ${activeRetestSet} 计算与结论`}
+            </button>
+          </div>
         </div>
       </section>
 
