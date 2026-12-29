@@ -35,7 +35,7 @@ export const ANALOG_AND_MCU_CIRCUITS: CircuitBlock[] = [
     keyParts: [
       { part: 'U1 (单电源轨到轨运放)', value: 'TLV9062 / MCP6002 / OPA2333 (精密低失调)', role: '核心放大/缓冲器件，3.3V/5V 轨到轨输出' },
       { part: 'Rf / Rg (增益电阻)', value: '1% 或 0.1% 低温漂金属膜贴片电阻', role: '精准设定放大倍数，建议配同温漂同批次阻值' },
-      { part: 'C_BYP (退耦电容)', value: '0.1µF + 1µF 紧贴 V+ 引脚', role: '保证运放电源抑制比 PSRR，防高频自激' },
+      { part: 'C_BYP1 / C_BYP2 (电源退耦电容)', value: 'C_BYP1: 0.1µF + C_BYP2: 1µF 紧贴 V+ 引脚', role: '保证运放电源抑制比 PSRR，防高频自激' },
     ],
     ifWrong: [
       '拿 LM358 在 3.3V 供电下放大到 3.0V：LM358 上限距 Vcc 差 1.5V，输出卡死在 1.8V 怎么调都上不去！',

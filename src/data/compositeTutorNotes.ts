@@ -283,7 +283,7 @@ export const COMPOSITE_OBSERVATIONS: Record<CompositeCircuitId, Record<string, s
   'comp-halfbridge-ocp-drive': {
     'U1 D_BOOT C_BOOT': '看浮动差分记录 VB−VS 的充电和下跌',
     'R_G1 R_G2 D_OFF Q1 Q2': '比较各自 V_GS 边沿和死区，查有无重叠导通',
-    C_BUS: '看母线记录中 24V 上的换流尖峰',
+    'C_HF C_BUS': '看母线记录中 24V 上的高频换流尖峰与低频跌落',
     'R_S R_F C_F U2 R_REF R_H R_PU': '纸面或独立低能量模拟：比对 RC、正端门限、约151mV动作、约119mV恢复与 SD#；不把实际过流或故障注入功率桥',
   },
   'comp-sensor-afe-chain': {
@@ -329,9 +329,9 @@ export const COMPOSITE_OBSERVATIONS: Record<CompositeCircuitId, Record<string, s
   'comp-usbpdbuckboost-wide': {
     'J1 U1 Q_IN U2': '核对协商档位、VBUS 和输入限流',
     'R_SNS1 R_SNS2': '按每 10mV 对应 1A 分别折算两侧电流',
-    'C_IN Q1 Q2 C_BT1': '比较 SW1 和左臂自举压差记录',
+    'C_IN C_IN_B Q1 Q2 C_BT1': '比较 SW1、输入尖峰与左臂自举压差记录',
     L1: '由 SW1−SW2 的极性判断电感电流斜率',
-    'C_OUT Q3 Q4 Q_OUT C_BT2': '比较 SW2、右臂自举压差和输出纹波记录',
+    'C_OUT C_OUT_B Q3 Q4 Q_OUT C_BT2': '比较 SW2、右臂自举压差和输出纹波记录',
   },
   'comp-eth-rmii-qspi': {
     'U1 U2 R_SER': '看接收端 CLK 是否单调，CS# 有效时再核 IO 数据',

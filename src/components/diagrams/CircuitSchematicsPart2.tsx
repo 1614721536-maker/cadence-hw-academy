@@ -27,44 +27,61 @@ export function renderCircuitSchematicPart2(blockId: string): React.ReactNode | 
     /* 12. Op-Amp Non-Inverting Amplifier & Voltage Follower */
     case 'opamp-amp-buffer':
       return (
-        <svg viewBox="0 0 740 255" role="img" aria-label="运放同相比例放大与电压跟随器原理图">
-          {/* Left: Non-Inverting Amplifier */}
-          <text x={180} y={26} textAnchor="middle" fill={SIG} fontSize={12} fontWeight={700}>
+        <svg viewBox="0 0 740 285" role="img" aria-label="运放同相比例放大与电压跟随器原理图">
+          {/* Left: Non-Inverting Amplifier + V+ Decoupling C_BYP1/C_BYP2 */}
+          <text x={186} y={22} textAnchor="middle" fill={SIG} fontSize={12} fontWeight={700}>
             同相比例放大：Vout = Vin × (1 + Rf / Rg)
           </text>
-          <text x={24} y={96} fill={PWR} fontSize={11} fontFamily="var(--font-mono)" fontWeight={700}>Vin</text>
-          <line x1={54} y1={92} x2={150} y2={92} stroke={PWR} strokeWidth={2} />
-          <OpAmpSym x={150} cy={108} plusOnTop={true} label="U1A" />
-          <line x1={212} y1={108} x2={330} y2={108} stroke={GND_COL} strokeWidth={2.2} />
-          <text x={336} y={112} fill={GND_COL} fontSize={11} fontFamily="var(--font-mono)" fontWeight={700}>Vout</text>
+          {/* V+ Supply & Dual Decoupling Caps (C_BYP1 0.1uF + C_BYP2 1uF) */}
+          <Vcc x={180} y={56} label="+5V (V+)" />
+          <Dot x={180} y={56} color={PWR} />
+          <line x1={180} y1={56} x2={180} y2={120} stroke={PWR} strokeWidth={1.6} />
+          <line x1={180} y1={56} x2={316} y2={56} stroke={PWR} strokeWidth={1.6} />
+          <Dot x={248} y={56} color={PWR} />
+          <line x1={248} y1={56} x2={248} y2={66} stroke={WIRE} strokeWidth={1.5} />
+          <CapV cx={248} cy={82} refDes="C_BYP1" val="0.1µF" labelLeft={true} color={SIG} />
+          <line x1={248} y1={98} x2={248} y2={104} stroke={GND_COL} strokeWidth={1.5} />
+          <Gnd x={248} y={104} />
+          <line x1={316} y1={56} x2={316} y2={66} stroke={WIRE} strokeWidth={1.5} />
+          <CapV cx={316} cy={82} refDes="C_BYP2" val="1µF" color={GND_COL} />
+          <line x1={316} y1={98} x2={316} y2={104} stroke={GND_COL} strokeWidth={1.5} />
+          <Gnd x={316} y={104} />
+
+          <text x={24} y={124} fill={PWR} fontSize={11} fontFamily="var(--font-mono)" fontWeight={700}>Vin</text>
+          <line x1={54} y1={120} x2={150} y2={120} stroke={PWR} strokeWidth={2} />
+          <OpAmpSym x={150} cy={136} plusOnTop={true} label="U1A" />
+          <line x1={180} y1={152} x2={180} y2={164} stroke={GND_COL} strokeWidth={1.4} />
+          <Gnd x={180} y={164} />
+          <line x1={212} y1={136} x2={330} y2={136} stroke={GND_COL} strokeWidth={2.2} />
+          <text x={336} y={140} fill={GND_COL} fontSize={11} fontFamily="var(--font-mono)" fontWeight={700}>Vout</text>
           {/* Feedback loop */}
-          <Dot x={274} y={108} color={GND_COL} />
-          <path d="M 274 108 L 274 166 L 236 166" fill="none" stroke={WIRE} strokeWidth={1.8} />
-          <ResH cx={214} cy={166} refDes="Rf" val="30kΩ 1%" color={GND_COL} />
-          <path d="M 192 166 L 116 166 L 116 124 L 150 124" fill="none" stroke={WIRE} strokeWidth={1.8} />
-          <Dot x={116} y={166} />
-          <line x1={116} y1={166} x2={116} y2={176} stroke={WIRE} strokeWidth={1.8} />
-          <ResV cx={116} cy={198} refDes="Rg" val="10kΩ 1%" labelLeft={true} />
-          <Gnd x={116} y={220} />
+          <Dot x={274} y={136} color={GND_COL} />
+          <path d="M 274 136 L 274 196 L 236 196" fill="none" stroke={WIRE} strokeWidth={1.8} />
+          <ResH cx={214} cy={196} refDes="Rf" val="30kΩ 1%" color={GND_COL} />
+          <path d="M 192 196 L 116 196 L 116 152 L 150 152" fill="none" stroke={WIRE} strokeWidth={1.8} />
+          <Dot x={116} y={196} />
+          <line x1={116} y1={196} x2={116} y2={206} stroke={WIRE} strokeWidth={1.8} />
+          <ResV cx={116} cy={228} refDes="Rg" val="10kΩ 1%" labelLeft={true} />
+          <Gnd x={116} y={250} />
 
           {/* Divider line */}
-          <line x1={386} y1={22} x2={386} y2={236} stroke={MUTED} strokeWidth={1} strokeDasharray="4 4" />
+          <line x1={386} y1={18} x2={386} y2={266} stroke={MUTED} strokeWidth={1} strokeDasharray="4 4" />
 
           {/* Right: Voltage Follower (Buffer) */}
-          <text x={560} y={26} textAnchor="middle" fill={GND_COL} fontSize={12} fontWeight={700}>
+          <text x={560} y={22} textAnchor="middle" fill={GND_COL} fontSize={12} fontWeight={700}>
             电压跟随器（高阻缓冲）：Vout = Vin
           </text>
-          <text x={410} y={96} fill={PWR} fontSize={11} fontFamily="var(--font-mono)" fontWeight={700}>高阻源</text>
-          <line x1={454} y1={92} x2={520} y2={92} stroke={PWR} strokeWidth={2} />
-          <OpAmpSym x={520} cy={108} plusOnTop={true} label="U1B" />
-          <line x1={582} y1={108} x2={682} y2={108} stroke={GND_COL} strokeWidth={2.2} />
-          <text x={688} y={112} fill={GND_COL} fontSize={11} fontFamily="var(--font-mono)" fontWeight={700}>低阻出</text>
-          <Dot x={636} y={108} color={GND_COL} />
-          <path d="M 636 108 L 636 164 L 496 164 L 496 124 L 520 124" fill="none" stroke={GND_COL} strokeWidth={1.8} />
-          <text x={564} y={196} textAnchor="middle" fill={MUTED} fontSize={10}>
+          <text x={410} y={124} fill={PWR} fontSize={11} fontFamily="var(--font-mono)" fontWeight={700}>高阻源</text>
+          <line x1={454} y1={120} x2={520} y2={120} stroke={PWR} strokeWidth={2} />
+          <OpAmpSym x={520} cy={136} plusOnTop={true} label="U1B" />
+          <line x1={582} y1={136} x2={682} y2={136} stroke={GND_COL} strokeWidth={2.2} />
+          <text x={688} y={140} fill={GND_COL} fontSize={11} fontFamily="var(--font-mono)" fontWeight={700}>低阻出</text>
+          <Dot x={636} y={136} color={GND_COL} />
+          <path d="M 636 136 L 636 194 L 496 194 L 496 152 L 520 152" fill="none" stroke={GND_COL} strokeWidth={1.8} />
+          <text x={564} y={224} textAnchor="middle" fill={MUTED} fontSize={10}>
             输入阻抗 &gt;100MΩ，输出阻抗 &lt;1Ω
           </text>
-          <text x={564} y={214} textAnchor="middle" fill={MUTED} fontSize={10}>
+          <text x={564} y={242} textAnchor="middle" fill={MUTED} fontSize={10}>
             常用于高阻分压后直接驱动 MCU ADC 采样电容
           </text>
         </svg>
@@ -556,41 +573,45 @@ export function renderCircuitSchematicPart2(blockId: string): React.ReactNode | 
     /* 24. CAN Bus Transceiver with Split Termination & Common-Mode Choke */
     case 'can-transceiver':
       return (
-        <svg viewBox="0 0 740 250" role="img" aria-label="CAN 总线收发器分裂终端与共模扼流圈原理图">
-          <rect x={44} y={72} width={154} height={96} rx={8} fill={PANEL} stroke={SIG} strokeWidth={1.8} />
-          <text x={121} y={102} textAnchor="middle" fill={SIG} fontSize={11.5} fontFamily="var(--font-mono)" fontWeight={700}>TJA1051 / SN65HVD</text>
-          <text x={121} y={122} textAnchor="middle" fill={MUTED} fontSize={9.5}>CAN 收发器 (TX/RX)</text>
-          <text x={188} y={104} textAnchor="end" fill={PWR} fontSize={10} fontFamily="var(--font-mono)" fontWeight={700}>CANH</text>
-          <text x={188} y={148} textAnchor="end" fill={SIG} fontSize={10} fontFamily="var(--font-mono)" fontWeight={700}>CANL</text>
+        <svg viewBox="0 0 740 265" role="img" aria-label="CAN 总线收发器分裂终端与共模扼流圈原理图">
+          <rect x={36} y={64} width={160} height={124} rx={8} fill={PANEL} stroke={SIG} strokeWidth={1.8} />
+          <text x={116} y={98} textAnchor="middle" fill={SIG} fontSize={11} fontFamily="var(--font-mono)" fontWeight={700}>U1 · TJA1051</text>
+          <text x={116} y={118} textAnchor="middle" fill={MUTED} fontSize={9.5}>CAN 收发器 (TX/RX)</text>
+          <text x={186} y={88} textAnchor="end" fill={PWR} fontSize={10} fontFamily="var(--font-mono)" fontWeight={700}>CANH</text>
+          <text x={186} y={176} textAnchor="end" fill={SIG} fontSize={10} fontFamily="var(--font-mono)" fontWeight={700}>CANL</text>
 
           {/* Lines to Split Termination */}
-          <line x1={198} y1={100} x2={644} y2={100} stroke={PWR} strokeWidth={2.2} />
-          <line x1={198} y1={144} x2={644} y2={144} stroke={SIG} strokeWidth={2.2} />
+          <line x1={196} y1={84} x2={644} y2={84} stroke={PWR} strokeWidth={2.2} />
+          <line x1={196} y1={172} x2={644} y2={172} stroke={SIG} strokeWidth={2.2} />
 
-          {/* Split Termination: 60Ω + 60Ω + 4.7nF to GND */}
-          <Dot x={294} y={100} color={PWR} />
-          <Dot x={294} y={144} color={SIG} />
-          <ResV cx={294} cy={122} refDes="60Ω+60Ω" val="分裂终端" labelLeft={true} color={GND_COL} />
-          <Dot x={294} y={122} color={GND_COL} />
-          <line x1={294} y1={122} x2={346} y2={122} stroke={GND_COL} strokeWidth={1.6} />
-          <line x1={346} y1={122} x2={346} y2={160} stroke={GND_COL} strokeWidth={1.6} />
-          <CapV cx={346} cy={176} refDes="C_SPLIT" val="4.7nF/50V" />
-          <Gnd x={346} y={192} />
+          {/* True Split Termination: R1 (60.4Ω) + midpoint tap C_SPLIT (4.7nF) + R2 (60.4Ω) */}
+          <Dot x={286} y={84} color={PWR} />
+          <Dot x={286} y={172} color={SIG} />
+          <ResV cx={286} cy={106} refDes="R1" val="60.4Ω" labelLeft={true} color={GND_COL} />
+          <Dot x={286} y={128} color={GND_COL} />
+          <ResV cx={286} cy={150} refDes="R2" val="60.4Ω" labelLeft={true} color={GND_COL} />
+          <line x1={286} y1={128} x2={346} y2={128} stroke={GND_COL} strokeWidth={1.6} />
+          <line x1={346} y1={128} x2={346} y2={182} stroke={GND_COL} strokeWidth={1.6} />
+          <CapV cx={346} cy={198} refDes="C_SPLIT" val="4.7nF/50V" />
+          <line x1={346} y1={214} x2={346} y2={224} stroke={GND_COL} strokeWidth={1.6} />
+          <Gnd x={346} y={224} />
 
           {/* Common-Mode Choke */}
-          <rect x={428} y={84} width={96} height={76} rx={8} fill={ELEV} stroke={PWR} strokeWidth={1.6} />
-          <text x={476} y={118} textAnchor="middle" fill={PWR} fontSize={10.5} fontWeight={700}>共模电感 CMC</text>
-          <text x={476} y={136} textAnchor="middle" fill={MUTED} fontSize={9.5}>51µH (滤共模EMI)</text>
+          <rect x={428} y={70} width={104} height={116} rx={8} fill={ELEV} stroke={PWR} strokeWidth={1.6} />
+          <text x={480} y={118} textAnchor="middle" fill={PWR} fontSize={10.5} fontFamily="var(--font-mono)" fontWeight={700}>L_CMC</text>
+          <text x={480} y={136} textAnchor="middle" fill={WIRE} fontSize={9.5}>共模扼流圈</text>
+          <text x={480} y={154} textAnchor="middle" fill={MUTED} fontSize={9}>51µH (滤共模EMI)</text>
 
-          {/* PESD1CAN */}
-          <Dot x={576} y={100} color={PWR} />
-          <Dot x={576} y={144} color={SIG} />
-          <DiodeV cx={576} cy={178} kind="tvs" refDes="PESD1CAN" val="低容 ESD" color={WARN} />
-          <line x1={576} y1={100} x2={576} y2={160} stroke={WARN} strokeWidth={1.4} strokeDasharray="3 2" />
-          <Gnd x={576} y={196} />
+          {/* D1 PESD1CAN */}
+          <Dot x={580} y={84} color={PWR} />
+          <Dot x={580} y={172} color={SIG} />
+          <DiodeV cx={580} cy={198} kind="tvs" refDes="D1 · PESD1CAN" val="低容 ESD" color={WARN} />
+          <line x1={580} y1={84} x2={580} y2={180} stroke={WARN} strokeWidth={1.4} strokeDasharray="3 2" />
+          <line x1={580} y1={216} x2={580} y2={224} stroke={GND_COL} strokeWidth={1.5} />
+          <Gnd x={580} y={224} />
 
-          <text x={652} y={104} fill={PWR} fontSize={11.5} fontFamily="var(--font-mono)" fontWeight={700}>CAN_H</text>
-          <text x={652} y={148} fill={SIG} fontSize={11.5} fontFamily="var(--font-mono)" fontWeight={700}>CAN_L</text>
+          <text x={652} y={88} fill={PWR} fontSize={11.5} fontFamily="var(--font-mono)" fontWeight={700}>CAN_H</text>
+          <text x={652} y={176} fill={SIG} fontSize={11.5} fontFamily="var(--font-mono)" fontWeight={700}>CAN_L</text>
         </svg>
       );
 

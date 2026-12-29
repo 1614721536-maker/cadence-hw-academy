@@ -472,7 +472,7 @@ export const ESSENTIAL_10_CIRCUITS: CircuitBlock[] = [
       { part: 'Q1 (高 β 低噪 NPN 晶体管)', value: 'BC847C (β>400, 100mA) / BCP56 (1A SOT-223)', role: '以发射极跟随方式提供负载电流，将基极滤波电容等效放大 β 倍' },
       { part: 'R_B / C_B (基极超低频 RC)', value: 'R_B = 1kΩ + C_B = 22µF/16V X7R (或钽电容)', role: '构建 < 10Hz 低通滤波器把输入开关纹波彻底剥离；删掉 C_B 则毫无滤噪作用' },
       { part: 'R_STOP (基极止振电阻)', value: '22Ω / 0402（紧贴 Q1 基极）', role: '消除射极跟随器带低 ESR 陶瓷电容时可能出现的高频寄生振荡' },
-      { part: 'C_OUT (输出高频退耦)', value: '10µF X7R + 100nF C0G/X7R（紧贴发射极）', role: '旁路经 Q1 集电结电容 C_bc 馈通的 >10MHz 超高频毛刺，提供瞬态负载电流' },
+      { part: 'C_OUT / C_OUT_HF (输出高频退耦)', value: 'C_OUT: 10µF X7R + C_OUT_HF: 0.1µF C0G/X7R（紧贴发射极）', role: '旁路经 Q1 集电结电容 C_bc 馈通的 >10MHz 超高频毛刺，提供瞬态负载电流' },
       { part: 'D_PROT (关断反压保护二极管)', value: '1N4148WS（从发射极反并到基极，选配）', role: '当输入端突然短路掉电时迅速放掉 C_B 电量，防止 Q1 发射结被反向击穿（V_EB > 5V 会损伤 β）' },
     ],
     ifWrong: [

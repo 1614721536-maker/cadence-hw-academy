@@ -126,7 +126,7 @@ export const POWER_AND_DRIVE_CIRCUITS: CircuitBlock[] = [
     keyParts: [
       { part: 'D1 / D2 (小电流方案)', value: 'SS34 (3A/40V) 或 SS54 (5A/40V, SMC)', role: '单向导通合路与防反灌（< 2A 低成本首选）' },
       { part: '理想二极管方案 (>2A)', value: 'LM66100 (≤5.5V/1A) 或 LM74700 + NMOS (3.2~65V)', role: '用极低 Rds_on MOS 替代二极管，压降仅 20mV' },
-      { part: 'C_HOLD (母线储能)', value: '220µF/25V 电解 + 10µF 陶瓷', role: '吸收两路电源切换瞬间的电流跌落，防止后级掉电复位' },
+      { part: 'C_HOLD / C_HF (母线双电容)', value: 'C_HOLD: 220µF/25V 电解 + C_HF: 10µF 陶瓷', role: '大电解撑住切换跌落，并联陶瓷吸收高频毛刺，防止后级掉电复位' },
     ],
     ifWrong: [
       '直接把 USB 5V 和外部 5V 电源并在一起不加防倒灌：5.1V 适配器电流直接倒灌进电脑 USB 主板烧毁南桥/供电芯片！',
@@ -212,7 +212,7 @@ export const POWER_AND_DRIVE_CIRCUITS: CircuitBlock[] = [
     ],
     keyParts: [
       { part: 'U1 (同步 Buck IC)', value: 'TPS54202 (28V/2A) / TPS54302 (28V/3A) / LTM4657 (8A)', role: '集成上下管与 PWM 控制器' },
-      { part: 'CIN / COUT', value: 'CIN: 10µF×2+0.1µF；COUT: 22µF×2 (X7R/X5R)', role: '吸收开关脉冲电流与平滑输出纹波' },
+      { part: 'CIN / C_HF / COUT', value: 'CIN: 10µF×2 + C_HF: 0.1µF；COUT: 22µF×2 (X7R/X5R)', role: 'CIN/C_HF 并联吸收输入开关脉冲，COUT 平滑输出纹波' },
       { part: 'L1 (功率电感)', value: '6.8µH ~ 10µH，Isat ≥ 1.5×Imax 一体屏蔽电感', role: 'Buck 储能平滑核心' },
       { part: 'C_BST / Rtop / Rbot', value: 'C_BST=0.1µF/16V；Rtop/Rbot 1% E96 精度', role: '上管自举驱动与精确输出电压设定' },
     ],
@@ -259,7 +259,7 @@ export const POWER_AND_DRIVE_CIRCUITS: CircuitBlock[] = [
     keyParts: [
       { part: 'L1 (升压功率电感)', value: '10µH ~ 22µH，Isat 按输入峰值电流 ×1.5 选', role: '升压储能核心，承受更高输入侧电流' },
       { part: 'D1 (续流肖特基/同步管)', value: 'SS56 (60V/5A) 或同步 Boost 内部上管', role: '单向向输出电容泵送升压能量，必须选快恢复低 Vf 肖特基' },
-      { part: 'COUT (输出滤波电容)', value: '22µF/50V × 2 + 47µF/50V 电解', role: '承受高频脉动充电电流，紧靠 D1 阴极与 PGND' },
+      { part: 'COUT1 / COUT2 (输出双滤波电容)', value: 'COUT1: 22µF/50V × 2 陶瓷 + COUT2: 47µF/50V 电解', role: 'COUT1 紧靠 D1 吃高频脉冲，COUT2 承担大容量储能' },
     ],
     ifWrong: [
       '按输出电流去选电感和开关管（忽略升压时输入电流更大）：带载后电感提前磁饱和发热烧毁。',

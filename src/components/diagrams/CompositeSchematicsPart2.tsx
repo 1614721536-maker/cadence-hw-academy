@@ -566,36 +566,41 @@ export const CompositeSchematicPart2: React.FC<Part2Props> = ({
             <path d="M 161 90 L 161 102 L 214 102 L 214 284" fill="none" stroke={WARN} strokeWidth={1.4} strokeDasharray="3 2" />
           </g>
 
-          {/* Module B: Left Buck Leg (Q1/Q2) */}
+          {/* Module B: Left Buck Leg (Q1/Q2) + C_IN_B (100uF solid) + C_IN (22uF x4 MLCC) */}
           <g {...gProps('blk-leg-l')}>
-            <ZoneBox show={showZones} x={230} y={20} w={196} h={210} label="B · 左 Buck 臂 (左热环)" color={PWR} active={isActive('blk-leg-l')} />
-            <ResH cx={266} cy={76} refDes="R_SNS1" val="10mΩ" color={WARN} />
-            <line x1={288} y1={76} x2={384} y2={76} stroke={PWR} strokeWidth={2.4} />
-            <Dot x={314} y={76} color={PWR} />
-            <line x1={314} y1={76} x2={314} y2={116} stroke={WIRE} strokeWidth={1.6} />
-            <CapV cx={314} cy={132} polarized={true} refDes="C_IN" val="22µF×4" labelLeft={true} />
-            <line x1={314} y1={148} x2={314} y2={198} stroke={GND_COL} strokeWidth={1.6} />
-            <Gnd x={314} y={198} label="PGND" />
-            <NmosSym cx={376} cy={102} refDes="Q1" part="高边" />
-            <line x1={384} y1={128} x2={384} y2={140} stroke={PWR} strokeWidth={2.4} />
-            <Dot x={384} y={134} color={PWR} />
-            <NmosSym cx={376} cy={166} refDes="Q2" part="低边" />
-            <line x1={384} y1={192} x2={384} y2={198} stroke={GND_COL} strokeWidth={1.8} />
-            <Gnd x={384} y={198} />
-            <text x={408} y={126} textAnchor="middle" fill={WARN} fontSize={8} fontFamily="var(--font-mono)" fontWeight={700}>SW1</text>
+            <ZoneBox show={showZones} x={230} y={20} w={204} h={210} label="B · 左 Buck 臂 (左热环)" color={PWR} active={isActive('blk-leg-l')} />
+            <ResH cx={256} cy={76} refDes="R_SNS1" val="10mΩ" color={WARN} />
+            <line x1={278} y1={76} x2={394} y2={76} stroke={PWR} strokeWidth={2.4} />
+            <Dot x={282} y={76} color={PWR} />
+            <line x1={282} y1={76} x2={282} y2={138} stroke={WIRE} strokeWidth={1.6} />
+            <CapV cx={282} cy={154} polarized={true} refDes="C_IN_B" val="100µF" labelLeft={true} color={PWR} />
+            <line x1={282} y1={170} x2={282} y2={198} stroke={GND_COL} strokeWidth={1.6} />
+            <Gnd x={282} y={198} label="PGND" />
+            <Dot x={338} y={76} color={PWR} />
+            <line x1={338} y1={76} x2={338} y2={98} stroke={WIRE} strokeWidth={1.6} />
+            <CapV cx={338} cy={114} refDes="C_IN" val="22µF×4" labelLeft={true} />
+            <line x1={338} y1={130} x2={338} y2={198} stroke={GND_COL} strokeWidth={1.6} />
+            <Gnd x={338} y={198} />
+            <NmosSym cx={386} cy={102} refDes="Q1" part="高边" />
+            <line x1={394} y1={128} x2={394} y2={140} stroke={PWR} strokeWidth={2.4} />
+            <Dot x={394} y={134} color={PWR} />
+            <NmosSym cx={386} cy={166} refDes="Q2" part="低边" />
+            <line x1={394} y1={192} x2={394} y2={198} stroke={GND_COL} strokeWidth={1.8} />
+            <Gnd x={394} y={198} />
+            <text x={418} y={126} textAnchor="middle" fill={WARN} fontSize={8} fontFamily="var(--font-mono)" fontWeight={700}>SW1</text>
           </g>
 
           {/* Module C: Shared Center Inductor L1 */}
           <g {...gProps('blk-ind')}>
-            <ZoneBox show={showZones} x={436} y={20} w={108} h={210} label="C · 共享电感" color={WARN} active={isActive('blk-ind')} />
-            <line x1={384} y1={134} x2={464} y2={134} stroke={PWR} strokeWidth={2.8} />
-            <InductorH cx={490} cy={134} refDes="L1" val="4.7µH/15A" />
-            <line x1={516} y1={134} x2={598} y2={134} stroke={PWR} strokeWidth={2.8} />
-            <text x={490} y={170} textAnchor="middle" fill={MUTED} fontSize={7.8} fontFamily="var(--font-mono)">按最低压升压</text>
-            <text x={490} y={182} textAnchor="middle" fill={WARN} fontSize={7.8} fontFamily="var(--font-mono)">校核 I_sat!</text>
+            <ZoneBox show={showZones} x={442} y={20} w={104} h={210} label="C · 共享电感" color={WARN} active={isActive('blk-ind')} />
+            <line x1={394} y1={134} x2={468} y2={134} stroke={PWR} strokeWidth={2.8} />
+            <InductorH cx={494} cy={134} refDes="L1" val="4.7µH/15A" />
+            <line x1={520} y1={134} x2={598} y2={134} stroke={PWR} strokeWidth={2.8} />
+            <text x={494} y={170} textAnchor="middle" fill={MUTED} fontSize={7.8} fontFamily="var(--font-mono)">按最低压升压</text>
+            <text x={494} y={182} textAnchor="middle" fill={WARN} fontSize={7.8} fontFamily="var(--font-mono)">校核 I_sat!</text>
           </g>
 
-          {/* Module D: Right Boost Leg (Q3/Q4) + Output */}
+          {/* Module D: Right Boost Leg (Q3/Q4) + C_OUT (22uF x4 MLCC) + C_OUT_B (100uF solid) + Output */}
           <g {...gProps('blk-leg-r')}>
             <ZoneBox show={showZones} x={554} y={20} w={410} h={210} label="D · 右 Boost 臂 (右热环) & 输出隔离" color={GND_COL} active={isActive('blk-leg-r')} />
             <NmosSym cx={590} cy={102} refDes="Q3" part="高边" />
@@ -605,21 +610,26 @@ export const CompositeSchematicPart2: React.FC<Part2Props> = ({
             <line x1={598} y1={192} x2={598} y2={198} stroke={GND_COL} strokeWidth={1.8} />
             <Gnd x={598} y={198} label="PGND" />
             <text x={572} y={126} textAnchor="middle" fill={WARN} fontSize={8} fontFamily="var(--font-mono)" fontWeight={700}>SW2</text>
-            <line x1={598} y1={76} x2={724} y2={76} stroke={GND_COL} strokeWidth={2.4} />
-            <Dot x={668} y={76} color={GND_COL} />
-            <line x1={668} y1={76} x2={668} y2={116} stroke={WIRE} strokeWidth={1.6} />
-            <CapV cx={668} cy={132} polarized={true} refDes="C_OUT" val="22µF×4" />
-            <line x1={668} y1={148} x2={668} y2={198} stroke={GND_COL} strokeWidth={1.6} />
-            <Gnd x={668} y={198} />
-            <ResH cx={746} cy={76} refDes="R_SNS2" val="10mΩ" color={WARN} />
-            <line x1={768} y1={76} x2={804} y2={76} stroke={GND_COL} strokeWidth={2.4} />
+            <line x1={598} y1={76} x2={764} y2={76} stroke={GND_COL} strokeWidth={2.4} />
+            <Dot x={656} y={76} color={GND_COL} />
+            <line x1={656} y1={76} x2={656} y2={116} stroke={WIRE} strokeWidth={1.6} />
+            <CapV cx={656} cy={132} refDes="C_OUT" val="22µF×4" />
+            <line x1={656} y1={148} x2={656} y2={198} stroke={GND_COL} strokeWidth={1.6} />
+            <Gnd x={656} y={198} />
+            <Dot x={726} y={76} color={GND_COL} />
+            <line x1={726} y1={76} x2={726} y2={116} stroke={WIRE} strokeWidth={1.6} />
+            <CapV cx={726} cy={132} polarized={true} refDes="C_OUT_B" val="100µF" color={PWR} />
+            <line x1={726} y1={148} x2={726} y2={198} stroke={GND_COL} strokeWidth={1.6} />
+            <Gnd x={726} y={198} />
+            <ResH cx={786} cy={76} refDes="R_SNS2" val="10mΩ" color={WARN} />
+            <line x1={808} y1={76} x2={826} y2={76} stroke={GND_COL} strokeWidth={2.4} />
             <g data-schematic-part="Q_OUT">
-              <rect x={804} y={62} width={82} height={28} rx={4} fill={PANEL} stroke={WARN} strokeWidth={1.6} />
-              <text x={845} y={80} textAnchor="middle" fill={WARN} fontSize={8} fontFamily="var(--font-mono)" fontWeight={700}>Q_OUT 隔离</text>
+              <rect x={826} y={62} width={76} height={28} rx={4} fill={PANEL} stroke={WARN} strokeWidth={1.6} />
+              <text x={864} y={80} textAnchor="middle" fill={WARN} fontSize={8} fontFamily="var(--font-mono)" fontWeight={700}>Q_OUT 隔离</text>
             </g>
-            <line x1={886} y1={76} x2={934} y2={76} stroke={GND_COL} strokeWidth={2.6} />
-            <text x={922} y={64} textAnchor="middle" fill={GND_COL} fontSize={9.2} fontFamily="var(--font-mono)" fontWeight={700}>V_OUT</text>
-            <text x={922} y={96} textAnchor="middle" fill={MUTED} fontSize={7.8} fontFamily="var(--font-mono)">电池 / 母线</text>
+            <line x1={902} y1={76} x2={944} y2={76} stroke={GND_COL} strokeWidth={2.6} />
+            <text x={934} y={64} textAnchor="middle" fill={GND_COL} fontSize={9.2} fontFamily="var(--font-mono)" fontWeight={700}>V_OUT</text>
+            <text x={934} y={96} textAnchor="middle" fill={MUTED} fontSize={7.8} fontFamily="var(--font-mono)">电池 / 母线</text>
           </g>
 
           {/* Module E: 4-Switch Controller + Dual Bootstrap + I2C */}
@@ -640,11 +650,11 @@ export const CompositeSchematicPart2: React.FC<Part2Props> = ({
             <text x={237} y={320} textAnchor="middle" fill={MUTED} fontSize={7.4}>I2C · 配置 V/I 与开关</text>
             <line x1={300} y1={310} x2={312} y2={310} stroke={SIG} strokeWidth={1.6} strokeDasharray="5 3" />
             {/* Drive / sense dashed ties */}
-            <line x1={376} y1={276} x2={376} y2={230} stroke={WARN} strokeWidth={1.5} strokeDasharray="3 2" />
+            <line x1={386} y1={276} x2={386} y2={230} stroke={WARN} strokeWidth={1.5} strokeDasharray="3 2" />
             <line x1={590} y1={276} x2={590} y2={230} stroke={WARN} strokeWidth={1.5} strokeDasharray="3 2" />
-            <path d="M 668 310 L 746 310 L 746 230" fill="none" stroke={GND_COL} strokeWidth={1.4} strokeDasharray="3 2" />
-            <text x={820} y={308} textAnchor="middle" fill={GND_COL} fontSize={8} fontFamily="var(--font-mono)">R_SNS1/2 Kelvin 检流</text>
-            <text x={820} y={324} textAnchor="middle" fill={WARN} fontSize={7.8} fontFamily="var(--font-mono)">双向需主控策略及隔离保护</text>
+            <path d="M 668 310 L 786 310 L 786 230" fill="none" stroke={GND_COL} strokeWidth={1.4} strokeDasharray="3 2" />
+            <text x={852} y={308} textAnchor="middle" fill={GND_COL} fontSize={8} fontFamily="var(--font-mono)">R_SNS1/2 Kelvin 检流</text>
+            <text x={852} y={324} textAnchor="middle" fill={WARN} fontSize={7.8} fontFamily="var(--font-mono)">双向需主控策略及隔离保护</text>
           </g>
         </svg>
       );
@@ -914,7 +924,7 @@ export const CompositeSchematicPart2: React.FC<Part2Props> = ({
             <line x1={842} y1={86} x2={932} y2={86} stroke={GND_COL} strokeWidth={2.6} />
             <Dot x={878} y={86} color={GND_COL} />
             <line x1={878} y1={86} x2={878} y2={106} stroke={WIRE} strokeWidth={1.6} />
-            <CapV cx={878} cy={122} refDes="C_O2" val="470µF" />
+            <CapV cx={878} cy={122} polarized={true} refDes="C_O2" val="470µF" />
             <line x1={878} y1={138} x2={878} y2={162} stroke={GND_COL} strokeWidth={1.6} />
             <Gnd x={878} y={162} />
             <line x1={620} y1={138} x2={668} y2={138} stroke={GND_COL} strokeWidth={1.8} />

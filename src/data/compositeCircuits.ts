@@ -485,7 +485,7 @@ export const COMPOSITE_CIRCUITS: CompositeCircuit[] = [
     subtitle: '低边采样、迟滞门限、关断传播延迟与保护盲区',
     summary:
       '教学合图：当电流经过低边 R_S，RC 滤波与比较器可直接触发驱动器 SD#。本例为有迟滞、无持续故障锁存的检测级，SW 对 PGND 的故障电流可能绕过 R_S。不能当完整短路保护设计或用实板硬短路验证。',
-    partCount: 16,
+    partCount: 17,
     combinedCount: 4,
     blindReadStrategy: [
       '先认主功率竖柱：先按工作状态或故障状态找闭合路径。R_S 只测经过 Q2 源极回路的电流；上管导通向负载供电时，负载回流可能不经过 R_S。',
@@ -506,11 +506,11 @@ export const COMPOSITE_CIRCUITS: CompositeCircuit[] = [
       {
         id: 'blk-bridge',
         tag: '模块 B',
-        title: '半桥功率管与母线储能',
-        refdes: ['Q1', 'Q2', 'C_BUS'],
-        role: '交替将负载节点 SW 切换至高压母线与功率地，吸收换流泵升尖峰。',
+        title: '半桥功率管与母线双电容储能',
+        refdes: ['Q1', 'Q2', 'C_HF (1µF X7R)', 'C_BUS (470µF 电解)'],
+        role: '交替将负载节点 SW 切换至高压母线与功率地，并由高低频双电容分工吸收换流尖峰与大脉冲能量。',
         principle:
-          'C_BUS 为换流提供局部回流和瞬态能量；感性负载回馈可能抬高母线。未画 TVS/制动吸收，实设计另按最大能量核算，并确保驱动关断后感性电流有合法路径。',
+          'C_HF（1µF/50V X7R 陶瓷）紧贴 Q1.D 与 PGND，凭极低 ESR/ESL 吸收 MHz 级开关边沿脉冲电流；C_BUS（470µF/50V 低 ESR 电解）就近并联承接大脉冲储能与感性回馈。未画 TVS/制动吸收，实设计另按最大能量核算，并确保驱动关断后感性电流有合法路径。',
         linkedCircuitId: 'h-bridge-motor',
       },
       {

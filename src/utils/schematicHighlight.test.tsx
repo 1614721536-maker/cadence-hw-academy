@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { CIRCUIT_BLOCKS } from '../data/circuitBlocks';
+import type { CircuitBlockId } from '../types';
 import { CircuitBlockDiagram } from '../components/diagrams/CircuitBlockDiagrams';
 import { COMPOSITE_CIRCUITS } from '../data/compositeCircuits';
 import { COMPOSITE_DESIGN_GUIDES } from '../data/compositeDesignGuides';
@@ -198,13 +199,55 @@ describe('compositeHighlight exact single-part targeting & reference value cover
       }
     }
 
-    expect(totalCards).toBe(151);
-    expect(totalSingleParts).toBeGreaterThanOrEqual(205);
+    expect(totalCards).toBe(152);
+    expect(totalSingleParts).toBeGreaterThanOrEqual(208);
 
     // Ensure showValues=false adds svg-hide-values class
     const hiddenHtml = renderToStaticMarkup(
       <CompositeSchematic compositeId="comp-power-tree-24v" activeBlockIds={[]} showZones={true} showValues={false} />
     );
     expect(hiddenHtml).toContain('svg-hide-values');
+  });
+
+  it('renders explicit parallel capacitors and split components with accurate polarity across audited sheets (v56)', () => {
+    const sys04Html = renderToStaticMarkup(
+      <CompositeSchematic compositeId="comp-halfbridge-ocp-drive" activeBlockIds={[]} showZones={true} showValues={true} />
+    );
+    expect(sys04Html).toContain('data-schematic-part="C_HF"');
+    expect(sys04Html).toContain('1µF/50V');
+    expect(sys04Html).toContain('data-schematic-part="C_BUS"');
+    expect(sys04Html).toContain('470µF/50V');
+
+    const sys10Html = renderToStaticMarkup(
+      <CompositeSchematic compositeId="comp-usbpdbuckboost-wide" activeBlockIds={[]} showZones={true} showValues={true} />
+    );
+    for (const ref of ['C_IN', 'C_IN_B', 'C_OUT', 'C_OUT_B']) {
+      expect(sys10Html).toContain(`data-schematic-part="${ref}"`);
+    }
+
+    const sys01Html = renderToStaticMarkup(
+      <CompositeSchematic compositeId="comp-power-tree-24v" activeBlockIds={[]} showZones={true} showValues={true} />
+    );
+    for (const ref of ['C1', 'C2', 'C8', 'C9']) {
+      expect(sys01Html).toContain(`data-schematic-part="${ref}"`);
+    }
+
+    const coreChecks: [CircuitBlockId, string[]][] = [
+      ['opamp-amp-buffer', ['C_BYP1', 'C_BYP2']],
+      ['power-oring', ['C_HOLD', 'C_HF']],
+      ['buck-basic', ['CIN', 'C_HF', 'U1 · TPS54202']],
+      ['boost-basic', ['COUT1', 'COUT2']],
+      ['buck-boost-4sw', ['CIN', 'COUT']],
+      ['pi-lc-filter', ['C2A', 'C2B']],
+      ['can-transceiver', ['R1', 'R2', 'C_SPLIT', 'L_CMC', 'D1 · PESD1CAN']],
+      ['highspeed-termination', ['C_AC1', 'C_AC2']],
+      ['cap-multiplier-refbuf', ['C_OUT', 'C_OUT_HF']],
+    ];
+    for (const [blockId, tokens] of coreChecks) {
+      const html = renderToStaticMarkup(<CircuitBlockDiagram blockId={blockId} />);
+      for (const tok of tokens) {
+        expect(html, `${blockId} missing ${tok}`).toContain(tok);
+      }
+    }
   });
 });

@@ -194,12 +194,20 @@ export const COMPOSITE_DESIGN_GUIDES_2: Record<
         ifWrongPart: '耐压余量不足易被换流尖峰击穿；Q_gd/Q_gs 过大易在高速切换时米勒误导通直通。',
       },
       {
+        refDes: 'C_HF',
+        name: '母线高频陶瓷去耦电容（1µF/50V X7R）',
+        whyHere: '紧贴 Q1 漏极与低边回流地放置，凭借极低 ESR/ESL 专吃 MHz 级开关边沿高频脉冲电流，把换流尖峰死死压在安全耐压内。',
+        keySpec: '50V X7R 无极性 MLCC（关注 24V 直流偏压后的有效容值）、0805/1206 低电感封装、物理位置比 C_BUS 更靠近 Q1/Q2。',
+        ifRemoved: '仅靠高 ESL 电解电容挡不住纳秒级 di/dt，母线与 SW 瞬间炸出数十伏高频过冲尖峰击穿 Q1/Q2 并引发假过流。',
+        ifWrongPart: '耐压偏低或误选 Y5V 介质在 24V 直流偏压下容值暴跌超 80%，高频去耦形同虚设。',
+      },
+      {
         refDes: 'C_BUS',
-        name: '高压母线就地储能退耦电容',
-        whyHere: '就近提供半桥剧烈换流脉冲电流，吸收感性负载反冲能量，锁死功率热环路。',
-        keySpec: '耐压留足余量、高额定纹波电流、低 ESR/ESL（大电解并小高压 MLCC）。',
-        ifRemoved: '母线寄生电感在每次关断时炸出极高感应电压尖峰，瞬间击穿 Q1/Q2。',
-        ifWrongPart: '只放电解不并 MLCC 高频阻抗过高；额定纹波电流不足导致电解电容内部发热鼓包爆浆。',
+        name: '高压母线电解储能电容（470µF/50V）',
+        whyHere: '与 C_HF 并联承接大脉冲储能与电机/感性负载回馈能量，维持换流和阶跃期间 +24V 母线不明显跌落。',
+        keySpec: '50V 低 ESR 铝电解、高额定纹波电流（100kHz）、105°C 长寿命且留足电压降额。',
+        ifRemoved: '大脉冲负载或电机启停瞬间母线电压深跌，感性回馈能量无法吸收导致母线泵升过压。',
+        ifWrongPart: '额定纹波电流不足导致电解电容内部严重发热、鼓包爆浆；极性反贴通电即炸。',
       },
       {
         refDes: 'R_S',
@@ -236,8 +244,8 @@ export const COMPOSITE_DESIGN_GUIDES_2: Record<
     ],
     pcbLayoutRules: [
       {
-        rule: '功率热环路（C_BUS(+) → Q1 → Q2 → R_S → C_BUS(−)）面积压到极致',
-        reason: '该环路承载极高 di/dt，任何多余的毫米长度都会产生寄生电感 L_p，在关断瞬间压出 V = L_p · di/dt 的致命过冲尖峰与负压振铃。',
+        rule: '功率热环路（C_HF/C_BUS(+) → Q1 → Q2 → R_S → C_HF/C_BUS(−)）面积压到极致',
+        reason: 'C_HF（1µF X7R）必须放最内圈紧贴 Q1.D 与 R_S/PGND，C_BUS（470µF 电解）紧随其外；任何多余毫米寄生电感 L_p 都会在关断瞬间压出 V = L_p · di/dt 的致命过冲尖峰。',
       },
       {
         rule: '栅极驱动环路（U1.HO → R_G1/D_OFF → Q1.G → Q1.S → U1.VS）紧耦合双线回流',

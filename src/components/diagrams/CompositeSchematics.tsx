@@ -110,7 +110,7 @@ export const CompositeSchematic: React.FC<CompositeSchematicProps> = ({
      * ===================================================================== */
     case 'comp-power-tree-24v':
       return (
-        <svg viewBox="0 0 980 390" role="img" aria-label="24V 双级电源树六模块联合原理图">
+        <svg viewBox="0 0 1084 390" role="img" aria-label="24V 双级电源树六模块联合原理图">
           {/* Module A: Entry Protection */}
           <g {...gProps('blk-entry')}>
             <ZoneBox show={showZones} x={10} y={32} w={156} h={286} label="A · 入口防护" color={WARN} active={isActive('blk-entry')} />
@@ -159,133 +159,143 @@ export const CompositeSchematic: React.FC<CompositeSchematicProps> = ({
 
           {/* Module C: Sync Buck (+5V) with UVLO + BST + FB */}
           <g {...gProps('blk-buck')}>
-            <ZoneBox show={showZones} x={314} y={32} w={278} h={286} label="C · 同步 Buck (+5V)" color={PWR} active={isActive('blk-buck')} />
-            <line x1={316} y1={100} x2={394} y2={100} stroke={PWR} strokeWidth={2.4} />
-            {/* C1/C2 Input Decoupling */}
-            <Dot x={338} y={100} color={PWR} />
-            <line x1={338} y1={100} x2={338} y2={140} stroke={WIRE} strokeWidth={1.6} />
-            <CapV cx={338} cy={156} refDes="C1/C2" val="10µF/50V" labelLeft={true} />
-            <line x1={338} y1={172} x2={338} y2={266} stroke={GND_COL} strokeWidth={1.6} />
-            <Gnd x={338} y={266} label="PGND" />
+            <ZoneBox show={showZones} x={314} y={32} w={332} h={286} label="C · 同步 Buck (+5V)" color={PWR} active={isActive('blk-buck')} />
+            <line x1={316} y1={100} x2={448} y2={100} stroke={PWR} strokeWidth={2.4} />
+            {/* C1 (10uF) + C2 (100nF) Input Decoupling */}
+            <Dot x={330} y={100} color={PWR} />
+            <line x1={330} y1={100} x2={330} y2={120} stroke={WIRE} strokeWidth={1.6} />
+            <CapV cx={330} cy={136} refDes="C1" val="10µF" />
+            <line x1={330} y1={152} x2={330} y2={266} stroke={GND_COL} strokeWidth={1.6} />
+            <Gnd x={330} y={266} label="PGND" />
+            <Dot x={378} y={100} color={PWR} />
+            <line x1={378} y1={100} x2={378} y2={190} stroke={WIRE} strokeWidth={1.6} />
+            <CapV cx={378} cy={206} refDes="C2" val="100n" labelLeft={true} />
+            <line x1={378} y1={222} x2={378} y2={266} stroke={GND_COL} strokeWidth={1.6} />
+            <Gnd x={378} y={266} />
             {/* UVLO Divider R2/R3 -> EN */}
-            <Dot x={368} y={100} color={PWR} />
-            <line x1={368} y1={100} x2={368} y2={116} stroke={SIG} strokeWidth={1.5} />
-            <ResV cx={368} cy={138} refDes="R2" val="130k" labelLeft={true} />
-            <line x1={368} y1={160} x2={368} y2={198} stroke={SIG} strokeWidth={1.5} />
-            <Dot x={368} y={178} color={SIG} />
-            <line x1={368} y1={178} x2={394} y2={178} stroke={SIG} strokeWidth={1.5} />
-            <ResV cx={368} cy={220} refDes="R3" val="10k" labelLeft={true} />
-            <line x1={368} y1={242} x2={368} y2={266} stroke={GND_COL} strokeWidth={1.5} />
-            <Gnd x={368} y={266} />
+            <Dot x={422} y={100} color={PWR} />
+            <line x1={422} y1={100} x2={422} y2={116} stroke={SIG} strokeWidth={1.5} />
+            <ResV cx={422} cy={138} refDes="R2" val="130k" labelLeft={true} />
+            <line x1={422} y1={160} x2={422} y2={198} stroke={SIG} strokeWidth={1.5} />
+            <Dot x={422} y={178} color={SIG} />
+            <line x1={422} y1={178} x2={448} y2={178} stroke={SIG} strokeWidth={1.5} />
+            <ResV cx={422} cy={220} refDes="R3" val="10k" labelLeft={true} />
+            <line x1={422} y1={242} x2={422} y2={266} stroke={GND_COL} strokeWidth={1.5} />
+            <Gnd x={422} y={266} />
 
             {/* Buck IC U1 */}
             <g data-schematic-part="U1">
-              <rect x={394} y={76} width={90} height={148} rx={7} fill={PANEL} stroke={PWR} strokeWidth={2} />
-              <text x={434} y={138} textAnchor="middle" fill={PWR} fontSize={10.5} fontFamily="var(--font-mono)" fontWeight={700}>U1</text>
-              <text x={434} y={152} textAnchor="middle" fill={PWR} fontSize={9.5} fontFamily="var(--font-mono)" fontWeight={700}>BUCK</text>
-              <text className="svg-part-val" x={434} y={165} textAnchor="middle" fill={MUTED} fontSize={7.2} fontFamily="var(--font-mono)">LMR36015</text>
-              <text x={402} y={104} fill={PWR} fontSize={8.5} fontFamily="var(--font-mono)">VIN</text>
-              <text x={402} y={182} fill={SIG} fontSize={8.5} fontFamily="var(--font-mono)">EN</text>
-              <text x={476} y={98} textAnchor="end" fill={WARN} fontSize={8.5} fontFamily="var(--font-mono)">BST</text>
-              <text x={476} y={128} textAnchor="end" fill={PWR} fontSize={8.5} fontFamily="var(--font-mono)">SW</text>
-              <text x={476} y={174} textAnchor="end" fill={SIG} fontSize={8.5} fontFamily="var(--font-mono)">FB</text>
-              <text x={476} y={210} textAnchor="end" fill={GND_COL} fontSize={8.5} fontFamily="var(--font-mono)">PG</text>
+              <rect x={448} y={76} width={90} height={148} rx={7} fill={PANEL} stroke={PWR} strokeWidth={2} />
+              <text x={488} y={138} textAnchor="middle" fill={PWR} fontSize={10.5} fontFamily="var(--font-mono)" fontWeight={700}>U1</text>
+              <text x={488} y={152} textAnchor="middle" fill={PWR} fontSize={9.5} fontFamily="var(--font-mono)" fontWeight={700}>BUCK</text>
+              <text className="svg-part-val" x={488} y={165} textAnchor="middle" fill={MUTED} fontSize={7.2} fontFamily="var(--font-mono)">LMR36015</text>
+              <text x={456} y={104} fill={PWR} fontSize={8.5} fontFamily="var(--font-mono)">VIN</text>
+              <text x={456} y={182} fill={SIG} fontSize={8.5} fontFamily="var(--font-mono)">EN</text>
+              <text x={530} y={98} textAnchor="end" fill={WARN} fontSize={8.5} fontFamily="var(--font-mono)">BST</text>
+              <text x={530} y={128} textAnchor="end" fill={PWR} fontSize={8.5} fontFamily="var(--font-mono)">SW</text>
+              <text x={530} y={174} textAnchor="end" fill={SIG} fontSize={8.5} fontFamily="var(--font-mono)">FB</text>
+              <text x={530} y={210} textAnchor="end" fill={GND_COL} fontSize={8.5} fontFamily="var(--font-mono)">PG</text>
             </g>
-            <line x1={439} y1={224} x2={439} y2={266} stroke={GND_COL} strokeWidth={1.8} />
-            <Gnd x={439} y={266} label="PGND" />
+            <line x1={493} y1={224} x2={493} y2={266} stroke={GND_COL} strokeWidth={1.8} />
+            <Gnd x={493} y={266} label="PGND" />
 
             {/* Bootstrap Cap C3 across BST-SW */}
-            <path d="M 484 94 L 502 94 L 502 96" fill="none" stroke={WARN} strokeWidth={1.5} />
-            <CapV cx={502} cy={110} refDes="C3" color={WARN} />
-            <text className="svg-part-val" x={502} y={88} textAnchor="middle" fill={WARN} fontSize={7.2} fontFamily="var(--font-mono)">100n</text>
-            <path d="M 502 126 L 502 124" fill="none" stroke={WARN} strokeWidth={1.5} />
-            <Dot x={502} y={124} color={PWR} />
+            <path d="M 538 94 L 556 94 L 556 96" fill="none" stroke={WARN} strokeWidth={1.5} />
+            <CapV cx={556} cy={110} refDes="C3" color={WARN} />
+            <text className="svg-part-val" x={556} y={88} textAnchor="middle" fill={WARN} fontSize={7.2} fontFamily="var(--font-mono)">100n</text>
+            <path d="M 556 126 L 556 124" fill="none" stroke={WARN} strokeWidth={1.5} />
+            <Dot x={556} y={124} color={PWR} />
 
             {/* SW -> L1 -> +5V_MAIN */}
-            <line x1={484} y1={124} x2={514} y2={124} stroke={PWR} strokeWidth={2.4} />
-            <InductorH cx={540} cy={124} refDes="L1" val="10µH" />
-            <line x1={566} y1={124} x2={602} y2={124} stroke={PWR} strokeWidth={2.4} />
-            <Dot x={578} y={124} color={PWR} />
+            <line x1={538} y1={124} x2={568} y2={124} stroke={PWR} strokeWidth={2.4} />
+            <InductorH cx={594} cy={124} refDes="L1" val="10µH" />
+            <line x1={620} y1={124} x2={656} y2={124} stroke={PWR} strokeWidth={2.4} />
+            <Dot x={632} y={124} color={PWR} />
             {/* COUT + FB Divider */}
-            <line x1={578} y1={124} x2={578} y2={134} stroke={WIRE} strokeWidth={1.6} />
-            <CapV cx={578} cy={150} refDes="C4/C5" val="22µF×2" />
-            <line x1={578} y1={166} x2={578} y2={266} stroke={GND_COL} strokeWidth={1.6} />
-            <Gnd x={578} y={266} />
+            <line x1={632} y1={124} x2={632} y2={134} stroke={WIRE} strokeWidth={1.6} />
+            <CapV cx={632} cy={150} refDes="C4/C5" val="22µF×2" />
+            <line x1={632} y1={166} x2={632} y2={266} stroke={GND_COL} strokeWidth={1.6} />
+            <Gnd x={632} y={266} />
             {/* FB Divider R4/R5 sampled AFTER L1 from +5V_MAIN */}
-            <line x1={566} y1={124} x2={566} y2={140} stroke={SIG} strokeWidth={1.4} />
-            <Dot x={566} y={124} color={SIG} />
-            <ResV cx={566} cy={162} refDes="R4" val="40.2k" labelLeft={true} />
-            <line x1={566} y1={184} x2={566} y2={204} stroke={SIG} strokeWidth={1.4} />
-            <Dot x={566} y={194} color={SIG} />
-            <path d="M 566 194 L 506 194 L 506 170 L 484 170" fill="none" stroke={SIG} strokeWidth={1.4} />
-            <ResV cx={566} cy={226} refDes="R5" val="10k" labelLeft={true} />
-            <line x1={566} y1={248} x2={566} y2={266} stroke={GND_COL} strokeWidth={1.4} />
-            <Gnd x={566} y={266} />
-            <text x={596} y={110} textAnchor="middle" fill={PWR} fontSize={8.5} fontFamily="var(--font-mono)" fontWeight={700}>+5V_MAIN</text>
+            <line x1={620} y1={124} x2={620} y2={140} stroke={SIG} strokeWidth={1.4} />
+            <Dot x={620} y={124} color={SIG} />
+            <ResV cx={620} cy={162} refDes="R4" val="40.2k" labelLeft={true} />
+            <line x1={620} y1={184} x2={620} y2={204} stroke={SIG} strokeWidth={1.4} />
+            <Dot x={620} y={194} color={SIG} />
+            <path d="M 620 194 L 560 194 L 560 170 L 538 170" fill="none" stroke={SIG} strokeWidth={1.4} />
+            <ResV cx={620} cy={226} refDes="R5" val="10k" labelLeft={true} />
+            <line x1={620} y1={248} x2={620} y2={266} stroke={GND_COL} strokeWidth={1.4} />
+            <Gnd x={620} y={266} />
+            <text x={650} y={110} textAnchor="middle" fill={PWR} fontSize={8.5} fontFamily="var(--font-mono)" fontWeight={700}>+5V_MAIN</text>
           </g>
 
           {/* Module D: PG -> EN Delay Interlock */}
           <g {...gProps('blk-seq')}>
-            <ZoneBox show={showZones} x={600} y={150} w={118} h={168} label="D · PG→EN 联锁" color={GND_COL} active={isActive('blk-seq')} labelPos="bottom-left" />
-            <line x1={484} y1={206} x2={644} y2={206} stroke={GND_COL} strokeWidth={1.8} />
-            <Dot x={630} y={206} color={GND_COL} />
-            <line x1={630} y1={124} x2={630} y2={156} stroke={PWR} strokeWidth={1.5} />
-            <Dot x={630} y={124} color={PWR} />
-            <ResV cx={630} cy={178} refDes="R6" val="10k" labelLeft={true} color={GND_COL} />
-            <line x1={630} y1={200} x2={630} y2={206} stroke={GND_COL} strokeWidth={1.5} />
-            <ResH cx={666} cy={206} refDes="R7" val="100k" color={GND_COL} />
-            <line x1={688} y1={206} x2={724} y2={206} stroke={GND_COL} strokeWidth={1.8} />
-            <Dot x={700} y={206} color={GND_COL} />
-            <line x1={700} y1={206} x2={700} y2={226} stroke={WIRE} strokeWidth={1.5} />
-            <CapV cx={700} cy={242} refDes="C6" val="100n" labelLeft={true} color={GND_COL} />
-            <line x1={700} y1={258} x2={700} y2={266} stroke={GND_COL} strokeWidth={1.5} />
-            <Gnd x={700} y={266} label="GND" />
+            <ZoneBox show={showZones} x={654} y={150} w={118} h={168} label="D · PG→EN 联锁" color={GND_COL} active={isActive('blk-seq')} labelPos="bottom-left" />
+            <line x1={538} y1={206} x2={698} y2={206} stroke={GND_COL} strokeWidth={1.8} />
+            <Dot x={684} y={206} color={GND_COL} />
+            <line x1={684} y1={124} x2={684} y2={156} stroke={PWR} strokeWidth={1.5} />
+            <Dot x={684} y={124} color={PWR} />
+            <ResV cx={684} cy={178} refDes="R6" val="10k" labelLeft={true} color={GND_COL} />
+            <line x1={684} y1={200} x2={684} y2={206} stroke={GND_COL} strokeWidth={1.5} />
+            <ResH cx={720} cy={206} refDes="R7" val="100k" color={GND_COL} />
+            <line x1={742} y1={206} x2={778} y2={206} stroke={GND_COL} strokeWidth={1.8} />
+            <Dot x={754} y={206} color={GND_COL} />
+            <line x1={754} y1={206} x2={754} y2={226} stroke={WIRE} strokeWidth={1.5} />
+            <CapV cx={754} cy={242} refDes="C6" val="100n" labelLeft={true} color={GND_COL} />
+            <line x1={754} y1={258} x2={754} y2={266} stroke={GND_COL} strokeWidth={1.5} />
+            <Gnd x={754} y={266} label="GND" />
           </g>
 
           {/* Module E: LDO (+3V3) + 0R Debug Jumper */}
           <g {...gProps('blk-ldo')}>
-            <ZoneBox show={showZones} x={724} y={32} w={118} h={286} label="E · LDO (+3V3)" color={SIG} active={isActive('blk-ldo')} />
-            <line x1={602} y1={124} x2={736} y2={124} stroke={PWR} strokeWidth={2.4} />
+            <ZoneBox show={showZones} x={778} y={32} w={118} h={286} label="E · LDO (+3V3)" color={SIG} active={isActive('blk-ldo')} />
+            <line x1={656} y1={124} x2={790} y2={124} stroke={PWR} strokeWidth={2.4} />
             <g data-schematic-part="U2">
-              <rect x={736} y={96} width={66} height={124} rx={7} fill={PANEL} stroke={SIG} strokeWidth={2} />
-              <text x={769} y={118} textAnchor="middle" fill={SIG} fontSize={10} fontFamily="var(--font-mono)" fontWeight={700}>U2 LDO</text>
-              <text className="svg-part-val" x={769} y={158} textAnchor="middle" fill={MUTED} fontSize={7.2} fontFamily="var(--font-mono)">RT9013-33</text>
-              <text x={744} y={128} fill={PWR} fontSize={8.5} fontFamily="var(--font-mono)">IN</text>
-              <text x={744} y={210} fill={GND_COL} fontSize={8.5} fontFamily="var(--font-mono)">EN</text>
-              <text x={794} y={128} textAnchor="end" fill={GND_COL} fontSize={8.5} fontFamily="var(--font-mono)">OUT</text>
+              <rect x={790} y={96} width={66} height={124} rx={7} fill={PANEL} stroke={SIG} strokeWidth={2} />
+              <text x={823} y={118} textAnchor="middle" fill={SIG} fontSize={10} fontFamily="var(--font-mono)" fontWeight={700}>U2 LDO</text>
+              <text className="svg-part-val" x={823} y={158} textAnchor="middle" fill={MUTED} fontSize={7.2} fontFamily="var(--font-mono)">RT9013-33</text>
+              <text x={798} y={128} fill={PWR} fontSize={8.5} fontFamily="var(--font-mono)">IN</text>
+              <text x={798} y={210} fill={GND_COL} fontSize={8.5} fontFamily="var(--font-mono)">EN</text>
+              <text x={848} y={128} textAnchor="end" fill={GND_COL} fontSize={8.5} fontFamily="var(--font-mono)">OUT</text>
             </g>
-            <line x1={724} y1={206} x2={736} y2={206} stroke={GND_COL} strokeWidth={1.8} />
-            <line x1={769} y1={220} x2={769} y2={266} stroke={GND_COL} strokeWidth={1.8} />
-            <Gnd x={769} y={266} label="GND" />
-            <line x1={802} y1={124} x2={818} y2={124} stroke={GND_COL} strokeWidth={2.4} />
-            <Dot x={812} y={124} color={GND_COL} />
-            <line x1={812} y1={124} x2={812} y2={156} stroke={WIRE} strokeWidth={1.6} />
-            <CapV cx={812} cy={172} refDes="C7" val="10µF" />
-            <line x1={812} y1={188} x2={812} y2={266} stroke={GND_COL} strokeWidth={1.6} />
-            <Gnd x={812} y={266} />
-            <ResH cx={840} cy={124} refDes="R8" val="0Ω 断开" color={WARN} />
+            <line x1={778} y1={206} x2={790} y2={206} stroke={GND_COL} strokeWidth={1.8} />
+            <line x1={823} y1={220} x2={823} y2={266} stroke={GND_COL} strokeWidth={1.8} />
+            <Gnd x={823} y={266} label="GND" />
+            <line x1={856} y1={124} x2={872} y2={124} stroke={GND_COL} strokeWidth={2.4} />
+            <Dot x={866} y={124} color={GND_COL} />
+            <line x1={866} y1={124} x2={866} y2={156} stroke={WIRE} strokeWidth={1.6} />
+            <CapV cx={866} cy={172} refDes="C7" val="10µF" />
+            <line x1={866} y1={188} x2={866} y2={266} stroke={GND_COL} strokeWidth={1.6} />
+            <Gnd x={866} y={266} />
+            <ResH cx={894} cy={124} refDes="R8" val="0Ω 断开" color={WARN} />
           </g>
 
-          {/* Module F: Ferrite Bead pi-Filter -> AVDD_3V3 */}
+          {/* Module F: Ferrite Bead pi-Filter -> AVDD_3V3 (C8 + C9 explicit) */}
           <g {...gProps('blk-filt')}>
-            <ZoneBox show={showZones} x={850} y={32} w={120} h={286} label="F · 模拟滤波" color={GND_COL} active={isActive('blk-filt')} />
-            <line x1={862} y1={124} x2={882} y2={124} stroke={GND_COL} strokeWidth={2.2} />
-            <Dot x={872} y={124} color={GND_COL} />
-            <line x1={872} y1={124} x2={872} y2={76} stroke={GND_COL} strokeWidth={2} />
-            <text x={872} y={66} textAnchor="middle" fill={GND_COL} fontSize={9} fontFamily="var(--font-mono)" fontWeight={700}>+3V3_DIG</text>
-            <InductorH cx={908} cy={124} refDes="FB1" val="600Ω" core={false} />
-            <line x1={934} y1={124} x2={966} y2={124} stroke={SIG} strokeWidth={2.2} />
-            <Dot x={946} y={124} color={SIG} />
-            <line x1={946} y1={124} x2={946} y2={156} stroke={WIRE} strokeWidth={1.6} />
-            <CapV cx={946} cy={172} refDes="C8/C9" val="10µF+0.1µF" labelLeft={true} />
-            <line x1={946} y1={188} x2={946} y2={266} stroke={SIG} strokeWidth={1.6} />
-            <Gnd x={946} y={266} label="AGND" color={SIG} />
-            <text x={946} y={108} textAnchor="middle" fill={SIG} fontSize={8.5} fontFamily="var(--font-mono)" fontWeight={700}>AVDD_3V3</text>
+            <ZoneBox show={showZones} x={904} y={32} w={170} h={286} label="F · 模拟滤波" color={GND_COL} active={isActive('blk-filt')} />
+            <line x1={916} y1={124} x2={936} y2={124} stroke={GND_COL} strokeWidth={2.2} />
+            <Dot x={926} y={124} color={GND_COL} />
+            <line x1={926} y1={124} x2={926} y2={76} stroke={GND_COL} strokeWidth={2} />
+            <text x={926} y={66} textAnchor="middle" fill={GND_COL} fontSize={9} fontFamily="var(--font-mono)" fontWeight={700}>+3V3_DIG</text>
+            <InductorH cx={962} cy={124} refDes="FB1" val="600Ω" core={false} />
+            <line x1={988} y1={124} x2={1064} y2={124} stroke={SIG} strokeWidth={2.2} />
+            <Dot x={1002} y={124} color={SIG} />
+            <line x1={1002} y1={124} x2={1002} y2={156} stroke={WIRE} strokeWidth={1.6} />
+            <CapV cx={1002} cy={172} refDes="C8" val="10µF" labelLeft={true} />
+            <line x1={1002} y1={188} x2={1002} y2={266} stroke={SIG} strokeWidth={1.6} />
+            <Gnd x={1002} y={266} label="AGND" color={SIG} />
+            <Dot x={1032} y={124} color={SIG} />
+            <line x1={1032} y1={124} x2={1032} y2={156} stroke={WIRE} strokeWidth={1.6} />
+            <CapV cx={1032} cy={172} refDes="C9" val="100n" />
+            <line x1={1032} y1={188} x2={1032} y2={266} stroke={SIG} strokeWidth={1.6} />
+            <Gnd x={1032} y={266} color={SIG} />
+            <text x={1032} y={108} textAnchor="middle" fill={SIG} fontSize={8.5} fontFamily="var(--font-mono)" fontWeight={700}>AVDD_3V3</text>
           </g>
 
           {/* Bottom Ground Domain Star-Tie Footer */}
-          <rect x={160} y={332} width={660} height={36} rx={6} fill={ELEV} stroke={MUTED} strokeWidth={1.2} />
-          <text x={490} y={354} textAnchor="middle" fill={WIRE} fontSize={10} fontFamily="var(--font-mono)">
+          <rect x={212} y={332} width={660} height={36} rx={6} fill={ELEV} stroke={MUTED} strokeWidth={1.2} />
+          <text x={542} y={354} textAnchor="middle" fill={WIRE} fontSize={10} fontFamily="var(--font-mono)">
             接地分域星型汇合：PGND (大脉冲开关地) ──[ 0Ω R9 单点 ]── GND (数字地) ──[ 0Ω 单点 ]── AGND (模拟地)
           </text>
         </svg>
@@ -781,7 +791,7 @@ export const CompositeSchematic: React.FC<CompositeSchematicProps> = ({
 
           {/* B: Power Half-Bridge */}
           <g {...gProps('blk-bridge')}>
-            <ZoneBox show={showZones} x={674} y={8} w={290} h={234} label="B · 半桥功率管 & 母线储能" color={PWR} active={isActive('blk-bridge')} />
+            <ZoneBox show={showZones} x={674} y={8} w={298} h={234} label="B · 半桥功率管 & 母线双电容" color={PWR} active={isActive('blk-bridge')} />
             <Vcc x={754} y={54} label="+VBUS" color={WARN} />
             <line x1={754} y1={54} x2={754} y2={90} stroke={WARN} strokeWidth={2.4} />
             <NmosSym cx={746} cy={116} refDes="Q1" part="高边" />
@@ -791,12 +801,18 @@ export const CompositeSchematic: React.FC<CompositeSchematicProps> = ({
             <text x={910} y={158} fill={PWR} fontSize={10} fontFamily="var(--font-mono)" fontWeight={700}>SW→LOAD</text>
             <NmosSym cx={746} cy={188} refDes="Q2" part="低边" />
             <line x1={754} y1={214} x2={754} y2={270} stroke={WIRE} strokeWidth={2.4} />
+            {/* Parallel bus decoupling: C_HF (1uF X7R ceramic closest to Q1.D) + C_BUS (470uF/50V electrolytic) */}
             <Dot x={754} y={66} color={WARN} />
-            <line x1={754} y1={66} x2={862} y2={66} stroke={WARN} strokeWidth={1.8} />
-            <CapV cx={862} cy={104} polarized={true} refDes="C_BUS" val="470µF/50V" color={PWR} />
-            <line x1={862} y1={66} x2={862} y2={88} stroke={WARN} strokeWidth={1.6} />
-            <line x1={862} y1={120} x2={862} y2={136} stroke={GND_COL} strokeWidth={1.6} />
-            <Gnd x={862} y={136} />
+            <line x1={754} y1={66} x2={896} y2={66} stroke={WARN} strokeWidth={1.8} />
+            <Dot x={820} y={66} color={WARN} />
+            <line x1={820} y1={66} x2={820} y2={78} stroke={WARN} strokeWidth={1.6} />
+            <CapV cx={820} cy={94} refDes="C_HF" val="1µF/50V" color={SIG} />
+            <line x1={820} y1={110} x2={820} y2={120} stroke={GND_COL} strokeWidth={1.6} />
+            <Gnd x={820} y={120} />
+            <line x1={896} y1={66} x2={896} y2={78} stroke={WARN} strokeWidth={1.6} />
+            <CapV cx={896} cy={94} polarized={true} refDes="C_BUS" val="470µF/50V" color={PWR} />
+            <line x1={896} y1={110} x2={896} y2={120} stroke={GND_COL} strokeWidth={1.6} />
+            <Gnd x={896} y={120} />
           </g>
 
           {/* C: Low-Side Shunt + LEB Filter */}

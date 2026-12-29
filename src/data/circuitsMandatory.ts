@@ -143,7 +143,7 @@ export const MANDATORY_POWER_CIRCUITS: CircuitBlock[] = [
     ],
     keyParts: [
       { part: 'FB1 / L1 (滤波元件)', value: '600Ω@100MHz (额定 ≥ 2A, DCR<0.1Ω) 或 2.2µH 功率电感', role: '阻挡高频开关噪声与数字地噪声窜入模拟域' },
-      { part: 'C1 / C2 (高频旁路)', value: 'C1=10µF；C2=1µF + 0.1µF (X7R)', role: '为高频噪声提供极低阻抗入地通路' },
+      { part: 'C1 / C2A / C2B (高频旁路)', value: 'C1=10µF；C2A=1µF + C2B=0.1µF (X7R)', role: '为高频噪声提供极低阻抗入地通路' },
       { part: 'R_d + C_d (阻尼消峰)', value: '1Ω~2.2Ω + 22µF 陶瓷（或直接用 22µF 钽电容）', role: '压低 LC 谐振 Q 值，防止纹波不降反升' },
     ],
     ifWrong: [

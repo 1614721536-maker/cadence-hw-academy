@@ -30,9 +30,15 @@ export function renderCircuitSchematicPart3(blockId: string): React.ReactNode | 
     /* 26. 4-Switch Buck-Boost Converter */
     case 'buck-boost-4sw':
       return (
-        <svg viewBox="0 0 740 265" role="img" aria-label="四开关升降压 Buck-Boost 拓扑原理图">
-          <text x={18} y={64} fill={PWR} fontSize={11.5} fontFamily="var(--font-mono)" fontWeight={700}>VIN (3~4.2V / 9~36V)</text>
-          <line x1={154} y1={60} x2={206} y2={60} stroke={PWR} strokeWidth={2.2} />
+        <svg viewBox="0 0 760 265" role="img" aria-label="四开关升降压 Buck-Boost 拓扑原理图">
+          <text x={14} y={64} fill={PWR} fontSize={11} fontFamily="var(--font-mono)" fontWeight={700}>VIN (3~36V)</text>
+          <line x1={96} y1={60} x2={206} y2={60} stroke={PWR} strokeWidth={2.2} />
+          {/* CIN (Left Buck Hot-Loop Input Cap) */}
+          <Dot x={148} y={60} color={PWR} />
+          <line x1={148} y1={60} x2={148} y2={124} stroke={WIRE} strokeWidth={1.8} />
+          <CapV cx={148} cy={140} refDes="CIN" val="22µF×2" labelLeft={true} color={PWR} />
+          <line x1={148} y1={156} x2={148} y2={212} stroke={WIRE} strokeWidth={1.8} />
+          <Gnd x={148} y={212} />
           <PmosH cx={234} cy={60} leftIsDrain={false} refDes="Q1" part="Buck 上管" />
           <line x1={262} y1={60} x2={342} y2={60} stroke={WARN} strokeWidth={2.4} />
           <Dot x={300} y={60} color={WARN} />
@@ -190,12 +196,18 @@ export function renderCircuitSchematicPart3(blockId: string): React.ReactNode | 
           <line x1={330} y1={70} x2={590} y2={70} stroke={GND_COL} strokeWidth={2.4} />
           <text x={598} y={74} fill={GND_COL} fontSize={11.5} fontFamily="var(--font-mono)" fontWeight={700}>3V3_VDDA</text>
 
-          {/* C2 output ceramic */}
-          <Dot x={410} y={70} color={GND_COL} />
-          <line x1={410} y1={70} x2={410} y2={116} stroke={WIRE} strokeWidth={1.8} />
-          <CapV cx={410} cy={132} refDes="C2" val="0.1µF + 1µF" />
-          <line x1={410} y1={148} x2={410} y2={198} stroke={WIRE} strokeWidth={1.8} />
-          <Gnd x={410} y={198} />
+          {/* C2A (1uF) + C2B (0.1uF) output ceramics */}
+          <Dot x={384} y={70} color={GND_COL} />
+          <line x1={384} y1={70} x2={384} y2={116} stroke={WIRE} strokeWidth={1.8} />
+          <CapV cx={384} cy={132} refDes="C2A" val="1µF" labelLeft={true} />
+          <line x1={384} y1={148} x2={384} y2={198} stroke={WIRE} strokeWidth={1.8} />
+          <Gnd x={384} y={198} />
+
+          <Dot x={436} y={70} color={GND_COL} />
+          <line x1={436} y1={70} x2={436} y2={116} stroke={WIRE} strokeWidth={1.8} />
+          <CapV cx={436} cy={132} refDes="C2B" val="0.1µF" color={SIG} />
+          <line x1={436} y1={148} x2={436} y2={198} stroke={WIRE} strokeWidth={1.8} />
+          <Gnd x={436} y={198} />
 
           {/* Anti-Resonance RC Damping Branch (Rd + Cd) */}
           <Dot x={520} y={70} color={GND_COL} />
@@ -477,7 +489,7 @@ export function renderCircuitSchematicPart3(blockId: string): React.ReactNode | 
     /* 37. High-Speed Signal Termination 4-in-1 Comparison */
     case 'highspeed-termination':
       return (
-        <svg viewBox="0 0 740 265" role="img" aria-label="高速信号四大端接匹配原理图">
+        <svg viewBox="0 0 740 278" role="img" aria-label="高速信号四大端接匹配原理图">
           {/* 1. Source Series */}
           <rect x={16} y={16} width={346} height={108} rx={8} fill={PANEL} stroke={SIG} strokeWidth={1.5} />
           <text x={30} y={36} fill={SIG} fontSize={11} fontWeight={700}>① 源端串联端接（SPI / RMII / 时钟最常用）</text>
@@ -502,23 +514,23 @@ export function renderCircuitSchematicPart3(blockId: string): React.ReactNode | 
           <text x={392} y={112} fill={MUTED} fontSize={9.5}>等效 R1||R2 = 50Ω 吸收全部反射，适合 DDR/总线末端</text>
 
           {/* 3. Differential 100Ω + AC Coupling */}
-          <rect x={16} y={140} width={708} height={108} rx={8} fill={PANEL} stroke={GND_COL} strokeWidth={1.5} />
-          <text x={30} y={162} fill={GND_COL} fontSize={11} fontWeight={700}>③ 高速差分 AC 耦合与终端 100Ω 跨接（PCIe / SATA / LVDS / CDCDB800）</text>
-          <text x={30} y={194} fill={SIG} fontSize={10} fontFamily="var(--font-mono)">TX+</text>
-          <text x={30} y={224} fill={SIG} fontSize={10} fontFamily="var(--font-mono)">TX-</text>
-          <line x1={58} y1={190} x2={220} y2={190} stroke={SIG} strokeWidth={2} />
-          <line x1={58} y1={220} x2={220} y2={220} stroke={SIG} strokeWidth={2} />
-          <CapH cx={236} cy={190} refDes="C_AC1" val="0.1µF 0402" color={PWR} />
-          <CapH cx={236} cy={220} refDes="" val="0.1µF 0402" color={PWR} />
-          <line x1={252} y1={190} x2={640} y2={190} stroke={GND_COL} strokeWidth={2.2} />
-          <line x1={252} y1={220} x2={640} y2={220} stroke={GND_COL} strokeWidth={2.2} />
-          <text x={420} y={209} textAnchor="middle" fill={MUTED} fontSize={10}>Z_diff = 100Ω（PCIe Gen3 85Ω），组内等长 ±5mil</text>
-          <Dot x={568} y={190} color={GND_COL} />
-          <Dot x={568} y={220} color={GND_COL} />
-          <line x1={568} y1={190} x2={568} y2={220} stroke={WARN} strokeWidth={2.2} />
-          <text x={580} y={209} fill={WARN} fontSize={9.5} fontFamily="var(--font-mono)" fontWeight={700}>100Ω(紧贴RX)</text>
-          <text x={650} y={194} fill={GND_COL} fontSize={10} fontFamily="var(--font-mono)">RX+</text>
-          <text x={650} y={224} fill={GND_COL} fontSize={10} fontFamily="var(--font-mono)">RX-</text>
+          <rect x={16} y={138} width={708} height={128} rx={8} fill={PANEL} stroke={GND_COL} strokeWidth={1.5} />
+          <text x={30} y={158} fill={GND_COL} fontSize={11} fontWeight={700}>③ 高速差分 AC 耦合与终端 100Ω 跨接（PCIe / SATA / LVDS / CDCDB800）</text>
+          <text x={30} y={190} fill={SIG} fontSize={10} fontFamily="var(--font-mono)">TX+</text>
+          <text x={30} y={240} fill={SIG} fontSize={10} fontFamily="var(--font-mono)">TX-</text>
+          <line x1={58} y1={186} x2={220} y2={186} stroke={SIG} strokeWidth={2} />
+          <line x1={58} y1={236} x2={220} y2={236} stroke={SIG} strokeWidth={2} />
+          <CapH cx={236} cy={186} refDes="C_AC1" val="0.1µF 0402" color={PWR} />
+          <CapH cx={236} cy={236} refDes="C_AC2" val="0.1µF 0402" color={PWR} />
+          <line x1={252} y1={186} x2={640} y2={186} stroke={GND_COL} strokeWidth={2.2} />
+          <line x1={252} y1={236} x2={640} y2={236} stroke={GND_COL} strokeWidth={2.2} />
+          <text x={420} y={215} textAnchor="middle" fill={MUTED} fontSize={10}>Z_diff = 100Ω（PCIe Gen3 85Ω），组内等长 ±5mil</text>
+          <Dot x={568} y={186} color={GND_COL} />
+          <Dot x={568} y={236} color={GND_COL} />
+          <line x1={568} y1={186} x2={568} y2={236} stroke={WARN} strokeWidth={2.2} />
+          <text x={580} y={215} fill={WARN} fontSize={9.5} fontFamily="var(--font-mono)" fontWeight={700}>100Ω(紧贴RX)</text>
+          <text x={650} y={190} fill={GND_COL} fontSize={10} fontFamily="var(--font-mono)">RX+</text>
+          <text x={650} y={240} fill={GND_COL} fontSize={10} fontFamily="var(--font-mono)">RX-</text>
         </svg>
       );
 

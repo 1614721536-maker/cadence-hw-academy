@@ -468,10 +468,10 @@ export const COMPOSITE_CIRCUITS_2: CompositeCircuit[] = [
         id: 'blk-leg-l',
         tag: '模块 B',
         title: '左侧 Buck 桥臂（Q1 / Q2）',
-        refdes: ['Q1', 'Q2', 'C_BT1', 'C_IN', 'R_SNS1'],
+        refdes: ['Q1', 'Q2', 'C_BT1', 'C_IN', 'C_IN_B', 'R_SNS1'],
         role: '负责降压斩波与输入侧能量控制，在 Boost 模式下 Q1 锁死常通、Q2 锁死关断。',
         principle:
-          'C_IN 紧贴 Q1/Q2 组成左侧第一大高频热环路；R_SNS1 实时监测输入电流，输入限值由协议档位和系统允许值共同决定。仍须验证启动浪涌、DPM 动作和源端保护。',
+          'C_IN（22µF/50V X7R ×4 无极性 MLCC）紧贴 Q1/Q2 组成左侧高频热环路，并联固态大电容 C_IN_B（100µF/35V）提供低频储能与阻尼；R_SNS1 实时监测输入电流，输入限值由协议档位和系统允许值共同决定。仍须验证启动浪涌、DPM 动作和源端保护。',
         linkedCircuitId: 'buck-basic',
       },
       {
@@ -488,10 +488,10 @@ export const COMPOSITE_CIRCUITS_2: CompositeCircuit[] = [
         id: 'blk-leg-r',
         tag: '模块 D',
         title: '右侧 Boost 桥臂（Q3 / Q4）与输出',
-        refdes: ['Q3', 'Q4', 'C_BT2', 'C_OUT', 'R_SNS2', 'Q_OUT'],
+        refdes: ['Q3', 'Q4', 'C_BT2', 'C_OUT', 'C_OUT_B', 'R_SNS2', 'Q_OUT'],
         role: '负责升压斩波与输出侧同步整流，在 Buck 模式下 Q3 锁死常通、Q4 锁死关断。',
         principle:
-          'C_OUT 紧贴 Q3/Q4 组成右侧第二大高频热环路；R_SNS2 提供输出电流反馈；Q_OUT 的双向隔离能力取决于实际背靠背接法、驱动和故障控制。',
+          'C_OUT（22µF/35V X7R ×4 无极性 MLCC）紧贴 Q3/Q4 组成右侧高频热环路，并联固态大电容 C_OUT_B（100µF/35V）平抑低频脉动与负载阶跃；R_SNS2 提供输出电流反馈；Q_OUT 的双向隔离能力取决于实际背靠背接法、驱动和故障控制。',
         linkedCircuitId: 'boost-basic',
       },
       {

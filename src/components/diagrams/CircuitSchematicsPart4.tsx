@@ -739,7 +739,7 @@ export function renderCircuitSchematicPart4(blockId: string): React.ReactNode | 
     /* 50. Capacitance Multiplier Low-Noise Power & VREF Buffer */
     case 'cap-multiplier-refbuf':
       return (
-        <svg viewBox="0 0 740 265" role="img" aria-label="电容倍增器低噪电源滤噪原理图">
+        <svg viewBox="0 0 756 278" role="img" aria-label="电容倍增器低噪电源滤噪原理图">
           {/* Noisy Buck Input */}
           <text x={18} y={62} fill={PWR} fontSize={10.5} fontFamily="var(--font-mono)" fontWeight={700}>+5V_BUCK</text>
           <text x={18} y={76} fill={WARN} fontSize={8.5} fontFamily="var(--font-mono)">含 50mV 纹波</text>
@@ -764,8 +764,9 @@ export function renderCircuitSchematicPart4(blockId: string): React.ReactNode | 
           <line x1={346} y1={58} x2={346} y2={108} stroke={PWR} strokeWidth={2.2} />
           <NpnSym cx={336} cy={132} refDes="Q1" part="BC847C (β=200)" />
           <line x1={346} y1={156} x2={346} y2={176} stroke={GND_COL} strokeWidth={2.2} />
-          <line x1={346} y1={176} x2={528} y2={176} stroke={GND_COL} strokeWidth={2.4} />
-          <Dot x={460} y={176} color={GND_COL} />
+          <line x1={346} y1={176} x2={562} y2={176} stroke={GND_COL} strokeWidth={2.4} />
+          <Dot x={444} y={176} color={GND_COL} />
+          <Dot x={486} y={176} color={GND_COL} />
 
           {/* Reverse-bias Protection Diode D_PROT (Emitter -> Base) */}
           <path d="M 414 176 L 414 114" fill="none" stroke={MUTED} strokeWidth={1.4} strokeDasharray="3 2" />
@@ -774,25 +775,30 @@ export function renderCircuitSchematicPart4(blockId: string): React.ReactNode | 
           <path d="M 374 96 L 240 96 L 240 132" fill="none" stroke={MUTED} strokeWidth={1.4} strokeDasharray="3 2" />
           <path d="M 410 96 L 414 96 L 414 114" fill="none" stroke={MUTED} strokeWidth={1.4} strokeDasharray="3 2" />
 
-          {/* Output Decoupling C_OUT */}
-          <line x1={460} y1={176} x2={460} y2={192} stroke={WIRE} strokeWidth={1.8} />
-          <CapV cx={460} cy={208} refDes="C_OUT" val="10µF+0.1µF" color={GND_COL} />
-          <line x1={460} y1={224} x2={460} y2={236} stroke={GND_COL} strokeWidth={1.8} />
-          <Gnd x={460} y={236} />
+          {/* Output Decoupling C_OUT (10uF) + C_OUT_HF (0.1uF) */}
+          <line x1={444} y1={176} x2={444} y2={192} stroke={WIRE} strokeWidth={1.8} />
+          <CapV cx={444} cy={208} refDes="C_OUT" val="10µF" labelLeft={true} color={GND_COL} />
+          <line x1={444} y1={224} x2={444} y2={236} stroke={GND_COL} strokeWidth={1.8} />
+          <Gnd x={444} y={236} />
+
+          <line x1={486} y1={176} x2={486} y2={192} stroke={WIRE} strokeWidth={1.8} />
+          <CapV cx={486} cy={208} refDes="C_OUT_HF" val="0.1µF" color={SIG} />
+          <line x1={486} y1={224} x2={486} y2={236} stroke={GND_COL} strokeWidth={1.8} />
+          <Gnd x={486} y={236} />
 
           {/* Post-stage LDO Golden Combo */}
-          <rect x={528} y={144} width={192} height={64} rx={8} fill={ELEV} stroke={GND_COL} strokeWidth={1.8} />
-          <text x={624} y={166} textAnchor="middle" fill={GND_COL} fontSize={10.5} fontFamily="var(--font-mono)" fontWeight={700}>
+          <rect x={562} y={144} width={180} height={64} rx={8} fill={ELEV} stroke={GND_COL} strokeWidth={1.8} />
+          <text x={652} y={166} textAnchor="middle" fill={GND_COL} fontSize={10} fontFamily="var(--font-mono)" fontWeight={700}>
             4.05V 超净轨 → 3.3V LDO
           </text>
-          <text x={624} y={182} textAnchor="middle" fill={WIRE} fontSize={8.5} fontFamily="var(--font-mono)">
+          <text x={652} y={182} textAnchor="middle" fill={WIRE} fontSize={8.2} fontFamily="var(--font-mono)">
             500kHz 纹波暴降 50dB (&lt;1mVpp)
           </text>
-          <text x={624} y={196} textAnchor="middle" fill={MUTED} fontSize={8.5}>
+          <text x={652} y={196} textAnchor="middle" fill={MUTED} fontSize={8.2}>
             等效输出滤波电容 = β × C_B ≈ 4400µF
           </text>
 
-          <text x={370} y={258} textAnchor="middle" fill={MUTED} fontSize={9.5}>
+          <text x={378} y={270} textAnchor="middle" fill={MUTED} fontSize={9.5}>
             电容倍增器滤纹波极强但不稳压；与后级 LDO 串用，兼得 500kHz 超深纹波抑制与 0.5% 直流高精度！
           </text>
         </svg>
