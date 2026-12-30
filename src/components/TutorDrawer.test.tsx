@@ -260,4 +260,39 @@ describe('TutorDrawer drag, resize, and reset interactions', () => {
     act(() => toggleBtn.click());
     expect(toggleBtn.textContent).toContain('联网: 关');
   });
+
+  it('v66: exposes all 5 senior-engineer teaching pillars and answers each offline without misses', () => {
+    localStorage.clear();
+    const ctx = {
+      section: 'circuits' as const,
+      circuitBlockId: 'buck-basic' as const,
+      lessonId: 's0-1',
+      projectId: 'proj-l0',
+    };
+    act(() => root.render(<TutorDrawer studyContext={ctx} />));
+    act(() => container.querySelector<HTMLButtonElement>('.tutor-fab')!.click());
+
+    const pillars = Array.from(container.querySelectorAll<HTMLButtonElement>('.tutor-pillar-btn'));
+    expect(pillars.map((b) => b.textContent?.trim())).toEqual([
+      '逐件精讲',
+      '公式推导',
+      '故障证伪',
+      '参数推演',
+      '取舍与替代',
+    ]);
+
+    const expectedSnippets = [
+      '每个器件为什么放在这里',
+      '计算依据',
+      '故障证伪训练',
+      '参数变化双向推演',
+      '工程设计取舍与替代料复核清单',
+    ];
+    pillars.forEach((btn, idx) => {
+      act(() => btn.click());
+      const last = Array.from(container.querySelectorAll('.tutor-msg.assistant')).pop()?.textContent ?? '';
+      expect(last).not.toContain('没有直接命中');
+      expect(last).toContain(expectedSnippets[idx]);
+    });
+  });
 });

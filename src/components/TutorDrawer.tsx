@@ -73,6 +73,34 @@ const RESIZE_EDGES: { edge: TutorResizeEdge; label: string }[] = [
   { edge: 'se', label: '从右下角调整窗口大小' },
 ];
 
+const SENIOR_TUTOR_PILLARS: { label: string; title: string; prompt: string }[] = [
+  {
+    label: '逐件精讲',
+    title: '把每个电阻、电容、二极管与有源器件的存在原因与删掉后果逐个讲透',
+    prompt: '请逐器件深度讲解本图：把每个电阻、电容、二极管和有源器件的连接节点、存在原因、删掉/开路/短路的后果逐一讲透。',
+  },
+  {
+    label: '公式推导',
+    title: '从物理原理推导公式，并解释每个参数的含义与单位',
+    prompt: '请从物理原理开始推导本电路的核心公式，逐个解释公式中每个参数的物理含义、单位、适用前提并代入本页条件核对。',
+  },
+  {
+    label: '故障证伪',
+    title: '针对典型异常给出至少两种竞争假设并设计判别测法',
+    prompt: '请做故障证伪训练：针对本电路一个典型异常，至少提出两种相互竞争的合理假设，再设计能区分两者的测点、参考点与判定门槛（不把推测当成已确认）。',
+  },
+  {
+    label: '参数推演',
+    title: '推演阻值、电容或电感增大和减小两个方向的影响',
+    prompt: '请做参数变化推演：分别说明把关键电阻、电容或电感增大和减小后，对纹波、带宽、损耗、温升、稳定性与响应速度的影响及拐点。',
+  },
+  {
+    label: '取舍与替代',
+    title: '分析成本、性能、温升、可靠性及替代料复核边界',
+    prompt: '请做工程设计取舍分析：围绕成本、性能、温升、可靠性评估本电路选型，并列出选替代料时必须核对的参数边界与拒用条件。',
+  },
+];
+
 interface TutorDrawerProps {
   studyContext: StudyContext;
   pendingPrompt?: { id: number; text: string; previewOnly?: boolean } | null;
@@ -952,6 +980,22 @@ export const TutorDrawer: React.FC<TutorDrawerProps> = ({
 
               {/* Input & Handoff Footer */}
               <div className="tutor-footer">
+                {['circuits', 'composite', 'projects', 'simulations', 'senior', 'labs'].includes(studyContext.section) && (
+                  <div className="tutor-pillars" role="group" aria-label="高级工程师 5 维精讲">
+                    {SENIOR_TUTOR_PILLARS.map((pillar) => (
+                      <button
+                        key={pillar.label}
+                        type="button"
+                        className="tutor-pillar-btn"
+                        title={pillar.title}
+                        disabled={loading}
+                        onClick={() => handleSend(pillar.prompt)}
+                      >
+                        {pillar.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
                 {!!resolvedCtx.partOptions?.length && (
                   <div className="tutor-parts">
                     <button

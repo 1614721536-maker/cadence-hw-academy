@@ -27,7 +27,12 @@ import { CircuitBlockDiagram } from './diagrams/CircuitBlockDiagrams';
 import { LinkedExperiment } from './LinkedExperiment';
 import { PartCoach } from './PartCoach';
 import './dailyStudy.css';
-import { benchCases, reviewPlan } from '../data/benchReview';
+import {
+  benchCases,
+  recommendedBenchIndex,
+  reviewPlan,
+  totalBenchmarkCoverage,
+} from '../data/benchReview';
 import { TutorPlanReview } from './TutorAcceptance';
 
 export interface StudyTools {
@@ -497,33 +502,80 @@ export function StudyWorkbench({
             <>
               <div className="flex-between flex-wrap" style={{ gap: '8px' }}>
                 <h3>为 {part} 写一份可复现的验证方案</h3>
-                <span className={`badge ${benchBadge.cls}`} data-testid="bench-attempt-status">
-                  {benchStatus==='passed' && !task ? '已自行对照课件' : benchBadge.label}
-                </span>
+                <div className="study-actions">
+                  <span className="badge" data-testid="bench-coverage-badge">
+                    {`全库 ${totalBenchmarkCoverage().circuits}/50 电路 · 本电路 ${tasks.length} 道算例`}
+                  </span>
+                  <span className={`badge ${benchBadge.cls}`} data-testid="bench-attempt-status">
+                    {benchStatus==='passed' && !task ? '已自行对照课件' : benchBadge.label}
+                  </span>
+                </div>
               </div>
               {record[6] && <small>上次实验 · {record[6]}</small>}
-              <label>校验方式　<select aria-label="校验方式" value={chosen} onChange={e=>{
-                setSelections({...selections,[part]:Number(e.target.value)});
-                setBenchAlert('');
-              }}>
-                {tasks.map((t,i)=><option key={i} value={i}>{t.title}</option>)}
-                <option value={-1}>自由方案 · 自行对照</option>
-              </select></label>
+              <div className="study-actions">
+                <label>校验方式　<select aria-label="校验方式" value={chosen} onChange={e=>{
+                  setSelections({...selections,[part]:Number(e.target.value)});
+                  setBenchAlert('');
+                }}>
+                  {tasks.map((t,i)=><option key={i} value={i}>{t.title}</option>)}
+                  <option value={-1}>自由方案 · 自行对照</option>
+                </select></label>
+                {tasks.length > 1 && recommendedBenchIndex(id, part) !== chosen && recommendedBenchIndex(id, part) >= 0 && (
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => {
+                      setSelections({ ...selections, [part]: recommendedBenchIndex(id, part) });
+                      setBenchAlert('');
+                    }}
+                  >
+                    切至 {part} 对应算例：{tasks[recommendedBenchIndex(id, part)].title}
+                  </button>
+                )}
+              </div>
               {task ? <div className="callout">
                 <strong>{task.condition}</strong>
-                <p>按上述工况填写，以 {task.input} V 开头，写出测点和参考点，用“预期”引出一个标称读数（{task.unit}），再说明异常如何排查。</p>
-                <small>只核对本题的主要条件、测点、参考点和主读数。±2% 用于教学舍入，不代表实板公差。其他读数、排查步骤和操作安全需另行核实。</small>
+                <p>
+                  {task.cold
+                    ? `按上述离线/核算工况填写（不可带电测阻值），写明测点与参考点，用“预期”引出一个标称读数（${task.unit}），再说明异常如何排查。`
+                    : task.input !== undefined
+                      ? `按上述工况填写，以 ${task.input} V 开头，写出测点和参考点，用“预期”引出一个标称读数（${task.unit}），再说明异常如何排查。`
+                      : `按上述工况填写关键条件，写出测点和参考点，用“预期”引出一个标称读数（${task.unit}），再说明异常如何排查。`}
+                </p>
+                <small>
+                  只核对本题的主要条件、测点、参考点和主读数。±2% 用于教学舍入，不代表实板公差。
+                  {task.mains || task.isolated ? ' 本题涉及高压/隔离安全边界，严禁违规跨接或普通地夹碰热地。' : ' 其他读数、排查步骤和操作安全需另行核实。'}
+                </small>
+                <div className="study-actions" style={{ marginTop: '6px' }}>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => {
+                      applyStructuredBench({
+                        condition: task.condition,
+                        probeRef: benchFields.probeRef,
+                        expected: benchFields.expected,
+                        troubleshoot: benchFields.troubleshoot,
+                      });
+                    }}
+                  >
+                    填入本题工况模板（不含答案）
+                  </button>
+                </div>
               </div> : <p>写明工况、测点与参考点、预期读数或波形、异常排查动作。自由方案保存为草稿，需自行核算后确认。</p>}
               {benchStatus==='passed' && task && <p role="status">{review.reason}</p>}
-              <div className="study-actions" aria-label="验证方案四要素检查">
-                <span className={`badge ${benchCheck.checks.condition ? 'badge-green' : ''}`}>
-                  {benchCheck.checks.condition ? '✓ ' : '○ '}工况条件
+              <div className="study-actions" aria-label="验证方案五维检查">
+                <span className={`badge ${review.stages.safety ? 'badge-green' : 'badge-amber'}`}>
+                  {review.stages.safety ? '✓ ' : '! '}安全合规
                 </span>
-                <span className={`badge ${benchCheck.checks.probeRef ? 'badge-green' : ''}`}>
-                  {benchCheck.checks.probeRef ? '✓ ' : '○ '}测点与参考点
+                <span className={`badge ${task ? (review.stages.condition ? 'badge-green' : '') : (benchCheck.checks.condition ? 'badge-green' : '')}`}>
+                  {(task ? review.stages.condition : benchCheck.checks.condition) ? '✓ ' : '○ '}工况条件
                 </span>
-                <span className={`badge ${benchCheck.checks.expected ? 'badge-green' : ''}`}>
-                  {benchCheck.checks.expected ? '✓ ' : '○ '}预期读数范围
+                <span className={`badge ${task ? (review.stages.probeRef ? 'badge-green' : '') : (benchCheck.checks.probeRef ? 'badge-green' : '')}`}>
+                  {(task ? review.stages.probeRef : benchCheck.checks.probeRef) ? '✓ ' : '○ '}测点与参考点
+                </span>
+                <span className={`badge ${task ? (review.stages.reading ? 'badge-green' : '') : (benchCheck.checks.expected ? 'badge-green' : '')}`}>
+                  {(task ? review.stages.reading : benchCheck.checks.expected) ? '✓ ' : '○ '}{task ? `主读数(${task.unit} ±2%)` : '预期读数范围'}
                 </span>
                 <span className={`badge ${benchCheck.checks.troubleshoot ? 'badge-green' : ''}`}>
                   {benchCheck.checks.troubleshoot ? '✓ ' : '○ '}异常排查动作

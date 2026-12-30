@@ -657,4 +657,60 @@ describe('daily practice', () => {
     expect(el.querySelector('[data-testid="off-diagram-badge"]')).toBeTruthy();
     close();
   });
+
+  it('v66: renders 30-question 6-domain AI acceptance UI, 50/50 bench coverage, non-spoiler template, and offline review prompt', async () => {
+    // 1. DailyStudy -> TutorAcceptance exposes 4-question baseline, 30-question full bank, and 6 domain batches
+    const p = createDefaultProgress();
+    const unmountDaily = mount(<DailyStudy progress={p} save={vi.fn()} start={vi.fn()} review={vi.fn()} />);
+    expect(el.textContent).toContain('模型验收题库（4 题基线 / 30 题全专题）');
+    expect(el.textContent).toContain('快速 4 题基线');
+    expect(el.textContent).toContain('全量 30 题');
+    press('全量 30 题');
+    expect(el.textContent).toContain('已收到 0/30 份回答');
+    expect(el.textContent).toContain('Q30');
+    press('EMC (0/5)');
+    expect(el.textContent).toContain('已收到 0/5 份回答');
+    expect(el.textContent).toContain('Q21');
+    unmountDaily();
+
+    // 2. StudyWorkbench on newly added circuit (i2c-pullup): shows 50/50 coverage, fills non-spoiler condition template, and checks Ω units
+    const i2cBlock = CIRCUIT_BLOCKS.find((b) => b.id === 'i2c-pullup')!;
+    let savedI2c: string[] = [];
+    function I2cBenchHarness() {
+      const [rec, setRec] = useState<string[]>(savedI2c);
+      return (
+        <StudyWorkbench
+          block={i2cBlock}
+          tools={{
+            record: rec,
+            save: (_, v) => {
+              savedI2c = v;
+              setRec(v);
+            },
+            back: vi.fn(),
+            open: vi.fn(),
+          }}
+          source=""
+          active="bench"
+          setActive={vi.fn()}
+        />
+      );
+    }
+    const unmountBench = mount(<I2cBenchHarness />);
+    expect(el.querySelector('[data-testid="bench-coverage-badge"]')?.textContent).toContain('50/50');
+    expect(el.textContent).toContain('I2C 上拉电阻下限 R_min');
+    press('填入本题工况模板');
+    const textarea = el.querySelector<HTMLTextAreaElement>('[aria-label="验证方案笔记"]')!;
+    expect(textarea.value).toContain('3.3 V 总线');
+    expect(textarea.value).not.toContain('967'); // Strictly zero spoiler!
+
+    input(
+      '[aria-label="验证方案笔记"]',
+      '工况：3.3 V 总线，低电平上限 V_OL_max = 0.4 V，灌电流上限 I_OL = 3 mA；测点与参考点：按公式核算 R_min 上拉下限对 GND；预期读数：967 Ω；异常排查：若 ACK 低电平高于 0.4 V 则检查并联上拉总阻值是否过小。'
+    );
+    press('保存方案并检查');
+    expect(el.textContent).toContain('主读数符合算例');
+    expect(el.textContent).toContain('复制评审提示词（离线可用）');
+    unmountBench();
+  });
 });

@@ -76,13 +76,17 @@ export function coreTutorReply(question: string, block: CircuitBlock): string | 
   const ids = words(q);
   const matches = (name: string) => /[\u4e00-\u9fff]/.test(name) ? q.includes(name) : ids.includes(norm(name));
   const exact = parts.filter(p => p.names.some(matches));
-  const all = /逐个|逐一|逐颗|每一?[颗只]|每一?[个种](?:器件|元件|元器件|零件|组件|电阻|电容)|(?:所有|全部|各个)(?:器件|元件|元器件)|器件清单/.test(q);
+  const all = /逐个|逐一|逐颗|逐件|逐器件|每一?[颗只]|每一?[个种](?:器件|元件|元器件|零件|组件|电阻|电容)|(?:所有|全部|各个)(?:器件|元件|元器件)|器件清单/.test(q);
   const principle = /原理|阶段|导通|截止|状态切换|工作过程|工作流程|工作状态|怎么工作|如何工作|因果|电流路径|电流回路|信号流|节点电压|不加这个电路|吃透|讲透|拆解|讲清这套/.test(q);
   const bench = /实板|万用表|测点|测法|测哪|怎么测|如何测|示波器|判断好坏|排查|波形/.test(q);
-  const calculation = /计算|怎么算|公式|算例|怎么选/.test(q);
+  const calculation = /计算|怎么算|公式|推导|算例|怎么选/.test(q);
+  const falsify = /证伪|竞争假设|两种.*假设|排除/.test(q);
+  const sweep = /参数变化|推演|增大.*减小|偏大.*偏小|改值/.test(q);
+  const tradeoff = /取舍|替代料|成本.*性能|温升.*可靠|换料/.test(q);
   const title = '【' + block.title + '】';
   const check = '实板万用表排查要点与波形验证\n' + checkFor(block);
   const flow = '工作原理与电流路径\n' + stepsFor(block);
+  const deepParts = CORE_PART_DEEP_DIVES[block.id].parts;
   const named = parts.filter(p => p.cards.some(c => {
     const descr = c.part.match(/[（(](.+)[)）]$/)?.[1];
     return q.includes(c.part) || Boolean(descr && descr.length > 1 && q.includes(descr)) ||
@@ -98,13 +102,40 @@ export function coreTutorReply(question: string, block: CircuitBlock): string | 
   const unknown = ids.find(id => /^(?:[RCLQDUFYKTJ]|TVS|DZ|FB)\d+[AB]?$/.test(id) &&
     !parts.some(p => p.names.some(n => norm(n) === id)));
   if (!all && unknown && !exact.length) return title + ' 这张图的讲解清单没有 ' + unknown + '。请核对位号或提供它连接的两个节点，不能据相似位号判断作用。';
-  if (!selected.length && !all && !principle && !bench && !calculation) return null;
+  if (!selected.length && !all && !principle && !bench && !calculation && !falsify && !sweep && !tradeoff) return null;
   const rows = all || !selected.length ? parts : selected;
   const values = all || !selected.length ? block.keyParts : [...new Set(rows.flatMap(p => p.cards))];
   const details = rows.map(({ name, note }, i) => (i + 1) + '. ' + name + '　' + note).join('\n');
   const sections = [title];
+  if (falsify && !all) {
+    const faultItems = Object.entries(deepParts)
+      .filter(([k]) => !selected.length || selected.some(s => s.name === k))
+      .slice(0, 4);
+    sections.push(
+      '故障证伪训练（双竞争假设与判别测点 · 不以单读数定论）\n' +
+      faultItems.map(([k, d], i) => `假设 ${i + 1}（${k} 支路）：${d.faults}\n判别验证：${d.verify}`).join('\n\n')
+    );
+  }
+  if (sweep && !all) {
+    const sweepItems = Object.entries(deepParts)
+      .filter(([k]) => !selected.length || selected.some(s => s.name === k))
+      .slice(0, 5);
+    sections.push(
+      '参数变化双向推演（增大 / 减小对指标与边界的影响）\n' +
+      sweepItems.map(([k, d], i) => `${i + 1}. ${k}：${d.calc}\n边界与失效：${d.faults}`).join('\n')
+    );
+  }
+  if (tradeoff && !all) {
+    const tradeItems = Object.entries(deepParts)
+      .filter(([k]) => !selected.length || selected.some(s => s.name === k))
+      .slice(0, 5);
+    sections.push(
+      '工程设计取舍与替代料复核清单（成本 / 性能 / 温升 / 可靠性）\n' +
+      tradeItems.map(([k, d], i) => `${i + 1}. ${k}：${d.redesign}`).join('\n')
+    );
+  }
   if (all || (!selected.length && principle)) sections.push(flow);
-  if (all || selected.length || principle) {
+  if (all || selected.length || (principle && !falsify && !sweep && !tradeoff)) {
     sections.push((all || !selected.length ? '每个器件为什么放在这里' : rows.map(p => p.name).join('、') + ' 的作用') +
       '，删掉或画错会怎样\n' + details);
     if (values.length) sections.push('课件取值（组合项按位号顺序或方案区分）\n' + values.map(cardText).join('\n'));

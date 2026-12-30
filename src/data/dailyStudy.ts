@@ -1046,7 +1046,7 @@ export function validateBenchPlan(text: string): BenchPlanValidation {
     compact.length < 16 ||
     uniqueChars < 8 ||
     !/[\p{L}]/u.test(compact) ||
-    /(.)\1{4,}/.test(compact);
+    /(?!0)(.)\1{4,}|(?<![1-9])0{5,}/.test(compact);
 
   if (lowEntropy) {
     return {
@@ -1058,14 +1058,14 @@ export function validateBenchPlan(text: string): BenchPlanValidation {
   }
 
   const condition =
-    /(上电|断电|空载|带载|满载|轻载|限流|供电|输入|阶跃|常温|低温|高温|突发|静态|稳态|正接|反接|导通|关断|按压|释放|方波|开关|工作|负载|频|\d+(?:\.\d+)?\s*(?:V|A|mA|kHz|MHz|Ω|kΩ|°C))/.test(
+    /(上电|断电|离线|空载|带载|满载|轻载|限流|供电|输入|阶跃|常温|低温|高温|突发|静态|稳态|正接|反接|导通|关断|按压|释放|方波|开关|工作|负载|频|核算|估算|公式|设计|容差|效率|恒流|驱动|单相|双端|隔离|\d+(?:\.\d+)?\s*(?:V|mV|A|mA|µA|μA|kHz|MHz|Hz|Ω|kΩ|mΩ|MΩ|nF|pF|µF|μF|µH|μH|ns|ms|°C|%))/.test(
     clean.split(/(?:预期|预计|应为|若|异常)/)[0]
   );
-  const hasRef = /(电流探头|电流钳|分流器|采样电阻|真值|输入幅度|输入信号|PG1|第一轨|GND|PGND|AGND|参考地|参考点|地弹簧|黑笔|共地|参考|差分|两端|对地|以[^，。；;\n]{1,12}为参考|接[^，。；;\n]{0,6}地)/i.test(
+  const hasRef = /(电流探头|电流钳|分流器|采样电阻|电流表|微欧表|四线|电桥|频率计|网络分析|扫频|波特|电阻档|欧姆档|真值|输入幅度|输入信号|输入增量|ΔV_?IN|差分输入|输入差压|电桥输出|PG1|第一轨|GND_?ISO|GND_?PRI|GND1|GND2|GND|PGND|AGND|PE\b|隔离地|原边地|副边地|冷地|热地|机壳地|保护地|参考地|参考点|虚地|偏置|地弹簧|黑笔|共地|共模|短接|参考|差分|两端|对地|相对\s*[^\s，。；;\n]{1,12}|以[^，。；;\n]{1,12}为参考|接[^，。；;\n]{0,6}地|对\s*(?:B\s*线|B\b|CC2|B5|SW|VS|AGND|PGND|GND)|核算|公式|时序|边沿|接触电流|中心抽头|串联|压降)/i.test(
     clean.replace(/测点与参考点[：:]/g, '')
   );
   const probeText = clean.match(/测点与参考点[：:]([^；;\n]*)/)?.[1] ?? clean;
-  const hasProbe = /ADC|GPIO|PG2|第二轨|复位|增益|同相|分压中点|电流|COUT|焊盘|引脚|节点|SW|VOUT|VIN|FB|EN|VGS|VDS|V_OUT|V_IN|[RCQLUD]\d+|TP\w+|Pin|栅|源极|漏极|输出|两端|纹波|压降|测[^，。；;]{0,5}(电压|电流|阻值|输入)/i.test(probeText);
+  const hasProbe = /ADC|GPIO|PG2|第二轨|复位|增益|同相|反相|分压中点|抽头|上限|下限|门限|门槛|电流|阻值|电阻|阻抗|频率|截止|极点|带宽|功耗|漏电流|摆幅|CMRR|COUT|C_?HOLD|C_?BOOT|C_?SPLIT|C_?BUS|CX1|CY\d?|R_?DEC|R_?d|R_?SNS|R_?PROG|R_?BLEED|R_?OE|R_?CLK|R_?TERM|R_?SHUNT|R_?SET|R_?IN|R_?PU|R_?PD|R_?min|R_?max|I_?LIM|I_?BAT|I_?OL|I_?F|I_?OUT|I_?IN|I_?coil|I_?leak|V_?H|V_?L|V_?CC|V_?D|V_?OD|V_?BUS|SYS_?12V|CC[12]|A5|B5|CANH|CANL|SCLK|SCL|SDA|REF|TL431|LM2662|Rt|焊盘|引脚|节点|SW|VOUT|VIN|FB|EN|VGS|VDS|V_OUT|V_IN|VM|[RCQLUDK]\d+|TP\w+|Pin|栅|源极|漏极|射极|阴极|线圈|触点|母线|输出|合路|负压|自举|终端|隔离|差分|两端|纹波|压降|时间常数|泄放|A\s*[-–—~、和到对]\s*B|测[^，。；;]{0,5}(电压|电流|阻值|电阻|频率|输入)/i.test(probeText);
   const probeRef = hasRef && hasProbe;
 
   // Never count the supply or load in the conditions as the expected measurement.
@@ -1074,7 +1074,7 @@ export function validateBenchPlan(text: string): BenchPlanValidation {
     const match = line.match(/(?:预计|预期(?:读数)?|应为|应在|约|范围|允许|输出应|VOUT|纹波|读数|波形|≤|≥|<|>)(.*)/i);
     if (!match) return false;
     const prediction = match[1];
-    return /\d+(?:\.\d+)?\s*(?:V|mV|[µμu]V|A|mA|[µμu]A|Ω|kΩ|mΩ|ms|[µμu]s|ns|kHz|MHz|Hz|°C|%|LSB|W|mW|pF|nF|[µμu]F)/i.test(prediction)
+    return /\d+(?:\.\d+)?\s*(?:V\/V|dB|LSB|kV|V|mV|[µμu]V|A|mA|[µμu]A|MΩ|kΩ|mΩ|Ω|ms|[µμu]s|ns|s(?![a-zA-Z])|MHz|kHz|Hz|°C|%|W|mW|[µμu]W|pF|nF|[µμu]F|mF)/i.test(prediction)
       || /方波|正弦波|锯齿波|三角波|高阻|高电平|低电平|归零|脉冲|指数上升|指数下降/.test(prediction);
   });
   const actionText = clean.replace(/异常排查[：:]/g,'若异常，');

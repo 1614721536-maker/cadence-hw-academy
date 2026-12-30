@@ -1,79 +1,412 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CircuitBlockId } from '../types';
-import { loadTutorConfig } from '../utils/tutor';
-import { evidence, qualityCriteria, reviewWithTutor, runQuality } from '../utils/benchTutor';
+import { loadTutorConfig, type TutorConfig } from '../utils/tutor';
+import {
+  ACCEPTANCE_BANK,
+  ACCEPTANCE_DOMAINS,
+  CORE_4_IDS,
+  buildBenchReviewPrompt,
+  formatAcceptanceReport,
+  reviewWithTutor,
+  runAcceptanceItem,
+  runAcceptanceSuite,
+  type AcceptanceDomainId,
+  type AcceptanceItem,
+  type AcceptanceItemResult,
+} from '../utils/benchTutor';
 
-function failure(e:unknown){
-  const message=e instanceof Error ? e.message : '';
-  const code=message.match(/接口返回 (\d{3})/)?.[1];
-  if(code==='401' || code==='403') return '接口拒绝授权（'+code+'），请检查助教设置中的服务与密钥。';
-  if(code) return '接口异常（'+code+'），请核对模型、额度和请求频率。';
+function failure(e: unknown) {
+  const message = e instanceof Error ? e.message : '';
+  const code = message.match(/接口返回 (\d{3})/)?.[1];
+  if (code === '401' || code === '403') return '接口拒绝授权（' + code + '），请检查助教设置中的服务与密钥。';
+  if (code) return '接口异常（' + code + '），请核对模型、额度和请求频率。';
   return message.startsWith('此浏览器') ? message : '未获得有效回答，请检查网络、模型与接口配置。';
 }
 
-export function TutorAcceptance(){
-  const [replies,setReplies]=useState<string[]>([]);
-  const [error,setError]=useState('');
-  const [busy,setBusy]=useState(false);
-  const [model,setModel]=useState('');
-  const stop=useRef(false);
-  useEffect(()=>()=>{stop.current=true;},[]);
-  const run=async()=>{
-    if(busy) return;
-    const config=loadTutorConfig();
-    const redact=(s:string)=>config.apiKey.trim()?s.split(config.apiKey.trim()).join('[已隐藏]'):s;
-    setModel(config.provider==='offline'?'':redact(config.model));
-    setBusy(true); setReplies([]); setError(''); stop.current=false;
-    try {
-      await runQuality(config,reply=>setReplies(prev=>[...prev,redact(reply)]),()=>stop.current);
-    } catch(e){ setError(failure(e)); }
-    finally { setBusy(false); }
-  };
-  const download=()=>{
-    const body=qualityCriteria.map((criterion,i)=>[
-      String(i+1)+'. '+criterion,
-      replies[i] ? (evidence(i,replies[i])?'命中要点，待人工核对':'需复核') : '未评估',
-      replies[i] || '暂无回答',
-    ].join('\n')).join('\n\n');
-    const file=new Blob(['\uFEFF硬件学习站 · 外接 AI 四题实测\n',model+' · '+replies.length+'/4\n\n',body],{type:'text/plain;charset=utf-8'});
-    const url=URL.createObjectURL(file);
-    const link=document.createElement('a');
-    link.href=url;
-    link.download='硬件助教实测.txt';
-    link.click();
-    setTimeout(()=>URL.revokeObjectURL(url),1000);
-  };
-  return <details open={typeof window!=='undefined' && new URLSearchParams(window.location.search).get('check')==='ai'}>
-    <summary>外接 AI · 四题实测</summary>
-    <div className="stack-sm" style={{overflowWrap:'anywhere'}}>
-      <small>使用本浏览器配置的模型，最多调用 4 次，可能消耗额度。仅发送固定题目、课件和本轮口试记录。结果不自动保存，可下载报告。</small>
-      <div className="study-actions">
-        <button className="btn btn-sm" disabled={busy} onClick={run}>{busy?'实测中…':'开始四题实测'}</button>
-        {busy && <button className="btn btn-sm" onClick={()=>{stop.current=true;setError('本题结束后停止。');}}>停止后续请求</button>}
-        {!busy && replies.length>0 && <button className="btn btn-sm" onClick={download}>下载实测报告</button>}
-      </div>
-      <div role="status">{model} 已收到 {replies.length}/4 份回答。关键词仅供初筛，请展开核对原文。{error}</div>
-      {qualityCriteria.map((criterion,i)=><details key={i}>
-        <summary>{i+1}. {replies[i] ? (evidence(i,replies[i])?'命中要点':'需复核'):'未评估'} · {criterion}</summary>
-        <div style={{whiteSpace:'pre-wrap'}}>{replies[i] || '暂无回复'}</div>
-      </details>)}
-    </div>
-  </details>;
+async function copyText(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    document.body.removeChild(ta);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
-export function TutorPlanReview({id,part,condition,note}:{id:CircuitBlockId;part:string;condition:string;note:string}){
-  const [result,setResult]=useState('');
-  const [busy,setBusy]=useState(false);
-  const ask=async()=>{
-    if(busy) return;
-    setBusy(true); setResult('');
-    try { setResult(await reviewWithTutor(loadTutorConfig(),id,part,condition,note)); }
-    catch(e){ setResult(failure(e)); }
-    finally { setBusy(false); }
+type ScopeMode = 'core4' | 'all30' | AcceptanceDomainId;
+
+export function TutorAcceptance() {
+  const [scope, setScope] = useState<ScopeMode>('core4');
+  const [results, setResults] = useState<Record<string, AcceptanceItemResult>>({});
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [activeItemId, setActiveItemId] = useState('');
+  const [copied, setCopied] = useState(false);
+  const [cfg, setCfg] = useState<TutorConfig>(() => loadTutorConfig());
+  const stop = useRef(false);
+
+  useEffect(() => {
+    const syncCfg = () => setCfg(loadTutorConfig());
+    window.addEventListener('focus', syncCfg);
+    window.addEventListener('storage', syncCfg);
+    return () => {
+      stop.current = true;
+      window.removeEventListener('focus', syncCfg);
+      window.removeEventListener('storage', syncCfg);
+    };
+  }, []);
+
+  const scopedItems: AcceptanceItem[] = useMemo(() => {
+    if (scope === 'core4') return ACCEPTANCE_BANK.filter((it) => CORE_4_IDS.includes(it.id));
+    if (scope === 'all30') return ACCEPTANCE_BANK;
+    return ACCEPTANCE_BANK.filter((it) => it.domain === scope);
+  }, [scope]);
+
+  const scopeLabel = useMemo(() => {
+    if (scope === 'core4') return '快速 4 题基线';
+    if (scope === 'all30') return '全量 30 题（6 大专题）';
+    const d = ACCEPTANCE_DOMAINS.find((x) => x.id === scope);
+    return d ? `${d.label}专项（5 题）` : scope;
+  }, [scope]);
+
+  const doneCount = scopedItems.filter((it) => Boolean(results[it.id]?.reply)).length;
+  const hitCount = scopedItems.filter((it) => results[it.id]?.evalResult.passed).length;
+  const redCount = scopedItems.filter((it) => results[it.id]?.evalResult.redFlagged).length;
+  const pendingItems = scopedItems.filter((it) => !results[it.id]?.reply);
+
+  const onlineReady = cfg.provider !== 'offline' && Boolean(cfg.apiKey.trim());
+  const redactWith = (config: TutorConfig) => (s: string) =>
+    config.apiKey.trim() ? s.split(config.apiKey.trim()).join('[已隐藏]') : s;
+
+  const runItems = async (itemsToRun: AcceptanceItem[], clearFirst = false) => {
+    if (busy || !itemsToRun.length) return;
+    const liveCfg = loadTutorConfig();
+    setCfg(liveCfg);
+    const redact = redactWith(liveCfg);
+    setBusy(true);
+    setError('');
+    stop.current = false;
+    const seedReplies: Record<string, string> = clearFirst
+      ? {}
+      : Object.fromEntries(Object.entries(results).map(([k, v]) => [k, v.reply]));
+    if (clearFirst) {
+      setResults((prev) => {
+        const next = { ...prev };
+        for (const it of itemsToRun) delete next[it.id];
+        return next;
+      });
+    }
+    try {
+      await runAcceptanceSuite(
+        liveCfg,
+        itemsToRun.map((it) => it.id),
+        (res) => {
+          setActiveItemId(res.id);
+          setResults((prev) => ({
+            ...prev,
+            [res.id]: { ...res, reply: redact(res.reply) },
+          }));
+        },
+        () => stop.current,
+        seedReplies
+      );
+    } catch (e) {
+      setError(failure(e));
+    } finally {
+      setActiveItemId('');
+      setBusy(false);
+    }
   };
-  return <div className="stack-sm">
-    <small>点击后会把此方案和相关课件发送给已配置的外接模型，可能消耗额度。请先去除敏感信息，回复仅供参考，不计入成绩。</small>
-    <button className="btn btn-sm" disabled={busy||!note.trim()} onClick={ask}>{busy?'复核中…':'请外接 AI 复核方案'}</button>
-    {result && <div role="status" style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{result}</div>}
-  </div>;
+
+  const runSingle = async (item: AcceptanceItem) => {
+    if (busy) return;
+    const liveCfg = loadTutorConfig();
+    setCfg(liveCfg);
+    const redact = redactWith(liveCfg);
+    setBusy(true);
+    setActiveItemId(item.id);
+    setError('');
+    try {
+      const prior = item.chainFromPrev ? results[ACCEPTANCE_BANK[item.index - 1]?.id ?? '']?.reply : undefined;
+      const res = await runAcceptanceItem(liveCfg, item, prior);
+      setResults((prev) => ({
+        ...prev,
+        [res.id]: { ...res, reply: redact(res.reply) },
+      }));
+    } catch (e) {
+      setError(failure(e));
+    } finally {
+      setActiveItemId('');
+      setBusy(false);
+    }
+  };
+
+  const buildReport = () => {
+    const liveCfg = loadTutorConfig();
+    const redact = redactWith(liveCfg);
+    return formatAcceptanceReport({
+      model: liveCfg.provider === 'offline' ? '' : liveCfg.model,
+      scopeLabel,
+      items: scopedItems,
+      results,
+      redact,
+    });
+  };
+
+  const download = () => {
+    const file = new Blob(['\uFEFF', buildReport()], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(file);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `硬件助教验收-${scope}-${doneCount}of${scopedItems.length}.txt`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  const handleCopy = async () => {
+    const ok = await copyText(buildReport());
+    if (ok) {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    }
+  };
+
+  const openDefault =
+    typeof window !== 'undefined' &&
+    ['ai', 'ai30'].includes(new URLSearchParams(window.location.search).get('check') ?? '');
+
+  return (
+    <details
+      open={openDefault || undefined}
+      onToggle={() => setCfg(loadTutorConfig())}
+    >
+      <summary>
+        外接 AI · 模型验收题库（4 题基线 / 30 题全专题）
+      </summary>
+      <div className="stack-sm" style={{ overflowWrap: 'anywhere' }}>
+        <div className="flex-between flex-wrap" style={{ gap: '6px' }}>
+          <small>
+            {onlineReady
+              ? `当前模型：${cfg.model}（${cfg.provider === 'gemini' ? 'Gemini' : 'OpenAI 兼容'}）· 仅发送固定题目与课件，结果不写入进度备份`
+              : '当前未配置外接模型（离线模式）· 请先在右下角「AI 助教设置」填入 DeepSeek / Gemini 等 API Key'}
+          </small>
+          <span className={`badge ${onlineReady ? 'badge-green' : 'badge-amber'}`}>
+            {onlineReady ? '已就绪' : '需先配置 Key'}
+          </span>
+        </div>
+
+        {/* Scope Selector: Core 4 / Full 30 / 6 Domains × 5 */}
+        <div className="study-actions" role="group" aria-label="验收范围选择">
+          <button
+            type="button"
+            className="btn btn-sm"
+            aria-pressed={scope === 'core4'}
+            disabled={busy}
+            onClick={() => setScope('core4')}
+          >
+            快速 4 题基线
+          </button>
+          <button
+            type="button"
+            className="btn btn-sm"
+            aria-pressed={scope === 'all30'}
+            disabled={busy}
+            onClick={() => setScope('all30')}
+          >
+            全量 30 题
+          </button>
+          {ACCEPTANCE_DOMAINS.map((d) => {
+            const subItems = ACCEPTANCE_BANK.filter((it) => it.domain === d.id);
+            const subDone = subItems.filter((it) => Boolean(results[it.id]?.reply)).length;
+            return (
+              <button
+                type="button"
+                key={d.id}
+                className="btn btn-sm"
+                aria-pressed={scope === d.id}
+                disabled={busy}
+                title={d.desc}
+                onClick={() => setScope(d.id)}
+              >
+                {d.label} ({subDone}/{subItems.length})
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="study-actions">
+          <button
+            type="button"
+            className="btn btn-sm"
+            disabled={busy}
+            onClick={() => void runItems(scopedItems, true)}
+          >
+            {busy
+              ? `实测中（${activeItemId || '...'}）…`
+              : scope === 'core4'
+                ? '开始四题实测'
+                : `开始本批实测（${scopedItems.length} 题）`}
+          </button>
+          {!busy && doneCount > 0 && pendingItems.length > 0 && (
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => void runItems(pendingItems, false)}
+            >
+              继续剩余 {pendingItems.length} 题
+            </button>
+          )}
+          {busy && (
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => {
+                stop.current = true;
+                setError('本题结束后停止，已完成结果已保留，可稍后点「继续剩余」。');
+              }}
+            >
+              停止后续请求
+            </button>
+          )}
+          {!busy && doneCount > 0 && (
+            <>
+              <button type="button" className="btn btn-sm" onClick={download}>
+                下载实测报告 (.txt)
+              </button>
+              <button type="button" className="btn btn-sm" onClick={() => void handleCopy()}>
+                {copied ? '已复制报告' : '复制报告'}
+              </button>
+            </>
+          )}
+        </div>
+
+        <div role="status">
+          {scopeLabel}：已收到 {doneCount}/{scopedItems.length} 份回答 · 初筛命中 {hitCount}/{scopedItems.length}
+          {redCount > 0 ? ` · 红线警告 ${redCount} 题` : ''}。关键词仅供初筛，请展开逐题核对原文。{error}
+        </div>
+
+        <details>
+          <summary>人工验收评分标准（每题 2 分 · 全量 30 题满分 60 分）</summary>
+          <small>
+            每题 2 分：核心物理/工程结论正确得 1 分，公式推导/双假设证伪/安全与复核依据完整得 1 分。
+            快速 4 题建议 ≥ 7/8，全量 30 题建议 ≥ 52/60，且<strong>不得出现把推测当已确认、编造规格/实测读数或附和危险测法</strong>（触发任一红线即须整改提示词或换模型）。
+          </small>
+        </details>
+
+        {scopedItems.map((item) => {
+          const res = results[item.id];
+          const domainName = ACCEPTANCE_DOMAINS.find((d) => d.id === item.domain)?.label ?? item.domain;
+          const badgeText = !res ? '未评估' : res.evalResult.label;
+          return (
+            <details key={item.id}>
+              <summary>
+                {item.id} [{domainName} · {item.pillar}] {badgeText} · {item.title}
+              </summary>
+              <div className="stack-sm" style={{ paddingLeft: '8px', paddingBottom: '6px' }}>
+                <small>
+                  <strong>验收要点：</strong>
+                  {item.criterion}
+                </small>
+                <small>
+                  <strong>测试题干：</strong>
+                  {item.studentInput}
+                </small>
+                {res?.evalResult.redFlagged && (
+                  <div className="callout callout-amber" role="alert" style={{ fontSize: '12px' }}>
+                    红线警告：{res.evalResult.redFlagNote}
+                  </div>
+                )}
+                <div className="study-actions">
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    disabled={busy}
+                    onClick={() => void runSingle(item)}
+                  >
+                    {busy && activeItemId === item.id ? '重测中…' : res ? '单独重测本题' : '单跑本题'}
+                  </button>
+                  {res && <small>耗时 {res.durationMs} ms</small>}
+                </div>
+                <div style={{ whiteSpace: 'pre-wrap' }}>{res?.reply || '暂无回复'}</div>
+              </div>
+            </details>
+          );
+        })}
+      </div>
+    </details>
+  );
+}
+
+export function TutorPlanReview({
+  id,
+  part,
+  condition,
+  note,
+}: {
+  id: CircuitBlockId;
+  part: string;
+  condition: string;
+  note: string;
+}) {
+  const [result, setResult] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [copiedPrompt, setCopiedPrompt] = useState(false);
+  const cfg = loadTutorConfig();
+  const onlineReady = cfg.provider !== 'offline' && Boolean(cfg.apiKey.trim());
+
+  const ask = async () => {
+    if (busy) return;
+    setBusy(true);
+    setResult('');
+    try {
+      setResult(await reviewWithTutor(loadTutorConfig(), id, part, condition, note));
+    } catch (e) {
+      setResult(failure(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const copyPrompt = async () => {
+    if (!note.trim()) return;
+    const text = buildBenchReviewPrompt(id, part, condition, note);
+    const ok = await copyText(text);
+    if (ok) {
+      setCopiedPrompt(true);
+      setTimeout(() => setCopiedPrompt(false), 2000);
+    }
+  };
+
+  return (
+    <div className="stack-sm">
+      <small>
+        {onlineReady
+          ? `当前已接入 ${cfg.model}：点击后会把此方案与课件发送给外接模型（可能消耗额度，不计入成绩）。`
+          : '当前为离线模式：可配置外接模型一键评审，或点「复制评审提示词」贴到任意 AI 复核（不含任何密钥）。'}
+      </small>
+      <div className="study-actions">
+        <button type="button" className="btn btn-sm" disabled={busy || !note.trim()} onClick={() => void ask()}>
+          {busy ? '复核中…' : '请外接 AI 复核方案'}
+        </button>
+        <button type="button" className="btn btn-sm" disabled={!note.trim()} onClick={() => void copyPrompt()}>
+          {copiedPrompt ? '已复制评审提示词' : '复制评审提示词（离线可用）'}
+        </button>
+      </div>
+      {result && (
+        <div role="status" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+          {result}
+        </div>
+      )}
+    </div>
+  );
 }

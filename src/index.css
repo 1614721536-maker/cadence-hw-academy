@@ -2049,6 +2049,36 @@ textarea {
   font-weight: 600;
 }
 
+.tutor-pillars {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 7px;
+}
+
+.tutor-pillar-btn {
+  padding: 3px 8px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--elevated);
+  color: var(--text);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+}
+
+.tutor-pillar-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.tutor-pillar-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
 .tutor-parts {
   display: flex;
   align-items: center;
