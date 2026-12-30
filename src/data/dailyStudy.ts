@@ -69,6 +69,7 @@ export interface SimProgressState {
 }
 
 export interface BenchProgressState {
+  caseIndex?: number;
   part: string;
   status: StudyAttemptStatus;
 }
@@ -184,11 +185,12 @@ export function parseStudyState(record: string[] = []): CircuitStudyState {
         if (Number.isFinite(value)) out.sim.values[key] = value;
       }
     } else if (kind === 'bench') {
-      const p = safeJsonParse<{ p?: string; st?: StudyAttemptStatus }>(json);
+      const p = safeJsonParse<{ p?: string; c?: number; st?: StudyAttemptStatus }>(json);
       if (p) {
         out.bench = {
           part: typeof p.p === 'string' ? p.p : '',
           status: p.st === 'attempted' || p.st === 'needs_correction' || p.st === 'passed' ? p.st : 'idle',
+          caseIndex: Number.isInteger(p.c) ? p.c : undefined,
         };
       }
     }
@@ -266,6 +268,7 @@ export function serializeStudyState(state: CircuitStudyState): string[] {
     const r = encodeBoundedState('bench', {
       p: state.bench.part.slice(0, 32),
       st: state.bench.status,
+      c: state.bench.caseIndex,
     });
     if (r) rows.push(r);
   }
@@ -1058,11 +1061,11 @@ export function validateBenchPlan(text: string): BenchPlanValidation {
     /(上电|断电|空载|带载|满载|轻载|限流|供电|输入|阶跃|常温|低温|高温|突发|静态|稳态|正接|反接|导通|关断|按压|释放|方波|开关|工作|负载|频|\d+(?:\.\d+)?\s*(?:V|A|mA|kHz|MHz|Ω|kΩ|°C))/.test(
     clean.split(/(?:预期|预计|应为|若|异常)/)[0]
   );
-  const hasRef = /(GND|PGND|AGND|参考地|参考点|地弹簧|黑笔|共地|参考|差分|两端|对地|以[^，。；;\n]{1,12}为参考|接[^，。；;\n]{0,6}地)/i.test(
+  const hasRef = /(电流探头|电流钳|分流器|采样电阻|真值|输入幅度|输入信号|PG1|第一轨|GND|PGND|AGND|参考地|参考点|地弹簧|黑笔|共地|参考|差分|两端|对地|以[^，。；;\n]{1,12}为参考|接[^，。；;\n]{0,6}地)/i.test(
     clean.replace(/测点与参考点[：:]/g, '')
   );
   const probeText = clean.match(/测点与参考点[：:]([^；;\n]*)/)?.[1] ?? clean;
-  const hasProbe = /焊盘|引脚|节点|SW|VOUT|VIN|FB|EN|VGS|VDS|V_OUT|V_IN|[RCQLUD]\d+|TP\w+|Pin|栅|源极|漏极|输出|两端|纹波|压降|测[^，。；;]{0,5}(电压|电流|阻值|输入)/i.test(probeText);
+  const hasProbe = /ADC|GPIO|PG2|第二轨|复位|增益|同相|分压中点|电流|COUT|焊盘|引脚|节点|SW|VOUT|VIN|FB|EN|VGS|VDS|V_OUT|V_IN|[RCQLUD]\d+|TP\w+|Pin|栅|源极|漏极|输出|两端|纹波|压降|测[^，。；;]{0,5}(电压|电流|阻值|输入)/i.test(probeText);
   const probeRef = hasRef && hasProbe;
 
   // Never count the supply or load in the conditions as the expected measurement.

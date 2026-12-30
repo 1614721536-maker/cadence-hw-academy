@@ -12,7 +12,7 @@ import {
   recordKey,
   savedBenchNotes,
   slot,
-  validateBenchPlan,
+
   type CircuitStudyState,
   type CoachProgressState,
   type SimProgressState,
@@ -27,6 +27,8 @@ import { CircuitBlockDiagram } from './diagrams/CircuitBlockDiagrams';
 import { LinkedExperiment } from './LinkedExperiment';
 import { PartCoach } from './PartCoach';
 import './dailyStudy.css';
+import { benchCases, reviewPlan } from '../data/benchReview';
+import { TutorPlanReview } from './TutorAcceptance';
 
 export interface StudyTools {
   mode?: StudyMode;
@@ -39,8 +41,8 @@ export interface StudyTools {
 const BENCH_STATUS_LABEL: Record<StudyAttemptStatus, { label: string; cls: string }> = {
   idle: { label: '未开始', cls: '' },
   attempted: { label: '已尝试（待补全）', cls: 'badge-accent' },
-  needs_correction: { label: '待纠错（未通过四要素校验）', cls: 'badge-amber' },
-  passed: { label: '方案要素齐全', cls: 'badge-green' },
+  needs_correction: { label: '待纠错或补充依据', cls: 'badge-amber' },
+  passed: { label: '主读数符合算例', cls: 'badge-green' },
 };
 
 export function StudyWorkbench({
@@ -135,7 +137,13 @@ export function StudyWorkbench({
     condition:fromNote('工况'),probeRef:fromNote('测点与参考点'),
     expected:fromNote('预期读数'),troubleshoot:fromNote('异常排查'),
   };
-  const benchCheck = useMemo(() => validateBenchPlan(note), [note]);
+  const [selections,setSelections] = useState<Record<string,number>>({});
+  const tasks=benchCases[id] ?? [];
+  const previous=persisted.bench?.part===part ? persisted.bench.caseIndex : undefined;
+  const chosen=selections[part] ?? previous ?? (tasks.length ? 0 : -1);
+  const task=tasks[chosen];
+  const review=useMemo(()=>reviewPlan(id,note,task),[id,note,task]);
+  const benchCheck=review.form;
   const root = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -218,22 +226,14 @@ export function StudyWorkbench({
     update({1:resultStatus==='passed'?todayDay():'', 6:resultNote, 8:part}, {sim:simState});
   };
 
-  const handleSaveBench = () => {
-    const check = validateBenchPlan(note);
+  const handleSaveBench = (manual=false) => {
     const updatedNotes = [prefix + note, ...notesList.filter((line) => !line.startsWith(prefix))];
-    if (!check.ok) {
-      setBenchAlert(check.reason);
-      update(
-        { 3: '', 7: part },
-        { bench: { part, status: 'needs_correction' } },
-        updatedNotes
-      );
-      return;
-    }
-    setBenchAlert('');
+    const selfChecked=manual && chosen===-1 && review.kind==='unknown' && review.form.ok;
+    const complete=review.kind==='consistent' || selfChecked;
+    setBenchAlert(complete?'':review.reason);
     update(
-      { 3: todayDay(), 7: part },
-      { bench: { part, status: 'passed' } },
+      { 3: complete?todayDay():'', 7: part },
+      { bench: { part, caseIndex:chosen, status:complete?'passed':review.kind==='unknown'?'attempted':'needs_correction' } },
       updatedNotes
     );
   };
@@ -308,7 +308,9 @@ export function StudyWorkbench({
   }, [layered, resolve, stageHasDrawnSymbol, id, stage.i]);
 
   const benchStatus: StudyAttemptStatus =
-    savedNote === note && persisted.bench?.part === part && (record[3]===day || persisted.bench.status==='needs_correction')
+    savedNote === note && previous===chosen && persisted.bench?.part===part &&
+    (persisted.bench.status!=='passed' || (task ? review.kind==='consistent' : review.kind==='unknown')) &&
+    (record[3]===day || persisted.bench.status==='needs_correction')
       ? persisted.bench.status : note.trim() ? 'attempted' : 'idle';
   const benchBadge = BENCH_STATUS_LABEL[benchStatus];
 
@@ -496,11 +498,23 @@ export function StudyWorkbench({
               <div className="flex-between flex-wrap" style={{ gap: '8px' }}>
                 <h3>为 {part} 写一份可复现的验证方案</h3>
                 <span className={`badge ${benchBadge.cls}`} data-testid="bench-attempt-status">
-                  {benchBadge.label}
+                  {benchStatus==='passed' && !task ? '已自行对照课件' : benchBadge.label}
                 </span>
               </div>
               {record[6] && <small>上次实验 · {record[6]}</small>}
-              <p>写明工况、测点与参考点、预期读数或波形、异常排查动作。系统只检查这四项是否齐全。请对照课件核实读数和测法，实测结果另行记录。</p>
+              <label>校验方式　<select aria-label="校验方式" value={chosen} onChange={e=>{
+                setSelections({...selections,[part]:Number(e.target.value)});
+                setBenchAlert('');
+              }}>
+                {tasks.map((t,i)=><option key={i} value={i}>{t.title}</option>)}
+                <option value={-1}>自由方案 · 自行对照</option>
+              </select></label>
+              {task ? <div className="callout">
+                <strong>{task.condition}</strong>
+                <p>按上述工况填写，以 {task.input} V 开头，写出测点和参考点，用“预期”引出一个标称读数（{task.unit}），再说明异常如何排查。</p>
+                <small>只核对本题的主要条件、测点、参考点和主读数。±2% 用于教学舍入，不代表实板公差。其他读数、排查步骤和操作安全需另行核实。</small>
+              </div> : <p>写明工况、测点与参考点、预期读数或波形、异常排查动作。自由方案保存为草稿，需自行核算后确认。</p>}
+              {benchStatus==='passed' && task && <p role="status">{review.reason}</p>}
               <div className="study-actions" aria-label="验证方案四要素检查">
                 <span className={`badge ${benchCheck.checks.condition ? 'badge-green' : ''}`}>
                   {benchCheck.checks.condition ? '✓ ' : '○ '}工况条件
@@ -562,24 +576,31 @@ export function StudyWorkbench({
               )}
               <details>
                 <summary>对照课件验证方法</summary>
+                <p>{parts[part].nodes}</p>
+                <p>{parts[part].calc}</p>
+                <p>{parts[part].faults}</p>
                 <p>{parts[part].verify}</p>
                 <p>{parts[part].redesign}</p>
+                {chosen===-1 && benchCheck.ok && review.kind==='unknown' && benchStatus!=='passed' &&
+                  <button type="button" className="btn btn-sm" onClick={()=>handleSaveBench(true)}>已自行核算并核对测法，记录自查</button>}
               </details>
               <button
                 type="button"
                 className="btn btn-sm"
                 disabled={!note.trim()}
-                onClick={handleSaveBench}
+                onClick={()=>handleSaveBench()}
               >
-                {benchStatus === 'passed' ? '已保存 · ' + part : '保存方案（校验四要素）'}
+                {benchStatus === 'passed' ? '已保存 · ' + part : '保存方案并检查'}
               </button>
+              <TutorPlanReview key={JSON.stringify([part,chosen,note])} id={id} part={part}
+                condition={task ? task.title+'，'+task.condition : '自由方案，以学生提供的工况为准'} note={note} />
             </>
           )}
           <div className="study-actions">
             <button type="button" className="btn btn-sm" onClick={tools.back}>
               返回今日计划
             </button>
-            {record[slot[active]] === day && <strong>✓ 今日已记录</strong>}
+            {record[slot[active]] === day && (active!=='bench' || benchStatus==='passed') && <strong>✓ 今日已记录</strong>}
           </div>
         </>
       )}

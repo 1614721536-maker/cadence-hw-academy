@@ -11,6 +11,7 @@ import {
 import { CIRCUIT_BLOCKS } from '../data/circuitBlocks';
 import { computeMasteryProfile, todayDay } from '../data/masteryProfile';
 import './dailyStudy.css';
+import { TutorAcceptance } from './TutorAcceptance';
 
 export function DailyStudy({
   progress,
@@ -87,6 +88,7 @@ export function DailyStudy({
           ))}
         </div>
       </div>
+      <TutorAcceptance />
 
       <div className="study-actions">
         <select

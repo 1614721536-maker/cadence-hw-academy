@@ -468,6 +468,22 @@ describe('daily practice', () => {
     press('保存方案');
     expect(el.textContent).toContain('✓ 今日已记录');
     expect(storedRecord[3]).toMatch(/^\d{4}-/);
+    expect(el.textContent).toContain('主读数符合算例');
+    expect(parseStudyState(storedRecord).bench?.caseIndex).toBe(0);
+    input('[aria-label="验证方案笔记"]','12 V 上电，测 COUT 对 PGND，预期 5 V，若不符则检查分压网络');
+    expect(el.textContent).not.toContain('✓ 今日已记录');
+    press('保存方案');
+    expect(storedRecord[3]).toBe('');
+    expect(el.querySelector('[role="alert"]')?.textContent).toContain('3.3 V');
+    selectOpt('[aria-label="校验方式"]','-1');
+    press('保存方案');
+    expect(storedRecord[3]).toBe('');
+    expect(parseStudyState(storedRecord).bench?.status).toBe('attempted');
+    input('[aria-label="验证方案笔记"]','12 V 上电，测 COUT 对 PGND，预期 3.3 V，若不符则检查分压网络');
+    press('已自行核算');
+    expect(el.textContent).toContain('已自行对照课件');
+    expect(el.textContent).not.toContain('主读数符合算例');
+    expect(parseStudyState(storedRecord).bench?.caseIndex).toBe(-1);
     close();
   });
 

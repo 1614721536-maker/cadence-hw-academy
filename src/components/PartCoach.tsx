@@ -8,6 +8,7 @@ import {
   type StudyAttemptStatus,
 } from '../data/dailyStudy';
 import { askRemoteTutor, loadTutorConfig, type TutorMessage } from '../utils/tutor';
+import { oralPrompt } from '../utils/benchTutor';
 
 const COACH_STATUS_TEXT: Record<StudyAttemptStatus, { label: string; cls: string }> = {
   idle: { label: '未开始', cls: '' },
@@ -79,17 +80,7 @@ export function PartCoach({
     if (!canAsk || busy || !draft.trim()) return;
     setBusy(true);
     setError('');
-    const prompt = [
-      '进行一对一口试。仅针对当前器件 ' + part + '，结合学生刚才的回答和前一轮问题追问。',
-      '本轮目标 ' + question,
-      '依据 ' + parts[part][field],
-      experiment && '教学模型实验记录（仅供类比） ' + experiment,
-      attempts.length ? '曾误选 ' + attempts.join('、') + ' 的描述，请区分它们和目标器件。' : '',
-      '先用一句话具体指出正确处或遗漏，再只问一个短问题。答错就退回节点和电流路径给线索，答对就增加计算、故障或换料边界。不要直接给整套答案，不代替实测判定。',
-      '本次学生回答 ' + draft.trim(),
-    ]
-      .filter(Boolean)
-      .join('\n');
+    const prompt = oralPrompt(part,question,parts[part][field],draft,experiment,attempts);
     try {
       const reply = await askRemoteTutor(
         prompt,
