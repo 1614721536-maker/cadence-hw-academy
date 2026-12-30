@@ -1,5 +1,5 @@
 .study61 {min-width:0; max-width:100%; overflow-wrap:anywhere; scroll-margin-top:84px; line-height:1.65}
-.study61[aria-label="每日学习计划"] {margin-bottom:18px; border-top:3px solid var(--accent)}
+.study61[aria-label="每日学习计划"] {margin-bottom:0; border-top:3px solid var(--accent)}
 .study61 .study-actions,.study61 .study-tasks {display:flex; align-items:center; flex-wrap:wrap; gap:8px}
 .study61 .study-tasks .btn {flex:1 1 135px; min-height:44px}
 .study61 .btn {white-space:normal; max-width:100%}

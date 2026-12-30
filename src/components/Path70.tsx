@@ -45,7 +45,7 @@ export function Path70(p:Props){
   const weeklyCircuit=CIRCUIT_BLOCKS.find(b=>w.links.includes(b.id));
   const [model,setModel]=useState<CircuitBlockId>('buck-basic');
   const [focus,setFocus]=useState(false);
-  const save=(mask:string,text:string,status='',count=attempt)=>p.save(key,[mask,text,status,String(count)]);
+  const save=(mask:string,text:string,status?:string,count=attempt)=>p.save(key,[mask,text,status!==undefined?status:(r[2]==='ok'?'ok':''),String(count)]);
   const faultRows=useMemo(()=>[0,1,2].flatMap(i=>records['case70-'+i]??[]),[records]);
   const day=todayDay(),due=CIRCUIT_BLOCKS.filter(b=>{const d=records['skill70-'+b.id]?.[3];return d&&d<=day}).length;
   return <section className="card hw70" aria-label="硬件研发训练计划">

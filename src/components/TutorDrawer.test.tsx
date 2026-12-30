@@ -340,4 +340,36 @@ describe('TutorDrawer drag, resize, and reset interactions', () => {
       '如果耐压只选 6.3V 呢'
     );
   });
+
+  it('v71: disables non-whitelisted preset buttons when freeOnly cost guard is enabled', () => {
+    localStorage.clear();
+    const ctx = {
+      section: 'circuits' as const,
+      circuitBlockId: 'buck-basic' as const,
+      lessonId: 's0-1',
+      projectId: 'proj-l0',
+    };
+    act(() => root.render(<TutorDrawer studyContext={ctx} />));
+    act(() => container.querySelector<HTMLButtonElement>('.tutor-fab')!.click());
+
+    const settingsBtn = container.querySelector<HTMLButtonElement>('button[aria-label="配置大模型 API"]')!;
+    act(() => settingsBtn.click());
+
+    const openaiBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('国内直连 / OpenAI 兼容')
+    )!;
+    act(() => openaiBtn.click());
+
+    const freeCheckbox = container.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+    act(() => freeCheckbox.click());
+
+    const allowedBtn = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+      b.textContent?.includes('智谱 GLM-4.7-Flash')
+    )!;
+    const blockedBtn = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+      b.textContent?.includes('硅基DeepSeek')
+    )!;
+    expect(allowedBtn.disabled).toBe(false);
+    expect(blockedBtn.disabled).toBe(true);
+  });
 });

@@ -113,6 +113,8 @@ function describeLastVisited(last: LastVisitedState): { badge: string; title: st
 
 interface DashboardProps {
   progress: UserProgress;
+  trainingHub?: React.ReactNode;
+  dailyPlan?: React.ReactNode;
   lastVisited?: LastVisitedState | null;
   onResumeLastVisited?: () => void;
   hasRollback?: boolean;
@@ -127,6 +129,8 @@ interface DashboardProps {
 
 export const Dashboard: React.FC<DashboardProps> = ({
   progress,
+  trainingHub,
+  dailyPlan,
   lastVisited,
   onResumeLastVisited,
   hasRollback = false,
@@ -262,9 +266,6 @@ export const Dashboard: React.FC<DashboardProps> = ({
           </p>
         </div>
         <div className="flex-row flex-wrap">
-          <button type="button" className="btn btn-primary" onClick={() => onNavigate('studio')}>
-            <CircuitBoard size={16}/>高级硬件研发训练
-          </button>
           {canResume && onResumeLastVisited && (
             <button
               type="button"
@@ -284,58 +285,99 @@ export const Dashboard: React.FC<DashboardProps> = ({
             <BookOpen size={15} />
             <span>{course.next ? '推荐下一课' : '主线已完成 · 复盘'} {nextLesson.code}</span>
           </button>
-          <button type="button" className="btn" onClick={() => onNavigate('labs')}>
-            <ClipboardCheck size={15} className="text-green" />
-            <span>独立工程实训 · {LABS.length} 关</span>
-          </button>
-          {onOpenLab && (
-            <>
-              <button type="button" className="btn" onClick={() => onOpenLab('part-sys02', 'R3')}>
-                <CircuitBoard size={15} className="text-accent" />一颗器件吃透 · {PART_EXPERIMENTS.reduce((sum,t)=>sum+t.parts.length,0)} 颗
-              </button>
-              <button type="button" className="btn" onClick={() => onOpenLab('compare-gate')}>
-                <CircuitBoard size={15} className="text-accent" />同症状排故 · 4 组
-              </button>
-              <button type="button" className="btn" onClick={() => onOpenLab('part-sys02')}>
-                <CircuitBoard size={15} className="text-accent" />
-                <span>逐件拆改实验 · {PART_EXPERIMENTS.length} 组</span>
-              </button>
-              <button type="button" className="btn" onClick={() => onOpenLab('sheet-ldo')}>
-                <BookOpen size={15} className="text-green" />
-                <span>原厂手册查表 · 4 组</span>
-              </button>
-              <button type="button" className="btn" onClick={() => onOpenLab('exam-led')}>
-                <Award size={15} className="text-amber" />
-                <span>独立设计闭卷考 · 3 场</span>
-              </button>
-            </>
-          )}
-          <button type="button" className="btn" onClick={() => onNavigate('circuits')}>
-            <CircuitBoard size={15} />
-            <span>{CIRCUIT_BLOCKS.length} 套核心电路大全</span>
-          </button>
-          <button type="button" className="btn" onClick={() => onNavigate('composite')}>
-            <GitBranch size={15} className="text-green" />
-            <span>进阶整图与设计 ({COMPOSITE_CIRCUITS.length})</span>
-          </button>
-          <button type="button" className="btn" onClick={() => onNavigate('senior')}>
-            <Award size={15} className="text-amber" />
-            <span>高级专题与整改 ({SENIOR_TOPICS.length})</span>
-          </button>
-          <button type="button" className="btn" onClick={() => onNavigate('simulations')}>
-            <Activity size={15} className="text-accent" />
-            <span>交互式电路仿真 · {SIMULATIONS.length} 套</span>
-          </button>
-          <button type="button" className="btn" onClick={() => onNavigate('calculators')}>
-            <Calculator size={15} />
-            <span>硬件计算器</span>
-          </button>
-          <button type="button" className="btn" onClick={() => onNavigate('automation')}>
-            <ShieldAlert size={15} className="text-accent" />
-            <span>硬件自动化工坊</span>
+          <button type="button" className="btn" onClick={() => onNavigate('studio')}>
+            <CircuitBoard size={16} className="text-accent" />
+            <span>高级硬件研发训练</span>
           </button>
         </div>
       </div>
+
+      {/* Primary Interactive Training Hub (Path70: 24-Week / 50 Sweeps / Math / 100 Faults / Review / Profile) */}
+      {trainingHub}
+
+      {/* Focused Daily Study Plan */}
+      {dailyPlan}
+
+      {/* Secondary Quick Shortcuts (Neatly grouped & collapsible to keep homepage calm) */}
+      <details className="dash-shortcuts">
+        <summary>
+          <span>更多专项快捷入口</span>
+          <span className="dash-shortcuts-meta">
+            实训工坊 · {CIRCUIT_BLOCKS.length} 套核心电路 · {SIMULATIONS.length} 套仿真 · 自动化与工具（点击展开）
+          </span>
+        </summary>
+        <div className="dash-shortcuts-grid">
+          <div className="dash-shortcut-group">
+            <span className="dash-shortcut-label">独立实训与闭卷考</span>
+            <div className="dash-shortcut-btns">
+              <button type="button" className="btn btn-sm" onClick={() => onNavigate('labs')}>
+                <ClipboardCheck size={14} className="text-green" />
+                <span>独立工程实训 · {LABS.length} 关</span>
+              </button>
+              {onOpenLab && (
+                <>
+                  <button type="button" className="btn btn-sm" onClick={() => onOpenLab('part-sys02', 'R3')}>
+                    <CircuitBoard size={14} className="text-accent" />
+                    <span>一颗器件吃透 · {PART_EXPERIMENTS.reduce((sum, t) => sum + t.parts.length, 0)} 颗</span>
+                  </button>
+                  <button type="button" className="btn btn-sm" onClick={() => onOpenLab('compare-gate')}>
+                    <CircuitBoard size={14} className="text-accent" />
+                    <span>同症状排故 · 4 组</span>
+                  </button>
+                  <button type="button" className="btn btn-sm" onClick={() => onOpenLab('part-sys02')}>
+                    <CircuitBoard size={14} className="text-accent" />
+                    <span>逐件拆改实验 · {PART_EXPERIMENTS.length} 组</span>
+                  </button>
+                  <button type="button" className="btn btn-sm" onClick={() => onOpenLab('sheet-ldo')}>
+                    <BookOpen size={14} className="text-green" />
+                    <span>原厂手册查表 · 4 组</span>
+                  </button>
+                  <button type="button" className="btn btn-sm" onClick={() => onOpenLab('exam-led')}>
+                    <Award size={14} className="text-amber" />
+                    <span>独立设计闭卷考 · 3 场</span>
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+
+          <div className="dash-shortcut-group">
+            <span className="dash-shortcut-label">电路库与高级专题</span>
+            <div className="dash-shortcut-btns">
+              <button type="button" className="btn btn-sm" onClick={() => onNavigate('circuits')}>
+                <CircuitBoard size={14} />
+                <span>{CIRCUIT_BLOCKS.length} 套核心电路大全</span>
+              </button>
+              <button type="button" className="btn btn-sm" onClick={() => onNavigate('composite')}>
+                <GitBranch size={14} className="text-green" />
+                <span>进阶整图与设计 ({COMPOSITE_CIRCUITS.length})</span>
+              </button>
+              <button type="button" className="btn btn-sm" onClick={() => onNavigate('senior')}>
+                <Award size={14} className="text-amber" />
+                <span>高级专题与整改 ({SENIOR_TOPICS.length})</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="dash-shortcut-group">
+            <span className="dash-shortcut-label">仿真、计算与自动化</span>
+            <div className="dash-shortcut-btns">
+              <button type="button" className="btn btn-sm" onClick={() => onNavigate('simulations')}>
+                <Activity size={14} className="text-accent" />
+                <span>交互式电路仿真 · {SIMULATIONS.length} 套</span>
+              </button>
+              <button type="button" className="btn btn-sm" onClick={() => onNavigate('calculators')}>
+                <Calculator size={14} />
+                <span>硬件计算器</span>
+              </button>
+              <button type="button" className="btn btn-sm" onClick={() => onNavigate('automation')}>
+                <ShieldAlert size={14} className="text-accent" />
+                <span>硬件自动化工坊</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </details>
 
       {/* Current Tasks: Resume + Recommended Next Lesson + Active Project (shown before KPI stats) */}
       <div className="stack-md" data-testid="dashboard-primary-tasks">

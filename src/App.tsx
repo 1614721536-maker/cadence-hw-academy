@@ -724,29 +724,55 @@ export const App: React.FC = () => {
           )}
 
           {activeSection === 'dashboard' && (
-            <>
-            <Path70 progress={progress} save={saveStudy} go={handleNavigate}
-              faults={rows=><Fault100 record={rows} save={(next:string[])=>updateProgress(prev=>({
-                ...prev,labResponses:{...prev.labResponses,...caseChunks(next)}
-              }))}/>}
-              read={id=>{setLaunch({id,mode:'read'});handleOpenCircuitBlock(id)}}
-              project={id=>handleOpenProject(id)} system={handleOpenCompositeCircuit} lesson={handleOpenLessonFromDashboard}/>
-            <DailyStudy progress={progress} save={saveStudy}
-              start={target=>{setLaunch(target);handleOpenCircuitBlock(target.id);}}
-              review={id=>{
-                const target = reviewTarget(id ?? '');
-                if (target?.kind==='quiz') handleOpenQuizQuestion(target.id);
-                else if (target?.kind==='part') handleOpenLab(target.id,target.ref);
-                else {
-                  const tab = target?.kind ?? 'profile';
-                  const rev = tab==='defense' || tab==='design'?'B':studioView[1] ?? 'A';
-                  const scene = target && 'index' in target ? target.index : 0;
-                  saveStudio('view',[tab,rev,String(scene)]);
-                  handleNavigate('studio');
-                }
-              }}/>
             <Dashboard
               progress={progress}
+              trainingHub={
+                <Path70
+                  progress={progress}
+                  save={saveStudy}
+                  go={handleNavigate}
+                  faults={(rows) => (
+                    <Fault100
+                      record={rows}
+                      save={(next: string[]) =>
+                        updateProgress((prev) => ({
+                          ...prev,
+                          labResponses: { ...prev.labResponses, ...caseChunks(next) },
+                        }))
+                      }
+                    />
+                  )}
+                  read={(id) => {
+                    setLaunch({ id, mode: 'read' });
+                    handleOpenCircuitBlock(id);
+                  }}
+                  project={(id) => handleOpenProject(id)}
+                  system={handleOpenCompositeCircuit}
+                  lesson={handleOpenLessonFromDashboard}
+                />
+              }
+              dailyPlan={
+                <DailyStudy
+                  progress={progress}
+                  save={saveStudy}
+                  start={(target) => {
+                    setLaunch(target);
+                    handleOpenCircuitBlock(target.id);
+                  }}
+                  review={(id) => {
+                    const target = reviewTarget(id ?? '');
+                    if (target?.kind === 'quiz') handleOpenQuizQuestion(target.id);
+                    else if (target?.kind === 'part') handleOpenLab(target.id, target.ref);
+                    else {
+                      const tab = target?.kind ?? 'profile';
+                      const rev = tab === 'defense' || tab === 'design' ? 'B' : studioView[1] ?? 'A';
+                      const scene = target && 'index' in target ? target.index : 0;
+                      saveStudio('view', [tab, rev, String(scene)]);
+                      handleNavigate('studio');
+                    }
+                  }}
+                />
+              }
               lastVisited={lastVisited}
               onResumeLastVisited={handleResumeLastVisited}
               hasRollback={rollbackSnapshot !== null}
@@ -758,7 +784,6 @@ export const App: React.FC = () => {
               onImportProgress={handleImportProgress}
               onResetProgress={handleResetProgress}
             />
-            </>
           )}
 
           {activeSection === 'curriculum' && (

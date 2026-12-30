@@ -285,7 +285,7 @@ const POWER_CASES: RawCase[] = [
         condition: '恢复 R_top 支路并确认保护和下游无损坏后，空载与 3A 满载分别测 V_FB 与 VOUT',
         question: '整改后哪组边界复测读数才能支持直流设定值恢复正常？',
         options: [
-          `断电 FB-GND≈10.0kΩ；上电空载与 3A 满载时 V_FB 均锁定 0.80V±1%，VOUT≈${fmt(vNom, 2)}V，TVS 室温无发热`,
+          `断电 VOUT-FB≈52.3kΩ、FB-GND≈10.0kΩ；上电空载与 3A 满载时 V_FB 均锁定 0.80V±1%，VOUT≈${fmt(vNom, 2)}V，TVS 室温无发热`,
           '空载输出降到 6.2V、TVS 不再冒烟即可出货',
           '只要上电后 SW 有方波输出，不用管 V_FB 是否等于 0.80V',
           '空载 5.0V 但满载跌到 3.8V 属于正常线损现象',
@@ -5667,7 +5667,7 @@ const ADC_CASES: RawCase[] = [
           mode: '上电',
           instrument: '串口日志',
           reading: '10kSPS 时完全精准无掉码',
-          evidence: '佐证 1kΩ×100pF 的 100ns 回充常数只卡死高速 200ns 窗口。',
+          evidence: '佐证 1kΩ×(100+10)pF 的 110ns 回充常数只卡死高速 200ns 窗口。',
           discriminating: false,
         },
       ],

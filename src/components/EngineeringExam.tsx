@@ -24,12 +24,12 @@ export function EngineeringExam({records,save}:{records:Record<string,string[]>;
  const x=+(start*(1+((seed*5+4)%9-4)*.1)).toPrecision(6);
  const y=calc(x);
  function clear(){grade('');type('')}
- return <div className="inside70"><div className="row70 between70"><b>工程计算 · {area}</b><span>通过 {problems.filter((_,i)=>records['calc70-'+i]?.[1]==='ok').length} / {problems.length}</span></div>
+ return <div className="inside70"><div className="row70 between70"><b>工程计算 · {area}</b><div className="row70">{r[1]==='ok'&&<span className="badge70 ok70">本题已通过</span>}<span className="minor70">通过 {problems.filter((_,i)=>records['calc70-'+i]?.[1]==='ok').length} / {problems.length}</span></div></div>
  <select aria-label="工程计算题目" value={idx} onChange={e=>{set(+e.target.value);clear()}}>{problems.map(([a,t],i)=><option key={t} value={i}>{a} · {t}{records['calc70-'+i]?.[1]==='ok'?' ✓':''}</option>)}</select>
  <h3>{title}</h3><p>{cond}</p><div className="box70"><b>{label} = {x}</b>
  <div className="row70"><input disabled={r[1]==='retry'||!!mark} value={draft} maxLength={32} aria-label="我的计算" placeholder={'请填写数值 · '+unit} onChange={e=>{type(e.target.value);grade('')}}/>{unit}
- <button disabled={!draft.trim()||!!mark||r[1]==='retry'} onClick={()=>{const ok=matches(draft,y);const state=ok?'ok':'retry';grade(state);save(key,[String(seed),state])}}>核对</button>
+ <button disabled={!draft.trim()||!!mark||r[1]==='retry'} onClick={()=>{const ok=matches(draft,y);const state=ok?'ok':'retry';grade(state);save(key,[String(seed),ok||r[1]==='ok'?'ok':'retry'])}}>核对</button>
  <button onClick={()=>{save(key,[String((seed+1)%9),r[1]==='ok'?'ok':'']);clear()}}>换参数</button></div>
- {(mark||r[1]==='retry')&&<div role="status"><b>{mark==='ok'?'吻合（舍入 1%）':'待纠错，请点「换参数」重新独立计算'} · {showNum(y)} {unit}</b><p>{derive}</p><p>{why}</p></div>}</div>
+ {(mark||r[1]==='retry')&&<div role="status"><b>{mark==='ok'?'吻合（舍入 1%）':'待纠错，请点「换参数」重新独立计算'}{mark==='retry'&&r[1]==='ok'?'（已保留历史通过记录）':''} · {showNum(y)} {unit}</b><p>{derive}</p><p>{why}</p></div>}</div>
  <details key={idx}><summary>推导提示与复核方向</summary>{derive}<br/>{why}</details></div>
 }

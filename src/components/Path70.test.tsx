@@ -68,8 +68,11 @@ it('requires work and evidence, rejects a wrong answer and advances after correc
  input('textarea','第六天算得 N 点 3 V');
  press(q[2]);press('提交本周');expect(el.textContent).toContain('待复习');
  press(q[1]);press('提交本周');expect(el.textContent).toContain('周测达标 1 / 24');
+ // v71 regression: editing notes after passing must NOT wipe passed status
+ input('textarea','第六天算得 N 点 3 V，补充复核完成');
+ expect(el.textContent).toContain('周测达标 1 / 24');
  press('继续未完成');expect(el.textContent).toContain(pathWeeks[1].title);
- input('select','0');expect(el.querySelector('textarea')?.value).toContain('3 V');
+ input('select','0');expect(el.querySelector('textarea')?.value).toContain('补充复核完成');
 });
 it('matches every nominal reference and has a finite sweep and twelve answers per part',()=>{
  expect(CIRCUIT_BLOCKS).toHaveLength(50);
@@ -98,6 +101,11 @@ it('grades all engineering areas and requires a new problem after revealing a fa
  render(<Site/>);press('计算闯关');input('input','0');press('核对');
  expect(el.querySelector('input')?.disabled).toBe(true);press('换参数');
  input('input',showNum(problems[0][5](6)));press('核对');expect(el.textContent).toContain('通过 1 / 12');
+ expect(el.textContent).toContain('本题已通过');
+ // v71 regression: retrying a passed problem with a wrong answer keeps prior pass record
+ press('换参数');input('input','0');press('核对');
+ expect(el.textContent).toContain('通过 1 / 12');
+ expect(el.textContent).toContain('已保留历史通过记录');
 });
 it('responds to faults and shows live curves without leaking the solution in practice',()=>{
  expect(switchState(0,true,1000).current).toBeCloseTo(.0014,6);
@@ -110,6 +118,9 @@ it('responds to faults and shows live curves without leaking the solution in pra
  press('切回独立');expect(el.querySelector('[role=status]')).toBeNull();
  input('select[aria-label=选取推演电路]','ldo-basic');
  input('.hw70 > .hw70:not(details) input[type=range]','150');expect(el.textContent).toContain('无法保证输出');
+ // v71 regression: adc-conditioning exceeding 3.3V triggers physical over-range alert
+ input('select[aria-label=选取推演电路]','adc-conditioning');
+ input('.hw70 > .hw70:not(details) input[type=range]','150');expect(el.textContent).toContain('超量程警示');
 });
 it('pins and clears simulation comparisons',()=>{
  const model=SIMULATIONS[0],f=vi.fn();

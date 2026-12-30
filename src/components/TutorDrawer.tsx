@@ -19,7 +19,7 @@ import {
 } from 'lucide-react';
 import {
   AI_PROVIDER_PRESETS,
-  modeGuide, changeService, approvedPreset,
+  modeGuide, changeService, approvedPreset, isFreeOnlyPresetId,
   answerOfflineQuestion,
   askRemoteTutor,
   askRemoteTutorDetailed,
@@ -765,11 +765,18 @@ export const TutorDrawer: React.FC<TutorDrawerProps> = ({
                     <div className="flex-row flex-wrap" style={{ gap: '6px' }}>
                       {AI_PROVIDER_PRESETS.map((preset) => {
                         const isSelected = activePreset?.id === preset.id;
+                        const blockedByFreeOnly = Boolean(config.freeOnly) && !isFreeOnlyPresetId(preset.id);
                         return (
                           <button
                             key={preset.id}
                             type="button"
                             className={`btn btn-sm ${isSelected ? 'btn-primary' : ''}`}
+                            disabled={blockedByFreeOnly}
+                            title={
+                              blockedByFreeOnly
+                                ? '已开启费用保护：仅开放智谱 Flash 与硅基千问预设（防止误切换清空当前密钥）'
+                                : preset.label
+                            }
                             onClick={() =>
                               updateConfig({
                                 ...config,

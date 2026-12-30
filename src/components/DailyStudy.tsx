@@ -88,7 +88,6 @@ export function DailyStudy({
           ))}
         </div>
       </div>
-      <TutorAcceptance />
 
       <div className="study-actions">
         <select
@@ -168,6 +167,9 @@ export function DailyStudy({
         </div>
       )}
       {!next && <strong>今日计划完成。下次优先复习错过的器件，掌握状态仍由你单独确认。</strong>}
+      <div className="daily-dev-footer">
+        <TutorAcceptance />
+      </div>
     </section>
   );
 }

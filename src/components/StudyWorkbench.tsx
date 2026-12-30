@@ -465,8 +465,6 @@ export function StudyWorkbench({
                   </span>
                 )}
               </div>
-              <PartQuestions key={part} block={block} part={part}/>
-              <details className="hw70"><summary>本电路 · 改参数算读数</summary><SweepLab key={id} id={id}/></details>
               <p>{parts[part].nodes}</p>
               <p>{parts[part].states}</p>
               <details>
@@ -475,6 +473,11 @@ export function StudyWorkbench({
                 <p>{parts[part].faults}</p>
                 <p>{parts[part].verify}</p>
               </details>
+              <div className="study-deep-panel">
+                <span className="study-deep-title">深度自测与改参推演（选做）</span>
+                <PartQuestions key={part} block={block} part={part}/>
+                <details className="hw70"><summary>本电路 · 改参数算读数</summary><SweepLab key={id} id={id}/></details>
+              </div>
               <button
                 type="button"
                 className="btn btn-sm"

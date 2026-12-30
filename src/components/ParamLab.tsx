@@ -53,6 +53,7 @@ export function SweepLab({id}:{id:CircuitBlockId}){
   const low=Math.min(...ys),high=Math.max(...ys);
   const X=(p:number)=>25+(p-50)*3.5;
   const Y=(v:number)=>high===low?63:108-(v-low)*90/(high-low);
+  const adcOver=id==='adc-conditioning'&&y>3.3;
   function change(p:number){setPercent(p);setAnswer('');show(false)}
   return <div className="hw70">
     <strong>{b.title} · 单参数推演</strong>
@@ -62,7 +63,8 @@ export function SweepLab({id}:{id:CircuitBlockId}){
     <div className="row70"><button onClick={()=>change(100)}>回到原值</button>
       <button onClick={()=>change(50+(percent-50+17)%(id==='ldo-basic'?63:101))}>换一组参数</button><button aria-pressed={live} onClick={()=>{setLive(!live);show(false);setAnswer('')}}>{live?'切回独立计算':'实时看曲线'}</button></div>
     <p>{s.why}</p>
-    {!valid(percent)?<p role="alert">已超出按 1.3 V 压差预算的稳压范围。无法保证输出，请降低设定值。</p>:<>
+    {!valid(percent)?<p role="alert" className="alert70">已超出按 1.3 V 压差预算的稳压范围。无法保证输出，请降低设定值。</p>:<>
+    {adcOver&&<p role="alert" className="alert70">超量程警示：当前空载分压 {showNum(y)} V 已超过 3.3 V ADC 轨{y>3.6?'及典型 3.6 V 绝对耐压上限':''}，实际芯片会导通片内保护二极管钳位并可能串扰相邻通道；请减小下臂或加前端限幅。</p>}
     {!live&&<div className="row70"><input aria-label="计算结果" placeholder={'填数字，单位 '+b.unit} value={answer} maxLength={30} onChange={e=>{setAnswer(e.target.value);show(false)}}/>
     <button onClick={()=>show(true)}>{answer.trim()?'校验计算':'查看推导'}</button></div>}
     {(live||revealed)&&<div className="box70" role="status">
@@ -71,8 +73,9 @@ export function SweepLab({id}:{id:CircuitBlockId}){
       <svg viewBox="0 0 400 130" role="img" aria-label="横轴为参数相对原值，纵轴为计算读数">
         <path d="M25 8V112H380" stroke="var(--muted)" fill="none"/>
         <path d="M200 8V112" stroke="var(--muted)" strokeDasharray="4 4"/>
+        {id==='adc-conditioning'&&high>3.3&&low<3.3&&<><line x1="25" y1={Y(3.3)} x2="380" y2={Y(3.3)} stroke="var(--red)" strokeDasharray="4 3"/><text x="376" y={Math.max(16,Y(3.3)-4)} fill="var(--red)" textAnchor="end" fontSize="10">3.3 V 上限</text></>}
         <polyline fill="none" stroke="var(--accent)" strokeWidth="2.5" points={samples.map((p,i)=>X(p)+','+Y(ys[i])).join(' ')}/>
-        <circle cx={X(percent)} cy={Y(y)} r="5" fill="var(--amber)"/>
+        <circle cx={X(percent)} cy={Y(y)} r="5" fill={adcOver?'var(--red)':'var(--amber)'}/>
         {[50,100,150].map(n=><text x={X(n)} y="127" fill="var(--text)" textAnchor="middle" fontSize="11" key={n}>{n}%</text>)}
       </svg>
       <small>参数扫描 · 纵轴 {showNum(low)} 至 {showNum(high)} {b.unit}。虚线为原值，圆点为当前值。仅用于离线计算。</small>

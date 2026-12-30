@@ -895,6 +895,11 @@
     flex-basis: 100%;
   }
 
+  .f100-search-input {
+    font-size: 16px;
+    padding-left: 34px;
+  }
+
   .f100-btn {
     min-height: 42px;
   }

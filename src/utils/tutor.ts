@@ -291,9 +291,13 @@ export const modeGuide=[
   ['设计评审','分别审查连接、最坏情况、选型降额、可靠性、成本及换料影响。保留正确部分，每条整改说明证据和复验条件。'],
   ['技术面试','按硬件研发岗位一轮只出一道题，等学生独立回答再评价依据和缺口，并用一个改变的条件追问。']
 ];
+export const FREE_ONLY_PRESET_IDS = ['qwen3-free', 'glm-flash', 'siliconflow-free'] as const;
+export function isFreeOnlyPresetId(id: string): boolean {
+  return (FREE_ONLY_PRESET_IDS as readonly string[]).includes(id);
+}
 export function approvedPreset(c:TutorConfig){
   return !c.webSearch && AI_PROVIDER_PRESETS.some(p=>
-    ['qwen3-free','glm-flash','siliconflow-free'].includes(p.id) &&
+    isFreeOnlyPresetId(p.id) &&
     p.provider===c.provider && p.model===c.model && p.baseUrl===c.baseUrl);
 }
 export function changeService(cfg:TutorConfig,next:Partial<TutorConfig>):TutorConfig{
