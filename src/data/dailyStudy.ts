@@ -56,6 +56,8 @@ export interface SimProgressState {
   status: StudyAttemptStatus;
   /** Value at which a wrong prediction occurred, requiring a DIFFERENT value on retest. */
   failedValue?: number;
+  failedIncrease?: boolean;
+  metricIndex?: number;
   failedParam?: string;
   failedModel?: string;
   failedMetric?: string;
@@ -74,6 +76,7 @@ export interface BenchProgressState {
 export interface CircuitStudyState {
   read?: ReadProgressState;
   coach?: CoachProgressState;
+  otherCoaches?: CoachProgressState[];
   sim?: SimProgressState;
   bench?: BenchProgressState;
 }
@@ -115,6 +118,9 @@ export function parseStudyState(record: string[] = []): CircuitStudyState {
     } else if (kind === 'coach') {
       const p = safeJsonParse<{ p?: string; q?: number[]; v?: number; m?: number[]; st?: StudyAttemptStatus }>(json);
       if (p && typeof p.p === 'string' && Array.isArray(p.q)) {
+        if (out.coach && out.coach.part !== p.p) {
+          out.otherCoaches = [...(out.otherCoaches ?? []),out.coach];
+        }
         out.coach = {
           part: p.p,
           queue: p.q.filter((n) => typeof n === 'number' && Number.isInteger(n) && n >= 0 && n < rounds.length),
@@ -130,6 +136,8 @@ export function parseStudyState(record: string[] = []): CircuitStudyState {
         p?: string;
         m?: string;
         k?: string;
+        inc?: boolean;
+        mi?: number;
         pm?: 'example' | 'textbook';
         v?: SimulationValues;
         st?: StudyAttemptStatus;
@@ -155,6 +163,8 @@ export function parseStudyState(record: string[] = []): CircuitStudyState {
           model: p.m,
           param: typeof p.k === 'string' ? p.k : '',
           presetMode: p.pm === 'textbook' ? 'textbook' : 'example',
+          failedIncrease: typeof p.inc === 'boolean' ? p.inc : undefined,
+          metricIndex: typeof p.mi === 'number' && Number.isInteger(p.mi) && p.mi >= 0 ? p.mi : undefined,
           values: cleanVals,
           status: p.st === 'attempted' || p.st === 'needs_correction' || p.st === 'passed' ? p.st : 'idle',
           ...(typeof p.fv === 'number' && Number.isFinite(p.fv) ? { failedValue: p.fv } : {}),
@@ -167,6 +177,11 @@ export function parseStudyState(record: string[] = []): CircuitStudyState {
           ...(typeof p.fn === 'string' ? { failedNewVal: p.fn } : {}),
           ...(typeof p.cs === 'boolean' ? { causeSolved: p.cs } : {}),
         };
+      }
+    } else if (kind === 'sim-values' && out.sim) {
+      const extra = safeJsonParse<SimulationValues>(json);
+      if (extra) for (const [key,value] of Object.entries(extra)) {
+        if (Number.isFinite(value)) out.sim.values[key] = value;
       }
     } else if (kind === 'bench') {
       const p = safeJsonParse<{ p?: string; st?: StudyAttemptStatus }>(json);
@@ -196,13 +211,15 @@ export function serializeStudyState(state: CircuitStudyState): string[] {
     });
     if (r) rows.push(r);
   }
-  if (state.coach) {
+  // Earlier rows are paused drills. The last row is the active one (v62 compatible).
+  for (const drill of [...(state.otherCoaches ?? []),state.coach]) {
+    if (!drill) continue;
     const r = encodeBoundedState('coach', {
-      p: state.coach.part.slice(0, 32),
-      q: state.coach.queue,
-      v: state.coach.variation,
-      m: state.coach.missed,
-      st: state.coach.status,
+      p: drill.part.slice(0, 64),
+      q: drill.queue,
+      v: drill.variation,
+      m: drill.missed,
+      st: drill.status,
     });
     if (r) rows.push(r);
   }
@@ -218,8 +235,10 @@ export function serializeStudyState(state: CircuitStudyState): string[] {
       pm: state.sim.presetMode,
       v: compactVals,
       st: state.sim.status,
+      mi: state.sim.metricIndex,
     };
     if (state.sim.status === 'needs_correction') {
+      basePayload.inc = state.sim.failedIncrease;
       if (state.sim.failedValue !== undefined) basePayload.fv = state.sim.failedValue;
       if (state.sim.failedParam) basePayload.fp = state.sim.failedParam.slice(0, 20);
       if (state.sim.failedModel) basePayload.fm = state.sim.failedModel.slice(0, 24);
@@ -230,15 +249,18 @@ export function serializeStudyState(state: CircuitStudyState): string[] {
       if (state.sim.failedNewVal) basePayload.fn = state.sim.failedNewVal.slice(0, 24);
       if (state.sim.causeSolved !== undefined) basePayload.cs = state.sim.causeSolved;
     }
-    let encoded = encodeBoundedState('sim', basePayload);
-    if (!encoded) {
-      // Fallback: keep only the active parameter value if a model has many parameters
-      const slimVals = state.sim.param && state.sim.values[state.sim.param] !== undefined
-        ? { [state.sim.param]: compactVals[state.sim.param] }
-        : {};
-      encoded = encodeBoundedState('sim', { ...basePayload, v: slimVals });
-    }
+    const encoded = encodeBoundedState('sim', basePayload);
     if (encoded) rows.push(encoded);
+    else {
+      // Split detailed corrections from their operating point within the backup's per-row limit.
+      const header = encodeBoundedState('sim', { ...basePayload, v: {} });
+      if (header) rows.push(header);
+      const entries = Object.entries(compactVals);
+      for (let i = 0; i < entries.length; i += 8) {
+        const values = encodeBoundedState('sim-values', Object.fromEntries(entries.slice(i, i+8)));
+        if (values) rows.push(values);
+      }
+    }
   }
   if (state.bench) {
     const r = encodeBoundedState('bench', {
@@ -257,10 +279,13 @@ export function buildCircuitRecord(
   benchNotes?: string[]
 ): string[] {
   const head = Array.from({ length: 10 }, (_, i) => (fields[i] ?? prevRecord[i] ?? '').slice(0, 400));
-  const mergedState: CircuitStudyState = {
-    ...parseStudyState(prevRecord),
-    ...(statePatch ?? {}),
-  };
+  const prev = parseStudyState(prevRecord);
+  const mergedState: CircuitStudyState = {...prev,...statePatch};
+  if (statePatch?.coach) {
+    mergedState.otherCoaches = [...(prev.otherCoaches ?? []),prev.coach].filter(
+      (c):c is CoachProgressState=>!!c && !!c.queue.length && c.part!==statePatch.coach?.part
+    );
+  }
   const stateRows = serializeStudyState(mergedState);
   const notes = (benchNotes ?? savedBenchNotes(prevRecord)).map((n) => n.slice(0, 400));
   return [...head, ...stateRows, ...notes].slice(0, 40);
@@ -307,7 +332,7 @@ export function dailyStudy(progress: UserProgress, due: number, weak: boolean, t
   const [savedBudget, date, pinned, reviewed, reviewType, skippedRaw] = records[planKey] ?? [];
   const minutes = budgets.includes(Number(savedBudget)) ? Number(savedBudget) : 120;
   const ordered = Array.from(new Set([...intro, ...CIRCUIT_BLOCKS.map((b) => b.id)]));
-  const skipped = (skippedRaw ?? '')
+  const skipped = (date === today ? records[planKey]?.slice(5).join(',') ?? skippedRaw ?? '' : '')
     .split(',')
     .map((s) => s.trim())
     .filter((s): s is CircuitBlockId => ordered.includes(s as CircuitBlockId));
@@ -315,7 +340,7 @@ export function dailyStudy(progress: UserProgress, due: number, weak: boolean, t
   const log = (id: CircuitBlockId) => records[recordKey(id)] ?? [];
 
   const retry = ordered.find((id) => !skippedSet.has(id) && circuitNeedsCorrection(log(id)));
-  const current = ordered.find((id) => log(id).slice(0, 4).includes(today));
+  const current = ordered.find((id) => !skippedSet.has(id) && log(id).slice(0, 4).includes(today));
   const carryover = ordered.find(
     (id) =>
       !skippedSet.has(id) &&
@@ -374,6 +399,7 @@ export function dailyStudy(progress: UserProgress, due: number, weak: boolean, t
       } else if (key === 'read' && state.read && state.read.seen.length > 0) {
         status = 'attempted';
       }
+      if (status === 'passed') status = 'idle';
     }
     tasks.push({ key, minutes: unit * weight, done: doneToday, status });
   }
@@ -516,8 +542,8 @@ const TEXTBOOK_PROFILES: Record<string, TextbookProfile> = {
   },
   'pmos-reverse:pmos-highside': {
     aligned: true,
-    values: { vin: 24, vOutExt: 0, orientation: 1, driveMode: 0, rPull: 10, rDrive: 10, vZener: 10, cGs: 10, rLoad: 10 },
-    summary: '跟随课件工况（24V D进S出防反接、D1=10V 稳压钳位、R1=10kΩ，V_GS=−10 V）；负载受 5 Ω 步长取 10 Ω（2.4 A，接近课件 3 A 算例）。',
+    values: { vin: 24, vOutExt: 0, orientation: 1, driveMode: 0, rPull: 10, rDrive: 10, vZener: 10, cGs: 10, rLoad: 8 },
+    summary: '课件防反接算例采用 24 V 输入、8 Ω 负载，理想电流 3 A。D 进 S 出，稳压钳位 10 V，模型含导通压降。',
     excludedParts: 'F1 PPTC 保险丝、C1(47µF/50V) 输出储能电容与冷启浪涌电流。',
     assumptions: '定值 25 mΩ 示意沟道电导与 0.7 V 体二极管，不含真实 AOD4185 转移曲线与单脉冲 SOA。',
   },
@@ -579,8 +605,8 @@ const TEXTBOOK_PROFILES: Record<string, TextbookProfile> = {
   },
   'power-sequencing:power-seq': {
     aligned: true,
-    values: { vin: 12, v1Set: 1.0, v2Set: 1.8, v3Set: 3.3, tss: 2.0, rc1: 4.5, rc2: 4.5, pgTh: 92, tOff: 36, tauDis: 3, fault: 0 },
-    summary: '跟随课件三轨时序（1.0V→1.8V→3.3V；R1/C1、R2/C2 理论 τ=4.7 ms，按 0.5 ms 步长取 4.5 ms）。',
+    values: { vin: 12, v1Set: 1.0, v2Set: 1.8, v3Set: 3.3, tss: 2.0, rc1: 4.7, rc2: 4.7, pgTh: 92, tOff: 36, tauDis: 3, fault: 0 },
+    summary: '三轨依次建立 1.0 V、1.8 V、3.3 V。两级 RC 的时间常数均为 4.7 ms，实际达标间隔还取决于门槛和软启动时间。',
     excludedParts: '可选专用时序芯片（LM3880/TPS3808）与各轨真实板级去耦电容差异。',
     assumptions: '分段时域级联模型（EN 阈值 1.2 V、上拉 3.3 V、4% PGOOD 滞回），不替代芯片实测。',
   },
@@ -670,7 +696,14 @@ export function choices(id: CircuitBlockId, part: string, field: keyof PartDeepD
   const alternatives = Object.keys(parts).filter((k) => parts[k][field] !== answer);
   const shuffledAlts = deterministicShuffle(alternatives, `${id}|${part}|${field}|alt|${variation}`);
   const pickedAlts = shuffledAlts.slice(0, Math.min(2, shuffledAlts.length));
-  return deterministicShuffle([part, ...pickedAlts], `${id}|${part}|${field}|pos|${variation}`);
+  const options = deterministicShuffle([part, ...pickedAlts], [id,part,field,'pos',variation].join('|'));
+  // Alternate permutation parity for an identical set so two consecutive tests cannot be identical.
+  const order = Object.keys(parts);
+  const inversions = options.reduce((n,a,i)=>n+options.slice(i+1).filter(b=>order.indexOf(a)>order.indexOf(b)).length,0);
+  if (options.length>1 && (inversions + variation + hashSeed([id,part,field].join('|'))) % 2) {
+    [options[0],options[1]]=[options[1],options[0]];
+  }
+  return options;
 }
 
 const UNIT_SCALE: Record<string, number> = {
@@ -716,13 +749,10 @@ const UNIT_SCALE: Record<string, number> = {
   lsb: 1,
 };
 
-/** Extract the primary numeric reading from a simulation metric string, scaled to SI base units. */
+/** Grade one scalar only. Ranges, multiple readings and state labels need an explicit target. */
 export function parseMetricQuantity(valueText: string): number | null {
-  if (!valueText) return null;
-  const trimmed = valueText.trim();
-  // Take the right-most value if a transition string like "1.8 → 1.2 V" or range "0～5 V" appears
-  const segment = trimmed.includes('→') ? trimmed.split('→').pop()!.trim() : trimmed;
-  const m = segment.match(/([+-]?\d+(?:\.\d+)?)\s*(kV|mV|µV|uV|V|mA|µA|uA|A|ms|µs|us|ns|s|MHz|kHz|Hz|mΩ|kΩ|Ω|mF|µF|uF|nF|pF|F|mW|µW|uW|W|µJ|uJ|mJ|J|°C|%|LSB)?/i);
+  const trimmed = valueText.trim().replace(/μ/g,'µ').replace(/−/g,'-');
+  const m = trimmed.match(/^([+-]?\d+(?:\.\d+)?(?:e[+-]?\d+)?)\s*(kV|mV|µV|uV|V|mA|µA|uA|A|ms|µs|us|ns|s|MHz|kHz|Hz|MΩ|mΩ|kΩ|Ω|mF|µF|uF|nF|pF|F|mW|µW|uW|W|µJ|uJ|mJ|J|°C|%|LSB|次|×)?(?:pp|\/V|\/µs)?$/i);
   if (!m) return null;
   const num = Number(m[1]);
   if (!Number.isFinite(num)) return null;
@@ -763,10 +793,10 @@ export function inferPredictionDirection(text: string): PredictionDirection | nu
 }
 
 export function inferPredictionBand(text: string): PredictionBand | null {
-  const clean = text.trim();
-  if (!clean) return null;
-  if (/基本不变|几乎不变|保持不变|无变化/.test(clean)) return 'flat';
-  if (/翻倍|增加一倍|加倍|两倍|2倍|一半|减半|大幅|剧烈|数倍/.test(clean)) return 'large';
+  const effect = text.trim().split(/[,，。；;\n]|后|则|将|会/).filter(Boolean).pop() ?? '';
+  if (/基本不变|几乎不变|保持不变|无变化/.test(effect)) return 'flat';
+  if (/翻倍|增加一倍|加倍|两倍|2倍|大幅|剧烈|数倍/.test(effect)) return 'large';
+  if (/一半|减半/.test(effect)) return 'medium';
   return null;
 }
 
@@ -794,26 +824,18 @@ export function evaluatePrediction(args: {
   const textDir = inferPredictionDirection(args.estimate);
   const predictedDir: PredictionDirection | null = args.selectedDir || textDir;
 
-  // Catch explicit contradiction between dropdown direction and written text
-  if (args.selectedDir && textDir && args.selectedDir !== textDir) {
-    return {
-      verdict: 'needs_correction',
-      actualDir: null,
-      predictedDir: args.selectedDir,
-      relChangePct: null,
-      reason: `方向下拉选择为「${DIR_LABELS[args.selectedDir]}」，但文字写的是「${DIR_LABELS[textDir]}」，两者自相矛盾。请统一预测后再验证。`,
-    };
-  }
-
   const oldNum = parseMetricQuantity(args.oldValue);
   const newNum = parseMetricQuantity(args.newValue);
-
   if (oldNum !== null && newNum !== null) {
-    const denom = Math.max(Math.abs(oldNum), 1e-9);
+    const denom = Math.abs(oldNum);
     const diff = newNum - oldNum;
-    const relPct = (Math.abs(diff) / denom) * 100;
-    const actualDir: PredictionDirection =
-      relPct < 0.5 && Math.abs(diff) < 1e-5 ? 'flat' : diff > 0 ? 'up' : 'down';
+    const relPct = denom ? Number(((Math.abs(diff) / denom) * 100).toPrecision(10)) : (diff ? Infinity : 0);
+    const actualDir: PredictionDirection = relPct < 2 ? 'flat' : diff > 0 ? 'up' : 'down';
+    const magnitude = denom ? relPct.toFixed(2)+'%' : '起点为零，不比较百分比';
+    if (args.selectedDir && textDir && args.selectedDir !== textDir) {
+      return { verdict:'needs_correction', actualDir, predictedDir, relChangePct:relPct,
+        reason:'文字预测与所选方向冲突，请区分改变的参数与要预测的输出。' };
+    }
 
     if (!predictedDir) {
       return {
@@ -831,37 +853,15 @@ export function evaluatePrediction(args: {
         actualDir,
         predictedDir,
         relChangePct: relPct,
-        reason: `预测方向（${DIR_LABELS[predictedDir]}）与模型结果（${args.oldValue} → ${args.newValue}，实际${DIR_LABELS[actualDir]} ${relPct.toFixed(1)}%）不符！已记为「待纠错」，请先定位原因再换参数复测。`,
+        reason: `预测方向（${DIR_LABELS[predictedDir]}）与模型结果（${args.oldValue} → ${args.newValue}，实际${DIR_LABELS[actualDir]} ${magnitude}）不符！已记为「待纠错」，请先定位原因再换参数复测。`,
       };
     }
 
     const effectiveBand = args.selectedBand || inferPredictionBand(args.estimate);
-    if (effectiveBand === 'flat' && relPct > 15) {
-      return {
-        verdict: 'needs_correction',
-        actualDir,
-        predictedDir,
-        relChangePct: relPct,
-        reason: `预测为「几乎不变（<2%）」，但模型实际变化达 ${relPct.toFixed(1)}%（${args.oldValue} → ${args.newValue}）。请核对参数灵敏度并复测。`,
-      };
-    }
-    if (effectiveBand === 'small' && relPct > 45) {
-      return {
-        verdict: 'needs_correction',
-        actualDir,
-        predictedDir,
-        relChangePct: relPct,
-        reason: `预测幅度偏小（<15%），实际变化达 ${relPct.toFixed(1)}%（${args.oldValue} → ${args.newValue}）。请核对比例关系并换参复测。`,
-      };
-    }
-    if (effectiveBand === 'large' && relPct < 15 && actualDir !== 'flat') {
-      return {
-        verdict: 'needs_correction',
-        actualDir,
-        predictedDir,
-        relChangePct: relPct,
-        reason: `预测为大幅变化（>60% 或翻倍/减半），实际仅变化 ${relPct.toFixed(1)}%（${args.oldValue} → ${args.newValue}）。请核对关系并复测。`,
-      };
+    const band = relPct < 2 ? 'flat' : relPct < 15 ? 'small' : relPct <= 60 ? 'medium' : 'large';
+    if (effectiveBand && denom && effectiveBand !== band) {
+      return { verdict:'needs_correction', actualDir, predictedDir, relChangePct:relPct,
+        reason:'方向正确，但实际变化 '+magnitude+'，不在预测范围内。请用变化量的绝对值除以原值的绝对值复核。' };
     }
 
     return {
@@ -869,38 +869,13 @@ export function evaluatePrediction(args: {
       actualDir,
       predictedDir,
       relChangePct: relPct,
-      reason: `预测与模型一致：${args.oldValue} → ${args.newValue}（${DIR_LABELS[actualDir]} ${relPct.toFixed(1)}%），已记为「独立通过」。`,
+      reason: `预测与模型一致：${args.oldValue} → ${args.newValue}（${DIR_LABELS[actualDir]} ${magnitude}），已记为「独立通过」。`,
     };
   }
 
-  // Categorical / non-numeric metric (e.g. CCM -> DCM)
-  const clean = args.estimate.replace(/\s+/g, '');
-  const uniqueChars = new Set(clean).size;
-  if (clean.length < 4 || uniqueChars < 3 || /^[\d\W_]+$/.test(clean)) {
-    return {
-      verdict: 'needs_correction',
-      actualDir: null,
-      predictedDir,
-      relChangePct: null,
-      reason: '预测说明过于空泛或为无意义字符，请写清工作状态/指标的变化方向。',
-    };
-  }
-  const changed = args.oldValue !== args.newValue;
-  if (predictedDir === 'flat' && changed) {
-    return {
-      verdict: 'needs_correction',
-      actualDir: 'up',
-      predictedDir,
-      relChangePct: null,
-      reason: `预测为不变，但状态已由 ${args.oldValue} 变为 ${args.newValue}。请先分析原因并换参复测。`,
-    };
-  }
   return {
-    verdict: 'passed',
-    actualDir: null,
-    predictedDir,
-    relChangePct: null,
-    reason: `状态变化已对照记录（${args.oldValue} → ${args.newValue}）。`,
+    verdict:'needs_correction',actualDir:null,predictedDir,relChangePct:null,
+    reason:'该指标包含多项读数或工作状态，请换成单一数值指标进行定量复测。',
   };
 }
 
@@ -923,7 +898,7 @@ export function buildCorrectionQuestion(args: {
   const pVerb = paramIncreased ? '增大' : '减小';
   const mVerb = actualDir ? DIR_LABELS[actualDir] : '发生相反变化';
 
-  if (modelId === 'buck' && paramKey === 'L') {
+  if (modelId === 'buck' && paramKey === 'L' && /电感电流峰峰值/.test(metricLabel) && actualDir === (paramIncreased ? 'down' : 'up')) {
     const opts = deterministicShuffle(
       [
         {
@@ -951,7 +926,7 @@ export function buildCorrectionQuestion(args: {
     };
   }
 
-  if (modelId === 'buck' && paramKey === 'C') {
+  if (modelId === 'buck' && paramKey === 'C' && /电容纹波/.test(metricLabel) && actualDir === (paramIncreased ? 'down' : 'up')) {
     const opts = deterministicShuffle(
       [
         {
@@ -979,7 +954,7 @@ export function buildCorrectionQuestion(args: {
     };
   }
 
-  if (modelId === 'rc' && (paramKey === 'r' || paramKey === 'c')) {
+  if (modelId === 'rc' && /时间常数/.test(metricLabel) && actualDir === (paramIncreased ? 'up' : 'down') && (paramKey === 'r' || paramKey === 'c')) {
     const opts = deterministicShuffle(
       [
         {
@@ -1008,12 +983,10 @@ export function buildCorrectionQuestion(args: {
   }
 
   // Generic formula-grounded cause question for all other linked models
-  const relationSummary =
-    actualDir === 'flat'
-      ? `在该工况边界下「${paramLabel}」对「${metricLabel}」影响很小或受其他限值/钳位主导`
-      : (paramIncreased && actualDir === 'down') || (!paramIncreased && actualDir === 'up')
-        ? `在模型关系（${formulaHint || '当前物理方程'}）中，「${paramLabel}」与「${metricLabel}」呈反向/分母制约关系`
-        : `在模型关系（${formulaHint || '当前物理方程'}）中，「${paramLabel}」与「${metricLabel}」呈同向/分子推动关系`;
+  const relationSummary = actualDir === 'flat'
+    ? '本次变化低于 2%，应检查工作区、钳位及读数精度，不能直接认定参数无影响'
+    : '本次在其他条件不变时观察到两项'+(paramIncreased === (actualDir === 'up')?'同向':'反向')+'变化，换工作区后需要重新验证';
+  const check = formulaHint ? '可对照模型公式 '+formulaHint+'，核实适用条件。' : '';
 
   const opts = deterministicShuffle(
     [
@@ -1039,7 +1012,7 @@ export function buildCorrectionQuestion(args: {
   return {
     prompt: `纠错追问：结合模型依据，为什么 ${pVerb}「${paramLabel}」后「${metricLabel}」实际${mVerb}？`,
     options: opts,
-    explanation: `${relationSummary}；请对照下方公式与波形，换一组新参数重新独立预测并验证。`,
+    explanation: `${relationSummary}。${check}；请对照下方公式与波形，换一组新参数重新独立预测并验证。`,
   };
 }
 
@@ -1069,7 +1042,7 @@ export function validateBenchPlan(text: string): BenchPlanValidation {
   const lowEntropy =
     compact.length < 16 ||
     uniqueChars < 8 ||
-    /^[\d\W_]+$/.test(compact) ||
+    !/[\p{L}]/u.test(compact) ||
     /(.)\1{4,}/.test(compact);
 
   if (lowEntropy) {
@@ -1083,27 +1056,26 @@ export function validateBenchPlan(text: string): BenchPlanValidation {
 
   const condition =
     /(上电|断电|空载|带载|满载|轻载|限流|供电|输入|阶跃|常温|低温|高温|突发|静态|稳态|正接|反接|导通|关断|按压|释放|方波|开关|工作|负载|频|\d+(?:\.\d+)?\s*(?:V|A|mA|kHz|MHz|Ω|kΩ|°C))/.test(
-      clean
-    );
-  const hasRef = /(GND|PGND|AGND|参考地|参考点|地弹簧|黑笔|共地|参考|差分|两端|对地|以[^，。；;\n]{1,12}为参考|接[^，。；;\n]{0,6}地)/i.test(
-    clean
+    clean.split(/(?:预期|预计|应为|若|异常)/)[0]
   );
-  const hasProbe =
-    /(测|量|看|抓|探头|示波器|万用表|焊盘|引脚|节点|SW|VOUT|VIN|FB|EN|VGS|VDS|V_OUT|V_IN|OUT|IN|Pin|栅|源|漏|输出|输入|两端|纹波|压降|电压|电流|阻值)/i.test(
-      clean
-    );
+  const hasRef = /(GND|PGND|AGND|参考地|参考点|地弹簧|黑笔|共地|参考|差分|两端|对地|以[^，。；;\n]{1,12}为参考|接[^，。；;\n]{0,6}地)/i.test(
+    clean.replace(/测点与参考点[：:]/g, '')
+  );
+  const probeText = clean.match(/测点与参考点[：:]([^；;\n]*)/)?.[1] ?? clean;
+  const hasProbe = /焊盘|引脚|节点|SW|VOUT|VIN|FB|EN|VGS|VDS|V_OUT|V_IN|[RCQLUD]\d+|TP\w+|Pin|栅|源极|漏极|输出|两端|纹波|压降|测[^，。；;]{0,5}(电压|电流|阻值|输入)/i.test(probeText);
   const probeRef = hasRef && hasProbe;
 
-  const hasUnitValue =
-    /\d+(?:\.\d+)?\s*(?:V|mV|µV|uV|A|mA|µA|uA|Ω|kΩ|mΩ|ms|µs|us|ns|kHz|MHz|Hz|°C|%|LSB|W|mW|pF|nF|µF)/i.test(clean);
-  const hasRangeOrWave = /(预计|预期|应为|约|左右|范围|±|~|～|≤|≥|<|>|小于|大于|高于|低于|方波|纹波|台阶|高阻|导通|归零)/.test(
-    clean
-  );
-  const expected = hasUnitValue || (hasRangeOrWave && /\d/.test(clean));
-
-  const troubleshoot =
-    /(若|如果|偏离|异常|超差|不符|否则|跌落|无输出|偏高|偏低|过高|过低|振荡|超限|未达|超过|低于|高于)/.test(clean) &&
-    /(查|排查|检查|核对|断电|测量|重测|复测|更换|换|确认|调整|定位|复核|停止)/.test(clean);
+  // Never count the supply or load in the conditions as the expected measurement.
+  const expectation = clean.match(/预期读数[：:]([^；;\n]*)/)?.[0] ?? clean;
+  const expected = expectation.split(/[，,。；;\n]/).some((line) => {
+    const match = line.match(/(?:预计|预期(?:读数)?|应为|应在|约|范围|允许|输出应|VOUT|纹波|读数|波形|≤|≥|<|>)(.*)/i);
+    if (!match) return false;
+    const prediction = match[1];
+    return /\d+(?:\.\d+)?\s*(?:V|mV|[µμu]V|A|mA|[µμu]A|Ω|kΩ|mΩ|ms|[µμu]s|ns|kHz|MHz|Hz|°C|%|LSB|W|mW|pF|nF|[µμu]F)/i.test(prediction)
+      || /方波|正弦波|锯齿波|三角波|高阻|高电平|低电平|归零|脉冲|指数上升|指数下降/.test(prediction);
+  });
+  const actionText = clean.replace(/异常排查[：:]/g,'若异常，');
+  const troubleshoot = /(?:若|如果|偏离|异常|超差|不符|否则|跌落|无输出|偏高|偏低|过高|过低|振荡|超限|未达|超过|低于|高于)[^。；;\n]*(?:排查|检查|查|核对|断电|测量|重测|复测|更换|确认|调整|定位|复核|停止)[^。；;\n]{2,}/.test(actionText);
 
   const missing: string[] = [];
   if (!condition) missing.push('工况条件（如输入电压/负载/上电或断电）');

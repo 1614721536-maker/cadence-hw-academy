@@ -53,7 +53,7 @@ export function DailyStudy({
       target,
       reviewed || '',
       type || '',
-      Array.from(new Set(skippedList)).join(','),
+      ...Array.from(new Set(skippedList)),
     ]);
 
   const handleSkipCurrent = () => {

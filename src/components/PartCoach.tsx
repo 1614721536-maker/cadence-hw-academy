@@ -38,7 +38,7 @@ export function PartCoach({
     resumable ? savedCoach.queue : rounds.map((_, i) => i)
   );
   const [picked, setPicked] = useState('');
-  const [variation, setVariation] = useState<number>(() => (resumable ? savedCoach.variation : 0));
+  const [variation, setVariation] = useState<number>(() => (resumable ? savedCoach.variation : (savedCoach?.variation ?? -1) + 1));
   const [missedRounds, setMissedRounds] = useState<number[]>(() => (resumable ? savedCoach.missed : []));
   const [status, setStatus] = useState<StudyAttemptStatus>(() =>
     savedCoach && savedCoach.part === part ? savedCoach.status : 'idle'
@@ -206,13 +206,17 @@ export function PartCoach({
               const nextMissed = missedRounds.includes(index) ? missedRounds : [...missedRounds, index];
               setAttempts((prev) => [...prev, key]);
               setMissedRounds(nextMissed);
-              persist(queue, variation, nextMissed, 'needs_correction');
+              // A reload after a miss should show a new set of choices, not the revealed answer.
+              persist(queue, variation + 1, nextMissed, 'needs_correction');
               miss();
             } else if (queue.length === 1 && !attempts.length) {
               persist([], variation, [], 'passed');
               finish();
             } else if (status === 'idle') {
-              persist(queue, variation, missedRounds, 'attempted');
+              persist(queue.slice(1), variation, missedRounds, 'attempted');
+            } else if (!attempts.length) {
+              const pending = missedRounds.filter(r=>r!==index);
+              persist(queue.slice(1), variation, pending, pending.length?'needs_correction':'attempted');
             }
           }}
         >

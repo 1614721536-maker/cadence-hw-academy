@@ -3,6 +3,7 @@ import type { CircuitBlockId } from '../types';
 import {
   buildCorrectionQuestion,
   evaluatePrediction,
+  parseMetricQuantity,
   inferPredictionDirection,
   linkedControl,
   textbookExperiment,
@@ -21,7 +22,7 @@ const preferredMetric: Record<string, Record<string, number>> = {
   'buck-loop': { l: 3, c: 1, esr: 1, rTop: 0, rBot: 0, vref: 0 },
   mosfet: { rg: 1, cgate: 1, rds: 4, load: 2 },
   ldo: { cout: 4, esr: 4, thetaJa: 3, vdo: 0 },
-  'pmos-highside': { orientation: 2, cGs: 4, rDrive: 4, rPull: 4, rLoad: 3, vZener: 0 },
+  'pmos-highside': { orientation: 0, cGs: 4, rDrive: 4, rPull: 4, rLoad: 3, vZener: 0 },
   'power-seq': { rc1: 0, rc2: 1 },
   comparator: { rPull: 3, rFb: 2, rRef: 0 },
   opamp: { gbw: 1, rf: 0, rg: 0 },
@@ -31,6 +32,16 @@ const preferredMetric: Record<string, Record<string, number>> = {
   rl: { l: 0 },
   pmu: { rLoad: 0 },
 };
+
+// Keep the full display in the lab. Here the graded quantity must be unambiguous.
+function practiceMetric<T extends {label:string;value:string;detail:string}>(item:T) {
+  const pair = item.value.split(' / ');
+  if (pair.length !== 2) return item;
+  const label = item.label === '栅极 τ / 10–90% 边沿' ? '10–90% 边沿时间'
+    : item.label === '稳态输出 / 电流' ? '稳态输出电流'
+    : item.label === '过渡峰值 / 稳态损耗' ? '稳态损耗' : '';
+  return label ? {...item, label, value:pair[1], detail:item.label+' '+item.value+'。'+item.detail} : item;
+}
 
 const STATUS_BADGE: Record<StudyAttemptStatus, { label: string; cls: string }> = {
   idle: { label: '未开始', cls: '' },
@@ -61,10 +72,12 @@ export function LinkedExperiment({
   const models = simulationsForCircuit(id);
   const link = linkedControl(id, part);
 
-  const defaultModelId = link?.[0] ?? (savedSim && models.some((m) => m.id === savedSim.model) ? savedSim.model : models[0].id);
+  const resume = savedSim?.part === part && models.some(m => m.id === savedSim.model)
+    ? savedSim : undefined;
+  const defaultModelId = resume?.model ?? link?.[0] ?? models[0].id;
   const [target, setTarget] = useState(defaultModelId);
   const model = models.find((m) => m.id === target) ?? models[0];
-  const [key, setKey] = useState<string | undefined>(link?.[1] ?? (savedSim?.model === defaultModelId ? savedSim.param : undefined));
+  const [key, setKey] = useState<string | undefined>(resume?.param ?? link?.[1]);
   const param = model.parameters.find((p) => p.key === key) ?? model.parameters[0];
 
   const profile = useMemo(() => textbookExperiment(id, model.id), [id, model.id]);
@@ -73,6 +86,12 @@ export function LinkedExperiment({
       ? 'textbook'
       : 'example'
   );
+
+  const savedPresets = useRef<Record<string,'example'|'textbook'>>({[target]:presetMode});
+  const switchPreset = (modelId:string) => {
+    const mode = savedPresets.current[modelId] ?? presetMode;
+    setPresetMode(mode==='textbook' && textbookExperiment(id,modelId).aligned ? 'textbook':'example');
+  };
 
   const modelBaseValues = useMemo(() => {
     if (presetMode === 'textbook' && profile.aligned && profile.values) {
@@ -92,7 +111,8 @@ export function LinkedExperiment({
   const values = settings[target] ?? modelBaseValues;
   const result = useMemo(() => model.evaluate(values), [model, values]);
   const [cursor, setCursor] = useState(0.5);
-  const [metric, setMetric] = useState<number>(() => preferredMetric[target]?.[param.key] ?? 0);
+  const [metric, setMetric] = useState<number>(() => resume?.metricIndex ?? preferredMetric[target]?.[param.key] ?? 0);
+  const [mustRelock,setMustRelock] = useState(false);
 
   const [predDir, setPredDir] = useState<PredictionDirection | ''>('');
   const [predBand, setPredBand] = useState<PredictionBand | ''>('');
@@ -119,9 +139,14 @@ export function LinkedExperiment({
         modelId: m.id,
         paramKey: p.key,
         paramLabel: p.label,
-        metricLabel: savedSim.failedMetric || m.evaluate(modelBaseValues).metrics[0].label,
+        metricLabel: (() => {
+          const metrics = m.evaluate(normalizeValues(m)).metrics.map(practiceMetric);
+          return metrics.find(v=>v.label===savedSim.failedMetric && parseMetricQuantity(v.value)!==null)?.label
+            ?? metrics[preferredMetric[m.id]?.[p.key] ?? -1]?.label
+            ?? metrics.find(v=>parseMetricQuantity(v.value)!==null)!.label;
+        })(),
         failedValue: savedSim.failedValue,
-        paramIncreased: true,
+        paramIncreased: savedSim.failedIncrease ?? true,
         actualDir: savedSim.failedActualDir ?? null,
         causeSolved: Boolean(savedSim.causeSolved),
         pickedOption: '',
@@ -132,30 +157,29 @@ export function LinkedExperiment({
 
   const clearPrediction = () => {
     setBase(null);
+    setMustRelock(false);
     setEstimate('');
     setPredDir('');
     setPredBand('');
     setFeedback(null);
   };
 
-  // Every click on a schematic part or part button (even the SAME part!) re-focuses its exact mapped model, parameter & metric.
-  const firstMountRef = useRef(true);
+  // Compare actual focus events so a Strict Mode remount does not overwrite restored controls.
+  const lastFocus = useRef({ id, part, focusNonce });
   useEffect(() => {
+    const last = lastFocus.current;
+    if (last.id === id && last.part === part && last.focusNonce === focusNonce) return;
+    lastFocus.current = {id, part, focusNonce};
+    clearPrediction();
     const mapped = linkedControl(id, part);
-    if (firstMountRef.current) {
-      firstMountRef.current = false;
-      onBindChange?.(Boolean(mapped && mapped[0] === target && mapped[1] === param.key));
-      return;
-    }
     if (mapped) {
       const [mId, pKey] = mapped;
       setTarget(mId);
       setKey(pKey);
       setMetric(preferredMetric[mId]?.[pKey] ?? 0);
-      if (presetMode === 'textbook' && !textbookExperiment(id, mId).aligned) {
-        setPresetMode('example');
+      if (mId !== target) {
+        switchPreset(mId);
       }
-      clearPrediction();
       onBindChange?.(true);
     } else {
       onBindChange?.(false);
@@ -171,10 +195,12 @@ export function LinkedExperiment({
 
   const before = useMemo(() => model.evaluate(base ?? modelBaseValues), [model, base, modelBaseValues]);
   const changed = Boolean(base && base[param.key] !== values[param.key]);
-  const output = result.metrics[metric] ?? result.metrics[0];
-  const old = before.metrics.find((m) => m.label === output.label);
+  const output = practiceMetric(result.metrics[metric] ?? result.metrics[0]);
+  const old = before.metrics.map(practiceMetric).find((m) => m.label === output.label);
+  const scalar = parseMetricQuantity(output.value) !== null;
+  const gradable = scalar && (!base || (!!old && parseMetricQuantity(old.value) !== null));
 
-  const canLock = Boolean(estimate.trim() || predDir);
+  const canLock = Boolean(base || (scalar && (estimate.trim() || predDir)));
   const inferredDir = inferPredictionDirection(estimate);
   const effectivePredictedDir = predDir || inferredDir;
 
@@ -203,10 +229,12 @@ export function LinkedExperiment({
     param: param.key,
     presetMode: nextPresetMode,
     values: nextVals,
+    metricIndex: metric,
     status: nextStatus,
     ...(nextStatus === 'needs_correction' && nextCorr
       ? {
           failedValue: nextCorr.failedValue,
+          failedIncrease: nextCorr.paramIncreased,
           failedParam: nextCorr.paramKey,
           failedModel: nextCorr.modelId,
           failedMetric: nextCorr.metricLabel,
@@ -223,6 +251,7 @@ export function LinkedExperiment({
       resolvedMode === 'textbook' && nextProf.values
         ? normalizeValues(model, nextProf.values)
         : normalizeValues(model, id === 'pmos-reverse' ? { orientation: 1 } : {});
+    savedPresets.current[target] = resolvedMode;
     setPresetMode(resolvedMode);
     setSettings((prev) => ({ ...prev, [target]: nextVals }));
     clearPrediction();
@@ -232,10 +261,7 @@ export function LinkedExperiment({
   const handleModelChange = (nextModelId: string) => {
     const selected = models.find((m) => m.id === nextModelId)!;
     setTarget(selected.id);
-    const nextProf = textbookExperiment(id, selected.id);
-    if (presetMode === 'textbook' && !nextProf.aligned) {
-      setPresetMode('example');
-    }
+    switchPreset(selected.id);
     if (link && link[0] === selected.id) {
       setKey(link[1]);
       setMetric(preferredMetric[selected.id]?.[link[1]] ?? 0);
@@ -258,6 +284,15 @@ export function LinkedExperiment({
 
   const handleRecord = () => {
     if (!base || !old) return;
+    if (correction && (target !== correction.modelId || param.key !== correction.paramKey ||
+        output.label !== correction.metricLabel)) {
+      setFeedback({tone:'warn',text:'请回到原来的参数和预测指标复测，其他实验不能抵消这次错题。'});
+      return;
+    }
+    if (mustRelock) {
+      setFeedback({tone:'warn',text:'需要先点击「重新预测」，再锁定新的预测并换值复测。'});
+      return;
+    }
 
     // Enforce retesting with a DIFFERENT value after a failed prediction on the same (model, param)
     if (
@@ -333,6 +368,17 @@ export function LinkedExperiment({
   };
 
   const badge = STATUS_BADGE[status];
+  const returnToCorrection = () => {
+    if (!correction) return;
+    const m = models.find(item=>item.id===correction.modelId);
+    if (!m) return;
+    const idx = m.evaluate(normalizeValues(m)).metrics.map(practiceMetric).findIndex(v=>v.label===correction.metricLabel);
+    setTarget(m.id);
+    setKey(correction.paramKey);
+    setMetric(Math.max(0,idx));
+    if (m.id !== target) switchPreset(m.id);
+    clearPrediction();
+  };
 
   return (
     <div className="stack-sm">
@@ -356,6 +402,7 @@ export function LinkedExperiment({
       )}
 
       {/* Operating Condition Toggle: 跟随课件 vs 模型示例 */}
+      {!gradable && <small role="status">当前为多项读数或工作状态，仅供观察。请改选单一数值指标进行定量预测。</small>}
       <div className="study-actions">
         {profile.aligned ? (
           <>
@@ -424,9 +471,9 @@ export function LinkedExperiment({
             clearPrediction();
           }}
         >
-          {result.metrics.map((m, i) => (
+          {result.metrics.map(practiceMetric).map((m, i) => (
             <option key={m.label} value={i}>
-              {m.label}
+              {m.label}{parseMetricQuantity(m.value)===null?'（观察）':''}
             </option>
           ))}
         </select>
@@ -439,7 +486,7 @@ export function LinkedExperiment({
           <option value="">选择变化方向（或写入右侧）</option>
           <option value="up">增大 / 升高</option>
           <option value="down">减小 / 降低</option>
-          <option value="flat">基本不变</option>
+          <option value="flat">基本不变（小于 2%）</option>
         </select>
         <select
           aria-label="预测幅度范围"
@@ -449,9 +496,9 @@ export function LinkedExperiment({
         >
           <option value="">选择幅度范围（可选）</option>
           <option value="flat">几乎不变（&lt; 2%）</option>
-          <option value="small">小幅变化（&lt; 15%）</option>
+          <option value="small">小幅变化（2% 至不足 15%）</option>
           <option value="medium">明显变化（15%～60%）</option>
-          <option value="large">大幅变化（&gt; 60% 或翻倍/减半）</option>
+          <option value="large">大幅变化（&gt; 60%）</option>
         </select>
       </div>
       <div className="study-actions">
@@ -490,8 +537,10 @@ export function LinkedExperiment({
         value={values[param.key]}
         onChange={(v) => {
           const nextVals = normalizeValues(model, { ...values, [param.key]: v });
+          savedPresets.current[target] = presetMode;
           setSettings((prev) => ({ ...prev, [target]: nextVals }));
           setFeedback(null);
+          onStateChange?.(buildCurrentSimState(status === 'idle' ? 'attempted' : status, nextVals));
         }}
       />
 
@@ -509,6 +558,7 @@ export function LinkedExperiment({
       {/* Follow-up Correction Loop when Prediction Contradicts Simulation */}
       {correction && correctionQ && (
         <div className="callout callout-amber stack-sm" role="region" aria-label="预测纠错追问" data-testid="sim-correction-box">
+          <button className="btn btn-sm" onClick={returnToCorrection}>回到错题 · {correction.paramLabel} / {correction.metricLabel}</button>
           <strong>{correctionQ.prompt}</strong>
           <div className="stack-sm">
             {correctionQ.options.map((opt, idx) => (
@@ -523,6 +573,7 @@ export function LinkedExperiment({
                   const nextCorr = { ...correction, pickedOption: opt.id, causeSolved: solved };
                   setCorrection(nextCorr);
                   if (solved) {
+                    setMustRelock(Boolean(base));
                     setFeedback({
                       tone: 'good',
                       text: `原因正确！${correctionQ.explanation} 现在请换一个新的参数值（不能沿用 ${correction.failedValue}${param.unit}）重新锁定预测并复测。`,
@@ -549,13 +600,14 @@ export function LinkedExperiment({
       )}
 
       <div className="study-actions">
-        <button type="button" className="btn btn-sm" disabled={!changed || !old} onClick={handleRecord}>
+        <button type="button" className="btn btn-sm" disabled={!changed || !old || !gradable} onClick={handleRecord}>
           记录预测与结果
         </button>
         <button
           type="button"
           className="btn btn-sm"
           onClick={() => {
+            onStateChange?.(buildCurrentSimState(status, modelBaseValues));
             setSettings((prev) => ({ ...prev, [target]: modelBaseValues }));
             clearPrediction();
           }}

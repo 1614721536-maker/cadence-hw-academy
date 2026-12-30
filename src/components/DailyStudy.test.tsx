@@ -5,6 +5,9 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   budgets,
+  buildCircuitRecord,
+  parseStudyState,
+  parseMetricQuantity,
   choices,
   controls,
   dailyStudy,
@@ -61,6 +64,65 @@ const selectOpt = (selector: string, value: string) =>
   });
 
 describe('daily practice', () => {
+  it('grades the displayed bands at their precise limits and declines ambiguous readings',()=>{
+    const check=(n:number,band:'flat'|'medium'|'small'|'large')=>evaluatePrediction({
+      oldValue:'100 mV',newValue:n+' mV',estimate:'',selectedBand:band,selectedDir:n<102?'flat':'up',
+    }).verdict;
+    expect(check(101,'flat')).toBe('passed');
+    expect(check(102,'small')).toBe('passed');
+    expect(check(115,'medium')).toBe('passed');
+    expect(check(160,'medium')).toBe('passed');
+    expect(check(161,'large')).toBe('passed');
+    expect(check(140,'small')).toBe('needs_correction');
+    expect(check(200,'medium')).toBe('needs_correction');
+    expect(check(110,'flat')).toBe('needs_correction');
+    expect(parseMetricQuantity('1 → 2 → 3 达标')).toBeNull();
+    expect(parseMetricQuantity('2.3 V / 1.2 A')).toBeNull();
+    expect(parseMetricQuantity('−220 μA')).toBeCloseTo(-0.00022,7);
+  });
+
+  it('normalizes all aligned textbook parameters without rounding any design value',()=>{
+    let n=0;
+    for(const b of CIRCUIT_BLOCKS) for(const m of simulationsForCircuit(b.id)){
+      const profile=textbookExperiment(b.id,m.id);
+      if(!profile.aligned || !profile.values) continue;
+      n++;
+      expect(normalizeValues(m,profile.values),b.id).toMatchObject(profile.values);
+    }
+    expect(n).toBeGreaterThanOrEqual(13);
+  });
+
+  it('requires an actual expected output and recognizes a Chinese waveform description',()=>{
+    expect(validateBenchPlan('输入12V，示波器对地测输出，若异常则查焊接。').ok).toBe(false);
+    expect(validateBenchPlan('上电稳态时用示波器对地测输出，预计应为方波，若异常断电检查焊接。').ok).toBe(true);
+    expect(validateBenchPlan('工况：输入12V；测点与参考点：输出；预期读数：3.3V；异常排查：检查焊点').ok).toBe(false);
+  });
+
+  it('resumes each paused quiz and keeps full operating points through bounded backup rows',()=>{
+    const coach={part:'U1',queue:[2,3,4,5],missed:[],variation:1,status:'attempted' as const};
+    let rec=buildCircuitRecord([],{}, {coach});
+    rec=buildCircuitRecord(rec,{}, {coach:{...coach,part:'C1',queue:[4,5]}});
+    const values=Object.fromEntries(Array.from({length:14},(_,i)=>['testOperatingValue'+i,1000+i]));
+    rec=buildCircuitRecord(rec,{}, {sim:{model:'buck-loop',param:'l',part:'L1',presetMode:'example',
+      values,status:'needs_correction',failedParam:'l',failedValue:10,failedIncrease:false}});
+    const state=parseStudyState(rec);
+    expect(state.sim?.values).toEqual(values);
+    expect(state.sim?.failedIncrease).toBe(false);
+    expect(state.otherCoaches?.[0]).toEqual(coach);
+    expect(state.coach?.part).toBe('C1');
+    expect(rec.every(line=>line.length<=400)).toBe(true);
+  });
+
+  it('changes retest choices for all cards and lets skipped tasks return tomorrow',()=>{
+    for(const b of CIRCUIT_BLOCKS) for(const k of Object.keys(CORE_PART_DEEP_DIVES[b.id].parts)){
+      for(const [field] of rounds) expect(choices(b.id,k,field,1)).not.toEqual(choices(b.id,k,field,0));
+    }
+    const p=createDefaultProgress();
+    p.labResponses={[planKey]:['60','2026-12-14','adc-conditioning','','','key-rc-debounce'],
+      [recordKey('key-rc-debounce')]:['','','','','R1']};
+    expect(dailyStudy(p,0,false,'2026-12-15').id).toBe('key-rc-debounce');
+  });
+
   it('fits every budget, prioritizes overdue review, resumes missed parts and rolls the day locally', () => {
     const progress = createDefaultProgress();
     const day = '2026-12-15';
@@ -361,6 +423,20 @@ describe('daily practice', () => {
     )!;
     act(() => correctOpt.click());
 
+    // The original prediction cannot be reused, nor can a different parameter clear the error.
+    input('#study-L','10');
+    press('记录预测与结果');
+    expect(storedRecord[1]).toBe('');
+    press('COUT ↗');
+    selectOpt('[aria-label="预测方向"]','down');
+    press('锁定预测');
+    input('#study-C','100');
+    press('记录预测与结果');
+    expect(storedRecord[1]).toBe('');
+    press('回到错题');
+    input('#study-L','47');
+    selectOpt('[aria-label="预测方向"]','down');
+    press('锁定预测');
     // Retest with a DIFFERENT value (47 -> 10 µH, ripple increases) -> earns 独立通过!
     press('重新预测');
     input('[aria-label="我的预测"]', '电感减小后纹波增大');

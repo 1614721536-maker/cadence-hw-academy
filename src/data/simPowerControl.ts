@@ -601,7 +601,7 @@ const pmosHighsideParams: SimulationParam[] = [
   { key: 'rDrive', label: '下拉/栅阻 R_G', unit: 'kΩ', min: 10, max: 200, step: 5, initial: 100, hint: '串在栅极与低边驱动 NMOS 之间，限制下拉电流与设定 V_GS。' },
   { key: 'vZener', label: 'G-S 钳位稳压 V_Z', unit: 'V', min: 0, max: 20, step: 1, initial: 12, hint: '设为 0 模拟漏装稳压管；须小于 |V_GS(max)|=20 V 且足以充分增强。' },
   { key: 'cGs', label: '缓启动电容 C_GS', unit: 'nF', min: 1, max: 220, step: 1, initial: 47, hint: '与戴维南电阻决定栅压斜率；过大拉长过渡期增加脉冲热应力。' },
-  { key: 'rLoad', label: '负载电阻 R_LOAD', unit: 'Ω', min: 5, max: 200, step: 5, initial: 12, hint: '决定通态电流与过渡期最大功耗 P_pk。' },
+  { key: 'rLoad', label: '负载电阻 R_LOAD', unit: 'Ω', min: 5, max: 200, step: 1, initial: 12, hint: '决定通态电流与过渡期最大功耗 P_pk。' },
 ];
 
 function evaluatePmosHighside(values: SimulationValues): SimulationResult {
@@ -931,8 +931,8 @@ const powerSeqParams: SimulationParam[] = [
   { key: 'v2Set', label: 'Rail 2 (AUX)', unit: 'V', min: 1.2, max: 2.5, step: 0.1, initial: 1.8, hint: '第二级辅助轨（由 PGOOD1 经 RC1 延时唤醒）。' },
   { key: 'v3Set', label: 'Rail 3 (I/O)', unit: 'V', min: 1.8, max: 5.0, step: 0.1, initial: 3.3, hint: '最后上电的接口轨（由 PGOOD2 经 RC2 延时唤醒）。' },
   { key: 'tss', label: '单轨软启 t_SS', unit: 'ms', min: 0.5, max: 8, step: 0.5, initial: 2.0, hint: '每路电源内部软启动从 0 爬升至目标值的时间。' },
-  { key: 'rc1', label: '级间 RC 延时 τ_12', unit: 'ms', min: 0.5, max: 15, step: 0.5, initial: 4.0, hint: 'PGOOD1 上拉电阻与 EN2 电容决定的时间常数。' },
-  { key: 'rc2', label: '级间 RC 延时 τ_23', unit: 'ms', min: 0.5, max: 15, step: 0.5, initial: 4.0, hint: 'PGOOD2 上拉电阻与 EN3 电容决定的时间常数。' },
+  { key: 'rc1', label: '级间 RC 延时 τ_12', unit: 'ms', min: 0.5, max: 15, step: 0.1, initial: 4.0, hint: 'PGOOD1 上拉电阻与 EN2 电容决定的时间常数。' },
+  { key: 'rc2', label: '级间 RC 延时 τ_23', unit: 'ms', min: 0.5, max: 15, step: 0.1, initial: 4.0, hint: 'PGOOD2 上拉电阻与 EN3 电容决定的时间常数。' },
   { key: 'pgTh', label: 'PGOOD 门槛', unit: '%', min: 85, max: 95, step: 1, initial: 92, hint: '输出超过标称值该比例释放开漏 PGOOD（带 4% 下降滞回）。' },
   { key: 'tOff', label: '断电时刻 t_OFF', unit: 'ms', min: 25, max: 50, step: 1, initial: 36, hint: '发出关机/主电撤除指令的时刻，观察各轨掉电次序。' },
   { key: 'tauDis', label: '主动泄放常数 τ_DIS', unit: 'ms', min: 1, max: 25, step: 1, initial: 3, hint: '关断后各轨放电衰减常数；常数过大易在快速重上电时留残压。' },

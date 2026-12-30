@@ -40,7 +40,7 @@ const BENCH_STATUS_LABEL: Record<StudyAttemptStatus, { label: string; cls: strin
   idle: { label: '未开始', cls: '' },
   attempted: { label: '已尝试（待补全）', cls: 'badge-accent' },
   needs_correction: { label: '待纠错（未通过四要素校验）', cls: 'badge-amber' },
-  passed: { label: '独立通过', cls: 'badge-green' },
+  passed: { label: '方案要素齐全', cls: 'badge-green' },
 };
 
 export function StudyWorkbench({
@@ -78,7 +78,7 @@ export function StudyWorkbench({
       : 0;
   const [step, setStep] = useState<number>(initialStep);
   const [seen, setSeen] = useState<number[]>(() =>
-    persisted.read ? persisted.read.seen.filter((n) => n >= 0 && n < stages.length) : []
+    persisted.read && (!record[0] || record[0] === todayDay()) ? persisted.read.seen.filter((n) => n >= 0 && n < stages.length) : []
   );
   const [whole, setWhole] = useState(false);
   const [zoom, setZoom] = useState(false);
@@ -96,7 +96,7 @@ export function StudyWorkbench({
 
   const pickInitialPart = (mode?: StudyMode): string => {
     if (mode === 'sim') {
-      if (persisted.sim?.part && keys.includes(persisted.sim.part) && linkedControl(id, persisted.sim.part)) {
+      if (persisted.sim?.part && keys.includes(persisted.sim.part)) {
         return persisted.sim.part;
       }
       if (firstLinked) return firstLinked;
@@ -108,7 +108,7 @@ export function StudyWorkbench({
       return pending[0] || (keys.includes(record[8]) && record[1] === todayDay() ? record[8] : recent) || keys[0];
     }
     if (mode === 'bench') {
-      return recent || (keys.includes(record[7]) ? record[7] : keys[0]);
+      return (keys.includes(record[7]) ? record[7] : recent) || keys[0];
     }
     if (mode === 'read') {
       if (persisted.read?.part && stages[initialStep]?.items.includes(persisted.read.part)) {
@@ -123,17 +123,18 @@ export function StudyWorkbench({
   const [warning, setWarning] = useState('');
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [benchAlert, setBenchAlert] = useState('');
-  const [benchFields, setBenchFields] = useState<{
-    condition: string;
-    probeRef: string;
-    expected: string;
-    troubleshoot: string;
-  }>({ condition: '', probeRef: '', expected: '', troubleshoot: '' });
+  type BenchFields = {condition:string; probeRef:string; expected:string; troubleshoot:string};
+  const [forms,setForms] = useState<Record<string,BenchFields>>({});
 
   const notesList = savedBenchNotes(record);
   const prefix = part + '\n';
   const savedNote = notesList.find((line) => line.startsWith(prefix))?.slice(prefix.length);
   const note = notes[part] ?? savedNote ?? '';
+  const fromNote = (label:string) => (note.split('；').find(s=>s.startsWith(label+'：')) ?? '').slice(label.length+1);
+  const benchFields = forms[part] ?? {
+    condition:fromNote('工况'),probeRef:fromNote('测点与参考点'),
+    expected:fromNote('预期读数'),troubleshoot:fromNote('异常排查'),
+  };
   const benchCheck = useMemo(() => validateBenchPlan(note), [note]);
   const root = useRef<HTMLElement>(null);
 
@@ -213,31 +214,8 @@ export function StudyWorkbench({
     resultStatus: 'passed' | 'needs_correction',
     simState: SimProgressState
   ) => {
-    const remaining = pending.filter((k) => k !== part);
-    if (resultStatus === 'needs_correction') {
-      remaining.unshift(part);
-      update(
-        {
-          1: '',
-          4: remaining[0] ?? '',
-          5: remaining.slice(1).join('\n'),
-          6: resultNote,
-          8: part,
-        },
-        { sim: simState }
-      );
-      return;
-    }
-    update(
-      {
-        1: todayDay(),
-        4: remaining[0] ?? '',
-        5: remaining.slice(1).join('\n'),
-        6: resultNote,
-        8: part,
-      },
-      { sim: simState }
-    );
+    // Coach retries belong to the oral quiz only. A model run must never clear a missed question.
+    update({1:resultStatus==='passed'?todayDay():'', 6:resultNote, 8:part}, {sim:simState});
   };
 
   const handleSaveBench = () => {
@@ -262,7 +240,7 @@ export function StudyWorkbench({
 
   const applyStructuredBench = (patch: Partial<typeof benchFields>) => {
     const next = { ...benchFields, ...patch };
-    setBenchFields(next);
+    setForms(prev=>({...prev,[part]:next}));
     const assembled = [
       next.condition.trim() ? `工况：${next.condition.trim()}` : '',
       next.probeRef.trim() ? `测点与参考点：${next.probeRef.trim()}` : '',
@@ -330,9 +308,8 @@ export function StudyWorkbench({
   }, [layered, resolve, stageHasDrawnSymbol, id, stage.i]);
 
   const benchStatus: StudyAttemptStatus =
-    record[3] === day
-      ? 'passed'
-      : persisted.bench?.status ?? (note.trim() ? 'attempted' : 'idle');
+    savedNote === note && persisted.bench?.part === part && (record[3]===day || persisted.bench.status==='needs_correction')
+      ? persisted.bench.status : note.trim() ? 'attempted' : 'idle';
   const benchBadge = BENCH_STATUS_LABEL[benchStatus];
 
   return (
@@ -504,7 +481,7 @@ export function StudyWorkbench({
               key={`${id}-${part}`}
               id={id}
               part={part}
-              savedCoach={persisted.coach}
+              savedCoach={persisted.coach?.part===part ? persisted.coach : persisted.otherCoaches?.find(c=>c.part===part)}
               onProgress={handleCoachProgress}
               experiment={record[6]}
               miss={() => {}}
@@ -523,7 +500,7 @@ export function StudyWorkbench({
                 </span>
               </div>
               {record[6] && <small>上次实验 · {record[6]}</small>}
-              <p>须完整写明四要素：工况条件、测点与参考点、预期读数或波形范围，以及异常后的排查动作（仅记录学习方案，不代表实测通过）。</p>
+              <p>写明工况、测点与参考点、预期读数或波形、异常排查动作。系统只检查这四项是否齐全。请对照课件核实读数和测法，实测结果另行记录。</p>
               <div className="study-actions" aria-label="验证方案四要素检查">
                 <span className={`badge ${benchCheck.checks.condition ? 'badge-green' : ''}`}>
                   {benchCheck.checks.condition ? '✓ ' : '○ '}工况条件
@@ -573,6 +550,7 @@ export function StudyWorkbench({
                 aria-label="验证方案笔记"
                 placeholder="在……工况下，以……为参考点，测……节点。预计读数/波形在……范围；若偏离则检查……"
                 onChange={(e) => {
+                  setForms(prev=>{const copy={...prev};delete copy[part];return copy;});
                   setNotes({ ...notes, [part]: e.target.value });
                   setBenchAlert('');
                 }}
@@ -593,7 +571,7 @@ export function StudyWorkbench({
                 disabled={!note.trim()}
                 onClick={handleSaveBench}
               >
-                {record[3] === day && savedNote === note ? '已保存 · ' + part : '保存方案（校验四要素）'}
+                {benchStatus === 'passed' ? '已保存 · ' + part : '保存方案（校验四要素）'}
               </button>
             </>
           )}
