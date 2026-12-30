@@ -713,4 +713,88 @@ describe('daily practice', () => {
     expect(el.textContent).toContain('复制评审提示词（离线可用）');
     unmountBench();
   });
+
+  it('v67: preserves PartCoach AI Q&A, draft, and active part when switching back to schematic/原图 or reloading, and offers inline schematic peek', async () => {
+    saveTutorConfig({
+      provider: 'openai-compat',
+      apiKey: 'sk-v67-secret',
+      baseUrl: 'https://example.invalid/v1',
+      model: 'deepseek-chat',
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        new Response(
+          JSON.stringify({
+            choices: [{ message: { content: '方向正确，请再核算 2 A 满载时的电感峰值电流 I_pk 是多少？' } }],
+          })
+        )
+      )
+    );
+
+    const buckBlock = CIRCUIT_BLOCKS.find((b) => b.id === 'buck-basic')!;
+    let storedRec: string[] = [];
+    function CoachSwitchHarness({ initialMode = 'coach' as 'coach' | 'read' | undefined }) {
+      const [rec, setRec] = useState<string[]>(storedRec);
+      const [mode, setMode] = useState<'read' | 'sim' | 'coach' | 'bench' | undefined>(initialMode);
+      return (
+        <StudyWorkbench
+          block={buckBlock}
+          tools={{
+            record: rec,
+            save: (_, v) => {
+              storedRec = v;
+              setRec(v);
+            },
+            back: vi.fn(),
+            open: vi.fn(),
+          }}
+          source=""
+          active={mode}
+          setActive={setMode}
+        />
+      );
+    }
+
+    let unmount = mount(<CoachSwitchHarness />);
+    // Select L1 and send an oral answer to AI
+    press('L1');
+    input('[aria-label="口试作答"]', '电感从 10µH 增大到 20µH 后纹波减半');
+    await act(async () => {
+      press('发送回答，继续追问');
+    });
+    expect(el.textContent).toContain('电感峰值电流 I_pk 是多少？');
+
+    // Type half-finished reply, then peek inline schematic WITHOUT leaving coach
+    input('[aria-label="口试作答"]', '平均 2A 加上半纹波');
+    press('对照看原理图（不丢失当前对话）');
+    expect(el.querySelector('[data-schematic-part="L1"]')).toBeTruthy();
+    expect(el.textContent).toContain('电感峰值电流 I_pk 是多少？');
+    expect(el.querySelector<HTMLTextAreaElement>('[aria-label="口试作答"]')?.value).toBe('平均 2A 加上半纹波');
+
+    // Now switch all the way to 原图 (unmounts PartCoach!), then 分层读图, then back to 连续追问
+    press('原图');
+    expect(el.querySelector('[aria-label="口试作答"]')).toBeNull();
+    press('分层读图');
+    press('连续追问');
+
+    // Must return straight to L1 with BOTH AI follow-up question AND half-typed draft intact!
+    expect(el.textContent).toContain('L1 ·');
+    expect(el.textContent).toContain('电感峰值电流 I_pk 是多少？');
+    expect(el.querySelector<HTMLTextAreaElement>('[aria-label="口试作答"]')?.value).toBe('平均 2A 加上半纹波');
+
+    // Even after full unmount & remount (browser refresh), AI oral conversation still restores
+    unmount();
+    unmount = mount(<CoachSwitchHarness />);
+    expect(el.textContent).toContain('电感峰值电流 I_pk 是多少？');
+    expect(el.querySelector<HTMLTextAreaElement>('[aria-label="口试作答"]')?.value).toBe('平均 2A 加上半纹波');
+
+    // Exported UserProgress backup must NEVER contain AI transcripts or API keys
+    const p = createDefaultProgress();
+    p.labResponses = { [recordKey('buck-basic')]: storedRec };
+    const exported = exportProgressJson(p);
+    expect(exported).not.toContain('电感峰值电流 I_pk');
+    expect(exported).not.toContain('sk-v67-secret');
+    unmount();
+  });
 });

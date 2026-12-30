@@ -14,6 +14,13 @@ import {
   type AcceptanceItem,
   type AcceptanceItemResult,
 } from '../utils/benchTutor';
+import {
+  clearAcceptanceSession,
+  loadAcceptanceSession,
+  loadPlanReviewCache,
+  saveAcceptanceSession,
+  savePlanReviewCache,
+} from '../utils/aiSessionStore';
 
 function failure(e: unknown) {
   const message = e instanceof Error ? e.message : '';
@@ -45,15 +52,28 @@ async function copyText(text: string): Promise<boolean> {
 
 type ScopeMode = 'core4' | 'all30' | AcceptanceDomainId;
 
+function isScopeMode(raw: string | undefined): raw is ScopeMode {
+  return raw === 'core4' || raw === 'all30' || ACCEPTANCE_DOMAINS.some((d) => d.id === raw);
+}
+
 export function TutorAcceptance() {
-  const [scope, setScope] = useState<ScopeMode>('core4');
-  const [results, setResults] = useState<Record<string, AcceptanceItemResult>>({});
+  const [scope, setScope] = useState<ScopeMode>(() => {
+    const saved = loadAcceptanceSession();
+    return isScopeMode(saved?.scope) ? saved.scope : 'core4';
+  });
+  const [results, setResults] = useState<Record<string, AcceptanceItemResult>>(
+    () => loadAcceptanceSession()?.results ?? {}
+  );
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [activeItemId, setActiveItemId] = useState('');
   const [copied, setCopied] = useState(false);
   const [cfg, setCfg] = useState<TutorConfig>(() => loadTutorConfig());
   const stop = useRef(false);
+
+  useEffect(() => {
+    saveAcceptanceSession(scope, results);
+  }, [scope, results]);
 
   useEffect(() => {
     const syncCfg = () => setCfg(loadTutorConfig());
@@ -286,6 +306,17 @@ export function TutorAcceptance() {
               <button type="button" className="btn btn-sm" onClick={() => void handleCopy()}>
                 {copied ? '已复制报告' : '复制报告'}
               </button>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => {
+                  setResults({});
+                  setError('');
+                  clearAcceptanceSession();
+                }}
+              >
+                清空已存结果
+              </button>
             </>
           )}
         </div>
@@ -350,26 +381,34 @@ export function TutorAcceptance() {
 export function TutorPlanReview({
   id,
   part,
+  caseIndex = -1,
   condition,
   note,
 }: {
   id: CircuitBlockId;
   part: string;
+  caseIndex?: number;
   condition: string;
   note: string;
 }) {
-  const [result, setResult] = useState('');
+  const [result, setResult] = useState(() => loadPlanReviewCache(id, part, caseIndex, note));
   const [busy, setBusy] = useState(false);
   const [copiedPrompt, setCopiedPrompt] = useState(false);
   const cfg = loadTutorConfig();
   const onlineReady = cfg.provider !== 'offline' && Boolean(cfg.apiKey.trim());
+
+  useEffect(() => {
+    setResult(loadPlanReviewCache(id, part, caseIndex, note));
+  }, [id, part, caseIndex, note]);
 
   const ask = async () => {
     if (busy) return;
     setBusy(true);
     setResult('');
     try {
-      setResult(await reviewWithTutor(loadTutorConfig(), id, part, condition, note));
+      const reply = await reviewWithTutor(loadTutorConfig(), id, part, condition, note);
+      setResult(reply);
+      savePlanReviewCache(id, part, caseIndex, note, reply);
     } catch (e) {
       setResult(failure(e));
     } finally {

@@ -42,6 +42,11 @@ import {
   type TutorResizeEdge,
   type TutorWindowRect,
 } from '../utils/tutorWindow';
+import {
+  loadDrawerSessions,
+  saveDrawerDraft,
+  saveDrawerThread,
+} from '../utils/aiSessionStore';
 
 type WindowInteraction =
   | {
@@ -116,11 +121,15 @@ export const TutorDrawer: React.FC<TutorDrawerProps> = ({
   const [showSettings, setShowSettings] = useState(false);
   const [config, setConfig] = useState<TutorConfig>(() => loadTutorConfig());
   const resolvedCtx = useMemo(() => resolveStudyContext(studyContext), [studyContext]);
-  // A refdes is local to its sheet. Keep drafts, replies and the history sent to the model local too.
+  // A refdes is local to its sheet. Keep drafts, replies and the history sent to the model local too,
+  // persisted in device-local aiSessionStore so viewing schematics or reloading never wipes conversations.
   const topic = [studyContext.section, resolvedCtx.badge, resolvedCtx.title].join('|');
-  const [drafts, setDrafts] = useState<Record<string,string>>({});
+  const [drafts, setDrafts] = useState<Record<string,string>>(() => loadDrawerSessions().drafts);
   const input = drafts[topic] ?? '';
-  const setInput = (text: string) => setDrafts(prev => ({ ...prev, [topic]: text }));
+  const setInput = (text: string) => {
+    setDrafts(prev => ({ ...prev, [topic]: text }));
+    saveDrawerDraft(topic, text);
+  };
   const inputRef = useRef<HTMLInputElement | HTMLTextAreaElement>(null);
   const [loading, setLoading] = useState(false);
   const [testingConn, setTestingConn] = useState(false);
@@ -138,7 +147,7 @@ export const TutorDrawer: React.FC<TutorDrawerProps> = ({
     return loadTutorWindowRect(window.innerWidth, window.innerHeight) !== null;
   });
   const [isInteracting, setIsInteracting] = useState(false);
-  const [threads, setThreads] = useState<Record<string, TutorMessage[]>>({});
+  const [threads, setThreads] = useState<Record<string, TutorMessage[]>>(() => loadDrawerSessions().threads);
   const [welcome] = useState<TutorMessage[]>([
     {
       id: 'welcome',
@@ -151,10 +160,11 @@ export const TutorDrawer: React.FC<TutorDrawerProps> = ({
 
   const messages = threads[topic] ?? welcome;
   const setMessages = (next: React.SetStateAction<TutorMessage[]>) => {
-    setThreads(prev => ({
-      ...prev,
-      [topic]: typeof next === 'function' ? next(prev[topic] ?? welcome) : next,
-    }));
+    setThreads(prev => {
+      const updated = typeof next === 'function' ? next(prev[topic] ?? welcome) : next;
+      saveDrawerThread(topic, updated);
+      return { ...prev, [topic]: updated };
+    });
   };
 
   const panelRef = useRef<HTMLElement>(null);
@@ -322,6 +332,7 @@ export const TutorDrawer: React.FC<TutorDrawerProps> = ({
     setShowSettings(false);
     if (pendingPrompt.previewOnly) {
       setDrafts((prev) => ({ ...prev, [topic]: pendingPrompt.text }));
+      saveDrawerDraft(topic, pendingPrompt.text);
       onConsumePendingPrompt?.();
       setTimeout(() => inputRef.current?.focus(), 30);
       return;

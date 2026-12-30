@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { CircuitBlockId } from '../types';
 import { CORE_PART_DEEP_DIVES } from '../data/corePartDeepDive';
 import {
@@ -9,6 +9,7 @@ import {
 } from '../data/dailyStudy';
 import { askRemoteTutor, loadTutorConfig, type TutorMessage } from '../utils/tutor';
 import { oralPrompt } from '../utils/benchTutor';
+import { clearOralSession, loadOralSession, saveOralSession } from '../utils/aiSessionStore';
 
 const COACH_STATUS_TEXT: Record<StudyAttemptStatus, { label: string; cls: string }> = {
   idle: { label: '未开始', cls: '' },
@@ -46,11 +47,15 @@ export function PartCoach({
   );
   const [attempts, setAttempts] = useState<string[]>([]);
 
-  // Remote AI oral dialogue stays strictly in memory — NEVER persisted to UserProgress or exported backups.
-  const [draft, setDraft] = useState('');
-  const [history, setHistory] = useState<TutorMessage[]>([]);
+  // Remote AI oral dialogue persists ONLY in device-local aiSessionStore — NEVER in UserProgress or exported backups.
+  const [draft, setDraft] = useState(() => loadOralSession(id, part).draft);
+  const [history, setHistory] = useState<TutorMessage[]>(() => loadOralSession(id, part).history);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    saveOralSession(id, part, history, draft);
+  }, [id, part, history, draft]);
 
   const parts = CORE_PART_DEEP_DIVES[id].parts;
   const index = queue[0];
@@ -129,6 +134,8 @@ export function PartCoach({
             setVariation(nextVar);
             setMissedRounds([]);
             setHistory([]);
+            setDraft('');
+            clearOralSession(id, part);
             persist(freshQueue, nextVar, [], 'attempted');
           }}
         >
@@ -158,11 +165,12 @@ export function PartCoach({
           错题复测：本题已更换干扰项与选项顺序，请从电流路径和设计边界重新推理，独立一次选对才解除「待纠错」。
         </small>
       )}
-      <details open={canAsk || undefined} className="study-dialogue">
+      <details open={canAsk || history.length > 0 || undefined} className="study-dialogue">
         <summary>
           AI 口试 · {canAsk ? '使用已配置的 ' + config.model : '先在 AI 助教设置中启用外接模型（离线亦可完成核心考核）'}
+          {history.length > 0 ? ` · 已保存 ${Math.ceil(history.length / 2)} 轮对话` : ''}
         </summary>
-        <p>点击发送才会把回答、近期对话和本题资料交给已配置的模型。口试原文仅保留在当前页面，不写入进度备份；下方离线辨析记录掌握进度。</p>
+        <p>点击发送才会把回答、近期对话和本题资料交给已配置的模型。对话与草稿自动暂存在本机浏览器（切去看原理图或刷新后自动恢复，不写入进度备份）；下方离线辨析记录掌握进度。</p>
         {history.map((msg) => (
           <p key={msg.id}>
             <b>{msg.role === 'user' ? '我' : '助教'}　</b>
@@ -177,9 +185,26 @@ export function PartCoach({
           placeholder="先写你的推理，再回答助教提出的下一个问题"
           onChange={(e) => setDraft(e.target.value)}
         />
-        <button type="button" className="btn btn-sm" disabled={busy || !draft.trim() || !canAsk} onClick={ask}>
-          {busy ? '助教思考中…' : '发送回答，继续追问'}
-        </button>
+        <div className="study-actions">
+          <button type="button" className="btn btn-sm" disabled={busy || !draft.trim() || !canAsk} onClick={ask}>
+            {busy ? '助教思考中…' : '发送回答，继续追问'}
+          </button>
+          {(history.length > 0 || draft.trim().length > 0) && (
+            <button
+              type="button"
+              className="btn btn-sm"
+              disabled={busy}
+              onClick={() => {
+                setHistory([]);
+                setDraft('');
+                setError('');
+                clearOralSession(id, part);
+              }}
+            >
+              清空本件口试记录
+            </button>
+          )}
+        </div>
         {error && <p role="alert">{error}</p>}
       </details>
 

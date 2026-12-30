@@ -33,6 +33,7 @@ import {
   reviewPlan,
   totalBenchmarkCoverage,
 } from '../data/benchReview';
+import { getLastOralPart } from '../utils/aiSessionStore';
 import { TutorPlanReview } from './TutorAcceptance';
 
 export interface StudyTools {
@@ -89,6 +90,7 @@ export function StudyWorkbench({
   );
   const [whole, setWhole] = useState(false);
   const [zoom, setZoom] = useState(false);
+  const [peekDiagram, setPeekDiagram] = useState(false);
   const [selectNonce, setSelectNonce] = useState(0);
   const [simBound, setSimBound] = useState(true);
   const [detectedRefs, setDetectedRefsRaw] = useState<string[]>([]);
@@ -109,6 +111,10 @@ export function StudyWorkbench({
       if (firstLinked) return firstLinked;
     }
     if (mode === 'coach') {
+      const oralPart = getLastOralPart(id);
+      if (oralPart && keys.includes(oralPart)) {
+        return oralPart;
+      }
       if (persisted.coach?.part && keys.includes(persisted.coach.part) && persisted.coach.queue.length > 0) {
         return persisted.coach.part;
       }
@@ -284,12 +290,15 @@ export function StudyWorkbench({
       return;
     }
     if (m === 'coach') {
+      const oralPart = getLastOralPart(id);
       const resumePart =
-        persisted.coach?.part && keys.includes(persisted.coach.part) && persisted.coach.queue.length > 0
-          ? persisted.coach.part
-          : active
-            ? part
-            : pending[0] || (keys.includes(source) ? source : keys[0]);
+        oralPart && keys.includes(oralPart)
+          ? oralPart
+          : persisted.coach?.part && keys.includes(persisted.coach.part) && persisted.coach.queue.length > 0
+            ? persisted.coach.part
+            : active
+              ? part
+              : pending[0] || (keys.includes(source) ? source : keys[0]);
       select(resumePart);
       setWhole(false);
       setActive(m);
@@ -379,11 +388,30 @@ export function StudyWorkbench({
               </small>
             </>
           )}
-          {(active === 'read' || active === 'sim') && (
-            <>
-              <button type="button" className="btn btn-sm" aria-pressed={zoom} onClick={() => setZoom(!zoom)}>
-                {zoom ? '适应屏幕' : '放大看图'}
+          {(active === 'coach' || active === 'bench') && (
+            <div className="study-actions">
+              <button
+                type="button"
+                className="btn btn-sm"
+                aria-pressed={peekDiagram}
+                onClick={() => setPeekDiagram((v) => !v)}
+              >
+                {peekDiagram ? '收起对照原理图' : '对照看原理图（不丢失当前对话）'}
               </button>
+              {peekDiagram && (
+                <button type="button" className="btn btn-sm" aria-pressed={zoom} onClick={() => setZoom(!zoom)}>
+                  {zoom ? '适应屏幕' : '放大看图'}
+                </button>
+              )}
+            </div>
+          )}
+          {(active === 'read' || active === 'sim' || ((active === 'coach' || active === 'bench') && peekDiagram)) && (
+            <>
+              {(active === 'read' || active === 'sim') && (
+                <button type="button" className="btn btn-sm" aria-pressed={zoom} onClick={() => setZoom(!zoom)}>
+                  {zoom ? '适应屏幕' : '放大看图'}
+                </button>
+              )}
               <div className={zoom ? 'study-zoom' : ''}>
                 <CircuitBlockDiagram
                   blockId={id}
@@ -644,7 +672,7 @@ export function StudyWorkbench({
               >
                 {benchStatus === 'passed' ? '已保存 · ' + part : '保存方案并检查'}
               </button>
-              <TutorPlanReview key={JSON.stringify([part,chosen,note])} id={id} part={part}
+              <TutorPlanReview key={JSON.stringify([id,part,chosen])} id={id} part={part} caseIndex={chosen}
                 condition={task ? task.title+'，'+task.condition : '自由方案，以学生提供的工况为准'} note={note} />
             </>
           )}

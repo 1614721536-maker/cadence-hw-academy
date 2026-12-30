@@ -30,6 +30,7 @@ describe('TutorDrawer drag, resize, and reset interactions', () => {
   let root: Root;
 
   beforeEach(() => {
+    localStorage.clear();
     localStorage.removeItem(TUTOR_WINDOW_STORAGE_KEY);
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1440 });
     Object.defineProperty(window, 'innerHeight', { configurable: true, value: 900 });
@@ -294,5 +295,42 @@ describe('TutorDrawer drag, resize, and reset interactions', () => {
       expect(last).not.toContain('没有直接命中');
       expect(last).toContain(expectedSnippets[idx]);
     });
+  });
+
+  it('v67: preserves TutorDrawer conversation and draft across unmount/remount and schematic switches', () => {
+    const buckCtx = {
+      section: 'circuits' as const,
+      circuitBlockId: 'buck-basic' as const,
+      lessonId: 's0-1',
+      projectId: 'proj-l0',
+    };
+    act(() => root.render(<TutorDrawer studyContext={buckCtx} />));
+    act(() => container.querySelector<HTMLButtonElement>('.tutor-fab')!.click());
+
+    const inputEl = container.querySelector<HTMLInputElement>('input[aria-label="向助教提问"]')!;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(inputEl, 'C_BST 为什么不能接地？');
+      inputEl.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    act(() => container.querySelector<HTMLButtonElement>('button[aria-label="发送问题"]')!.click());
+    expect(container.textContent).toContain('C_BST 为什么不能接地？');
+
+    // Type an unsent follow-up draft before remounting (simulating reload)
+    const inputAfter = container.querySelector<HTMLInputElement>('input[aria-label="向助教提问"]')!;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(inputAfter, '如果耐压只选 6.3V 呢');
+      inputAfter.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+
+    // Unmount and remount fresh instance (simulates browser reload)
+    act(() => root.unmount());
+    root = createRoot(container);
+    act(() => root.render(<TutorDrawer studyContext={buckCtx} />));
+    act(() => container.querySelector<HTMLButtonElement>('.tutor-fab')!.click());
+
+    expect(container.textContent).toContain('C_BST 为什么不能接地？');
+    expect(container.querySelector<HTMLInputElement>('input[aria-label="向助教提问"]')!.value).toBe(
+      '如果耐压只选 6.3V 呢'
+    );
   });
 });
