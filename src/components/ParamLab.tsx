@@ -2,37 +2,63 @@ import { useState } from 'react';
 import { CIRCUIT_BLOCKS } from '../data/circuitBlocks';
 import { CORE_PART_DEEP_DIVES } from '../data/corePartDeepDive';
 import { benchCases } from '../data/benchReview';
+import { simulationsForCircuit } from '../data/simulations';
 import { sweeps, matches, showNum } from '../data/sweep70';
 import type { CircuitBlock, CircuitBlockId } from '../types';
 
-// Prompts describe the physical quantity to vary without assuming a topology or a part number.
+// Concise datasheet-level checklists appended AFTER part-specific circuit derivations.
 function margins(part:string){
   if(/^R\w* \/ C/.test(part))return ['用实际充放电路径的戴维南电阻核算时间常数，比较两种状态的终值。','若有效电容翻倍且等效电阻不变，到达同一相对门限的时间也翻倍。'];
-  if(/^(C(?!MC|OM)|母线储能电容)/.test(part))return ['先查直流偏压、温度下的有效电容，再查耐压、ESR、纹波电流和封装。','若同一段时间净电荷变化不变，Ceff 减半会使电容项 ΔV=ΔQ/Ceff 翻倍。另算 ESR 瞬变。'];
-  if(/^(R(?!L|CD)|串联阻尼)/.test(part))return ['按实际端电压与电流核对功率、耐压、容差和温漂，脉冲还需查脉宽与重复率。','若端电压固定，阻值翻倍使电流和功率减半。若支路电流固定，功率反而翻倍。指出本图更接近哪种条件。'];
-  if(/^Q/.test(part))return ['先区分 MOS 与双极管。查实际驱动条件下的压降与损耗，再按脉冲时间、结温复核安全工作区。','固定电流和导通比例，MOS 导通电阻翻倍则导通损耗翻倍。双极管应使用实际 VCE 与 IC。'];
-  if(/^(L\d|L_|FB1|CMC)/.test(part))return ['检查峰值、发热和频率特性。磁珠看偏置下阻抗曲线，储能电感看饱和及有效电感。','若绕组有效电流不变，直流电阻翻倍，铜损的直流电阻项翻倍。另算磁芯与高频损耗。'];
-  if(/^(D|LED|TVS|BR|U_ESD)/.test(part))return ['先确定正常与故障时的极性，再逐项核对正向电流、反向电压、温度与脉冲额定条件。','分别代入手册给出的最大反向漏电和工作电流下的压降，核对高阻节点偏移与损耗。光电器件另查光照条件。'];
-  return ['标出输入与输出允许范围，区分推荐条件和绝对最大额定值，注明温度、负载与数据来源。','把给定工况改到上下限，重新计算相邻节点和余量。未给限制的项目保留为未知。'];
+  if(/^(C(?!MC|OM)|母线储能电容)/.test(part))return ['核对直流偏压、温度下的有效电容 Ceff、耐压降额、ESR 与纹波电流。','净电荷变化不变时，Ceff 减半会使电容压降项 ΔV=ΔQ/Ceff 翻倍，再叠加 ESR 阶跃。'];
+  if(/^(R(?!L|CD)|串联阻尼)/.test(part))return ['核对实际端电压/电流下的功率降额、耐压、精度容差与脉冲耐量。','端电压固定时阻值翻倍电流与功率减半；支路电流固定时阻值翻倍功率反而翻倍。'];
+  if(/^Q/.test(part))return ['区分 MOS 与三极管：核对实际 VGS 下的 RDS(on) 或 VCE(sat)、高温损耗与脉冲 SOA。','恒定电流与占空比下 RDS(on) 翻倍则导通损耗翻倍；同时复核开关交叠损耗。'];
+  if(/^(L\d|L_|FB1|CMC)/.test(part))return ['核对峰值饱和电流 Isat、温升电流 Irms、直流偏置衰减及工作频段阻抗。','有效电流不变时 DCR 翻倍则铜损翻倍，同时复核感量变化对纹波和环路极点的影响。'];
+  if(/^(D|LED|TVS|BR|U_ESD)/.test(part))return ['核对正常与故障态极性、正向电流/压降、反向耐压、高温漏电流与浪涌脉冲额定。','高温反向漏流上升可能拉偏高阻节点，大电流下正向压降决定器件热耗。'];
+  return ['区分手册推荐工作范围与绝对最大额定值，注明温度、负载与条件边界。','将输入、负载和器件容差推到最坏角落复算相邻节点余量。'];
 }
+
+function extractDirectionalClauses(texts: string[]): string {
+  const hits: string[] = [];
+  for (const text of texts) {
+    for (const seg of text.split(/[；。]/)) {
+      const s = seg.trim();
+      if (!s) continue;
+      if (/(偏大|偏小|过大|过小|增大|减小|改[为成]|翻倍|减半|升至|降至|提高|降低|加倍|缩小|失容|温漂|饱和|漏电|宽输入|大电流|高阻|低阻|欠流|超[出过])/.test(s)) {
+        if (!hits.includes(s)) hits.push(s);
+      }
+    }
+  }
+  return hits.slice(0, 2).join('；');
+}
+
 export function PartQuestions({block,part}:{block:CircuitBlock;part:string}){
   const group=CORE_PART_DEEP_DIVES[block.id],d=group.parts[part];
   const names=part.split(/[, /]+/).filter(Boolean);
   const related=(s:string)=>names.some(n=>s.includes(n));
   const key=block.keyParts.find(k=>k.part.split(/[、，, /（(]+/).some(v=>v && names.includes(v)));
   const [check,shift]=margins(part);
+  const specificIfWrong=block.ifWrong.find(related);
+  const partReason=specificIfWrong
+    ? `${specificIfWrong} 具体失效链：${d.faults}`
+    : `移除或失效后果：${d.faults}`;
+  const partMargin=`本器件规格与核算：${key ? `${key.part}（${key.value}）— ` : ''}${d.calc}。选型核对项：${check}`;
+  const directional=extractDirectionalClauses([d.calc, d.faults, d.redesign]);
+  const sweepHint=sweeps[block.id];
+  const partShift=directional
+    ? `本器件改值影响：${directional}。整电路主参数规律（${sweepHint.label}）：${sweepHint.why} 定性自检原则：${shift}`
+    : `本器件边界与改版：${d.redesign} 整电路主参数规律（${sweepHint.label}）：${sweepHint.why} 定性自检原则：${shift}`;
   const items=[
     ['器件特性与位号',key ? key.part+' · '+key.value : part+' · '+block.subtitle+'。位号只表示图中对象，具体规格以原图和 BOM 为准。'],
     ['在图中的具体职责',key?.role??block.howItWorks.find(related)??block.summary],
-    ['为什么需要它',block.ifWrong.find(related)??('结合这项整机约束，指出移除 '+part+' 会破坏的条件。'+block.summary)],
+    ['为什么需要它（删掉会怎样）',partReason],
     ['连到哪里，参考点在哪',d.nodes],
     ['哪项电压或电流能验证它',d.verify],
     ['上电、稳态、关断的状态变化',d.states],
     ['列式、单位和设计边界',d.calc],
-    ['取值依据与选型余量',check],
-    ['参数增减的影响',shift],
+    ['本器件取值依据与选型余量',partMargin],
+    ['参数增减对本电路的影响',partShift],
     ['纸面推演开路与短路',d.faults],
-    ['如何用相邻测点交叉复核','整电路核对顺序。'+group.check],
+    ['本器件测点与相邻节点交叉复核',`本器件测点：${d.verify}。整电路核对顺序：${group.check}`],
     ['换料后如何重新设计',d.redesign]
   ];
   return <details className="hw70 practice70"><summary>{part} · 逐件十二问</summary>
@@ -70,6 +96,7 @@ export function SweepLab({id}:{id:CircuitBlockId}){
     {(live||revealed)&&<div className="box70" role="status">
       {answer.trim()&&<b>{matches(answer,y)?'结果吻合（教学舍入 1%）':'请复核单位、符号及代入值'}</b>}
       <p>原值 {showNum(s.calc(s.initial))} {b.unit}　→　当前 {showNum(y)} {b.unit}　差值 {showNum(y-s.calc(s.initial))} {b.unit}</p>
+      <p><b>当前参数代入：</b>{s.step(x, y)}</p>
       <svg viewBox="0 0 400 130" role="img" aria-label="横轴为参数相对原值，纵轴为计算读数">
         <path d="M25 8V112H380" stroke="var(--muted)" fill="none"/>
         <path d="M200 8V112" stroke="var(--muted)" strokeDasharray="4 4"/>
@@ -83,12 +110,16 @@ export function SweepLab({id}:{id:CircuitBlockId}){
     </div>}</>}
   </div>;
 }
-export function SweepPicker({open,initial='buck-basic'}:{initial?:CircuitBlockId;open:(id:CircuitBlockId)=>void}){
+export function SweepPicker({open,openSim,initial='buck-basic'}:{initial?:CircuitBlockId;open:(id:CircuitBlockId)=>void;openSim?:(simId:string)=>void}){
  const [id,set]=useState<CircuitBlockId>(initial);
  const block=CIRCUIT_BLOCKS.find(b=>b.id===id)!;
+ const linkedSims=simulationsForCircuit(id);
  return <><select aria-label="选取推演电路" value={id} onChange={e=>set(e.target.value as CircuitBlockId)}>
    {CIRCUIT_BLOCKS.map(b=><option value={b.id} key={b.id}>{b.title}</option>)}
  </select><SweepLab key={id} id={id}/>
  <details key={'formula'+id}><summary>本电路公式与边界</summary>{block.formulas.map((f,i)=><p key={i}><b>{f.name}</b><br/>{f.expr}<br/>{f.example}</p>)}</details>
- <button onClick={()=>open(id)}>查看原理图与逐件十二问</button></>
+ <div className="row70">
+   <button onClick={()=>open(id)}>查看原理图与逐件十二问</button>
+   {openSim&&linkedSims.map(sim=><button key={sim.id} onClick={()=>openSim(sim.id)}>看动态波形仿真 · {sim.title}</button>)}
+ </div></>
 }

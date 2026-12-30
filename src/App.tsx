@@ -749,6 +749,7 @@ export const App: React.FC = () => {
                   project={(id) => handleOpenProject(id)}
                   system={handleOpenCompositeCircuit}
                   lesson={handleOpenLessonFromDashboard}
+                  sim={handleOpenSimulation}
                 />
               }
               dailyPlan={

@@ -4,6 +4,7 @@ import { LESSONS } from '../data/curriculum';
 import { CIRCUIT_BLOCKS } from '../data/circuitBlocks';
 import { COMPOSITE_CIRCUITS } from '../data/compositeCircuits';
 import { PROJECTS } from '../data/projects';
+import { simulationsForCircuit } from '../data/simulations';
 import type { CircuitBlockId, CompositeCircuitId, NavSection, UserProgress } from '../types';
 import { allTasks, nextWeek, passed, pathWeeks, phases, stageKey, testOptions } from '../data/path70';
 import type { StudySave } from '../data/dailyStudy';
@@ -16,7 +17,7 @@ export function caseChunks(rows:string[]){
 import { EngineeringExam } from './EngineeringExam';
 import './path70.css';
 
-type Props={faults:(rows:string[])=>React.ReactNode;progress:UserProgress;save:StudySave;lesson:(id:string)=>void;project:(id:string)=>void;read:(id:CircuitBlockId)=>void;system:(id:CompositeCircuitId)=>void;go:(id:NavSection)=>void};
+type Props={faults:(rows:string[])=>React.ReactNode;progress:UserProgress;save:StudySave;lesson:(id:string)=>void;project:(id:string)=>void;read:(id:CircuitBlockId)=>void;system:(id:CompositeCircuitId)=>void;go:(id:NavSection)=>void;sim?:(id:string)=>void};
 const nav:Partial<Record<NavSection,string>>={studio:'高级工程师训练',senior:'高级专题',labs:'独立工程实训',quiz:'自测与错题本',automation:'硬件自动化工坊',simulations:'交互式电路仿真',cheatsheet:'选型·速查·测板'};
 export function resource(k:string,p:Props){
   const lesson=LESSONS.find(l=>l.code===k),b=CIRCUIT_BLOCKS.find(c=>c.id===k),c=COMPOSITE_CIRCUITS.find(c=>c.code===k),a=PROJECTS.find(c=>c.id===k);
@@ -43,6 +44,7 @@ export function Path70(p:Props){
   const next=bits.indexOf('0'),ok=passed(r);
   const evidence=r[1]??'';
   const weeklyCircuit=CIRCUIT_BLOCKS.find(b=>w.links.includes(b.id));
+  const weeklySims=weeklyCircuit?simulationsForCircuit(weeklyCircuit.id):[];
   const [model,setModel]=useState<CircuitBlockId>('buck-basic');
   const save=(mask:string,text:string,status?:string,count=attempt)=>p.save(key,[mask,text,status!==undefined?status:(r[2]==='ok'?'ok':''),String(count)]);
   const faultRows=useMemo(()=>[0,1,2].flatMap(i=>records['case70-'+i]??[]),[records]);
@@ -64,7 +66,10 @@ export function Path70(p:Props){
         {week>first&&<div className="box70">建议先完成第 {first+1} 周的任务与周测。可先预习本页。</div>}
         <b>{phases[Math.floor(week/4)]} · {w.q}</b>
         <p>{w.nav}</p>
-        {weeklyCircuit&&<button onClick={()=>{setModel(weeklyCircuit.id);setTab(1)}}>本周改参练习 · {weeklyCircuit.title}</button>}
+        {weeklyCircuit&&<div className="row70">
+          <button onClick={()=>{setModel(weeklyCircuit.id);setTab(1)}}>本周改参练习 · {weeklyCircuit.title}</button>
+          {p.sim&&weeklySims[0]&&<button onClick={()=>p.sim!(weeklySims[0].id)}>看动态波形仿真 · {weeklySims[0].title}</button>}
+        </div>}
         <div className="row70">{w.links.slice(1).map(k=>resource(k,p))}</div>
         {w.tasks.map((t,i)=><label className="task70" key={i}><input type="checkbox" checked={bits[i]==='1'} onChange={()=>{choose('');save(bits.slice(0,i)+(bits[i]==='1'?'0':'1')+bits.slice(i+1),evidence)}}/><span><b>任务 {i+1}　</b>{t}</span></label>)}
         <div className="box70"><b>交付要求</b><p>{w.deliver}</p>
@@ -79,7 +84,7 @@ export function Path70(p:Props){
         </div>
       </div>}
     </>}
-    {tab===1&&<><SwitchBench/><SweepPicker initial={model} open={p.read}/></>}
+    {tab===1&&<><SwitchBench openSim={p.sim}/><SweepPicker initial={model} open={p.read} openSim={p.sim}/></>}
     {tab===2&&<EngineeringExam save={p.save} records={records}/>}
     {tab===3&&<>
       <p>先分析现象，再找能排除假设的证据。下列操作均在网页模拟，危险选项不能照做。</p>

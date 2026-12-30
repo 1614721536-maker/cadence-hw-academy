@@ -8,7 +8,7 @@ export function switchState(mode:number,high:boolean,r:number){
  const current=conducts&&mode!==1?(3.3-1.9)/(loadR+(mode===2?0:.1)):0;
  return {gate,conducts,current,loadR,drain:conducts?(mode===2?0:current*.1):null};
 }
-export function SwitchBench(){
+export function SwitchBench({openSim}:{openSim?:(simId:string)=>void}={}){
  const [mode,pick]=useState(0),[high,toggle]=useState(true),[r,setR]=useState(1000);
  const s=switchState(mode,high,r),normal=switchState(0,high,r);
  const fmt=(a:number)=>Number((a*1000).toPrecision(4));
@@ -36,5 +36,9 @@ export function SwitchBench(){
  <b>{s.current?'负载有电流':'负载无电流'} · {mode===2?'漏源旁路':s.conducts?'Q1 导通':'Q1 截止'}</b>
  <p>正常 {fmt(normal.current)} mA　当前 {fmt(s.current)} mA　电阻压降 {(s.loadR*s.current).toFixed(3)} V　漏极 {s.drain===null?'高阻，简化模型不确定':fmt(s.drain)+' mV'}</p>
  <p>{['翻转 GPIO，比较两种状态。导通电流约为 (3.3−1.9)/(R+0.1)。','栅极有驱动，但电阻压降仍为零。试比较漏极和门极判断路径断在哪里。','试把 GPIO 拉低，若仍有电流，关断命令无法切断负载。','比较控制命令和实际 VGS，检查信号是否到达栅极。','电流变小不一定是供电问题。对比正常值与电阻压降，按实装阻值重新核算。'][mode]}</p>
+ <div className="row70">
+   <small>注：上方为稳态直流回路模型；若需观察真实开关瞬态（栅极米勒平台、交叠损耗或感性续流波形），请打开动态波形仿真：</small>
+   {openSim&&<button onClick={()=>openSim('mosfet')}>打开 MOSFET 栅极瞬态仿真</button>}
+ </div>
  </div></details>
 }

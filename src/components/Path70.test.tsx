@@ -38,11 +38,11 @@ const input=(selector:string,value:string)=>act(()=>{
  Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field),'value')!.set!.call(field,value);
  field.dispatchEvent(new Event(field.tagName==='SELECT'?'change':'input',{bubbles:true}));
 });
-function Site(){
+function Site({sim}:{sim?:(id:string)=>void}={}){
  const [records,put]=useState<Record<string,string[]>>({});
  return <Path70 progress={{...createDefaultProgress(),labResponses:records}}
   save={(key,row)=>put(r=>({...r,[key]:row}))} lesson={vi.fn()} read={vi.fn()}
-  go={vi.fn()} system={vi.fn()} project={vi.fn()} faults={rows=>rows.length}/>;
+  go={vi.fn()} system={vi.fn()} project={vi.fn()} sim={sim} faults={rows=>rows.length}/>;
 }
 afterEach(()=>{act(()=>root?.unmount());root=undefined;localStorage.clear();vi.unstubAllGlobals()});
 it('resolves every daily resource and rotates options without changing the correct choice',()=>{
@@ -54,6 +54,9 @@ it('resolves every daily resource and rotates options without changing the corre
    for(const k of w.links)expect(resources.has(k),k).toBe(true);
    expect(new Set(w.tasks).size).toBe(6);
    expect(w.deliver&&w.check&&w.quiz[4]).toBeTruthy();
+   expect(w.check.length, 'week '+(i+1)+' expanded check').toBeGreaterThanOrEqual(45);
+   expect(w.quiz[4].length, 'week '+(i+1)+' expanded quiz rationale').toBeGreaterThanOrEqual(28);
+   expect(w.check).not.toMatch(/undefined|NaN/);
    expect(new Set(testOptions(i,1)).size).toBe(3);
    expect(testOptions(i,0)).not.toEqual(testOptions(i,1));
    expect(nextWeek(records)).toBe(i);
@@ -83,13 +86,19 @@ it('matches every nominal reference and has a finite sweep and twelve answers pe
    const id=block.id,s=sweeps[id],b=benchCases[id]![0];
    expect(Math.abs(s.calc(s.initial)-b.nominal),id).toBeLessThan(.001*Math.abs(b.nominal)+1e-9);
    for(let p=50;p<=150;p++){
-     const v=s.calc(s.initial*p/100);
+     const x=s.initial*p/100;
+     const v=s.calc(x);
      expect(matches(showNum(v),v),id+' at '+p).toBe(true);
+     const stepText=s.step(x,v);
+     expect(stepText,id+' step at '+p).toBeTruthy();
+     expect(stepText,id+' step clean at '+p).not.toMatch(/undefined|NaN|Infinity/);
    }
    for(const part of Object.keys(CORE_PART_DEEP_DIVES[id].parts)){
      const html=renderToStaticMarkup(<PartQuestions block={block} part={part}/>);
      expect(html.match(/<summary>/g)).toHaveLength(13);
      expect(html).not.toMatch(/undefined|NaN|<p><\/p>/);
+     expect(html).toContain('本器件规格与核算：');
+     expect(html).toContain('本器件测点：');
      count++;
    }
  }
@@ -99,8 +108,13 @@ it('matches every nominal reference and has a finite sweep and twelve answers pe
 });
 it('grades all engineering areas and requires a new problem after revealing a failed attempt',()=>{
  expect(problems).toHaveLength(12);expect(new Set(problems.map(p=>p[0])).size).toBe(8);
- for(const p of problems)for(let n=6;n<=14;n++)expect(Number.isFinite(p[5](p[3]*n/10))).toBe(true);
+ for(const p of problems)for(let n=6;n<=14;n++){
+   const x=p[3]*n/10,y=p[5](x);
+   expect(Number.isFinite(y)).toBe(true);
+   expect(p[9](x,y)).not.toMatch(/undefined|NaN|Infinity/);
+ }
  render(<Site/>);press('计算闯关');input('input','0');press('核对');
+ expect(el.textContent).toContain('当前参数逐步代入：');
  expect(el.querySelector('input')?.disabled).toBe(true);press('换参数');
  input('input',showNum(problems[0][5](6)));press('核对');expect(el.textContent).toContain('通过 1 / 12');
  expect(el.textContent).toContain('本题已通过');
@@ -115,8 +129,13 @@ it('responds to faults and shows live curves without leaking the solution in pra
  expect(switchState(2,false,1000).current).toBeGreaterThan(0);
  expect(switchState(3,true,1000).current).toBe(0);
  expect(switchState(4,true,1000).current).toBeCloseTo(.0007,6);
- render(<Site/>);press('50 电路推演');press('实时看曲线');
- input('.hw70 > .hw70:not(details) input[type=range]','150');expect(el.querySelector('[role=status]')?.textContent).toContain('4.95');
+ const openSim=vi.fn();
+ render(<Site sim={openSim}/>);press('50 电路推演');press('实时看曲线');
+ input('.hw70 > .hw70:not(details) input[type=range]','150');
+ expect(el.querySelector('[role=status]')?.textContent).toContain('4.95');
+ expect(el.querySelector('[role=status]')?.textContent).toContain('当前参数代入：');
+ press('看动态波形仿真 · 理想 Buck');expect(openSim).toHaveBeenCalledWith('buck');
+ press('打开 MOSFET 栅极瞬态仿真');expect(openSim).toHaveBeenCalledWith('mosfet');
  press('切回独立');expect(el.querySelector('[role=status]')).toBeNull();
  input('select[aria-label=选取推演电路]','ldo-basic');
  input('.hw70 > .hw70:not(details) input[type=range]','150');expect(el.textContent).toContain('无法保证输出');

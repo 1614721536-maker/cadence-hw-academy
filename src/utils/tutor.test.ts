@@ -4,6 +4,7 @@ import {
   buildCopyableHandoffPrompt,
   buildTutorSystemPrompt,
   cleanTutorReplyText,
+  isCustomNumericQuery,
   resolveStudyContext,
 } from './tutor';
 
@@ -310,5 +311,25 @@ describe('hardware tutor engine', () => {
     // Cross-topic jump while viewing SR-01 should retrieve SR-06 instead of staying locked on SR-01
     const crossSenior = answerOfflineQuestion('WCCA 最坏情况 DFMEA', seniorCtx);
     expect(crossSenior).toContain('SR-06');
+  });
+
+  it('v73: flags custom numeric recalculation queries transparently in offline mode without falsely warning static questions', () => {
+    expect(isCustomNumericQuery('如果输入改成 12V、负载 4A，Buck 怎么重算？')).toBe(true);
+    expect(isCustomNumericQuery('把上拉电阻换成 4.7kΩ 后上升时间多少？')).toBe(true);
+    expect(isCustomNumericQuery('为什么这里用 10kΩ 下拉电阻？')).toBe(false);
+    expect(isCustomNumericQuery('讲清这套电路的工作原理')).toBe(false);
+
+    const buckCtx = {
+      section: 'circuits' as const,
+      lessonId: 's0-1',
+      circuitBlockId: 'buck-basic' as const,
+      projectId: 'proj-l0',
+    };
+    const customReply = answerOfflineQuestion('如果输入改成 18V、负载改成 4A，Buck 怎么重算？', buckCtx);
+    expect(customReply).toContain('离线模式边界提示');
+    expect(customReply).toContain('50 电路推演');
+
+    const staticReply = answerOfflineQuestion('为什么这里用 10kΩ 下拉电阻？', buckCtx);
+    expect(staticReply).not.toContain('离线模式边界提示');
   });
 });

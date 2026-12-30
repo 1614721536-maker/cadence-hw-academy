@@ -779,12 +779,37 @@ export function cleanTutorReplyText(raw: string): string {
 }
 
 /**
+ * Detect when the user asks to recalculate a circuit under newly supplied
+ * custom values (e.g. "如果输入改成 12V、负载 4A 怎么重算") so offline retrieval
+ * transparently flags that static textbook figures are not a live recomputation.
+ */
+export function isCustomNumericQuery(question: string): boolean {
+  const q = question.trim();
+  if (!q) return false;
+  const hasQty = /\d+(?:\.\d+)?\s*(?:mV|V|mA|uA|µA|A|kΩ|MΩ|mΩ|Ω|ohm|uF|µF|nF|pF|uH|µH|mH|kHz|MHz|Hz|mW|W|℃|°C)/i.test(q);
+  if (!hasQty) return false;
+  return /(?:如果|假如|若把|把.{0,12}(?:改成|换成|改为|调到|变成)|(?:改成|换成|改为|改用|换用|变成)\s*\d|重新算|重算|重选|按我的|我这板|我板子|换成.*怎么|改成.*多少)/.test(q);
+}
+
+const OFFLINE_RECALC_GUARDRAIL =
+  '⚠️ 离线模式边界提示：当前为离线知识库检索，不会按你输入的新数值自动重新求解。下方列出本电路的【基准工况与通用推导公式】供你直接代值手算；如需按新工况自动逐行推导，请点右上角 ⚙ 接入外接模型，或使用「50 电路推演 / 6 合 1 硬件计算器」。\n\n';
+
+/**
  * Pure offline knowledge-base assistant: works 100% locally with ZERO API key or network.
  */
 export function answerOfflineQuestion(question: string, ctx: StudyContext): string {
-  return answerOfflineQuestionRaw(question, ctx)
+  const cleaned = answerOfflineQuestionRaw(question, ctx)
     .replace(/\*\*([^*\n]+)\*\*/g, '$1')
     .replace(/`([^`\n]+)`/g, '$1');
+  if (
+    ctx.section !== 'simulations' &&
+    isCustomNumericQuery(question) &&
+    !cleaned.startsWith('离线知识库暂时没有') &&
+    !cleaned.includes('离线模式边界提示')
+  ) {
+    return OFFLINE_RECALC_GUARDRAIL + cleaned;
+  }
+  return cleaned;
 }
 
 function answerOfflineQuestionRaw(question: string, ctx: StudyContext): string {
