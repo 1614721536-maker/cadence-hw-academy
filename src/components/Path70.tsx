@@ -44,7 +44,6 @@ export function Path70(p:Props){
   const evidence=r[1]??'';
   const weeklyCircuit=CIRCUIT_BLOCKS.find(b=>w.links.includes(b.id));
   const [model,setModel]=useState<CircuitBlockId>('buck-basic');
-  const [focus,setFocus]=useState(false);
   const save=(mask:string,text:string,status?:string,count=attempt)=>p.save(key,[mask,text,status!==undefined?status:(r[2]==='ok'?'ok':''),String(count)]);
   const faultRows=useMemo(()=>[0,1,2].flatMap(i=>records['case70-'+i]??[]),[records]);
   const day=todayDay(),due=CIRCUIT_BLOCKS.filter(b=>{const d=records['skill70-'+b.id]?.[3];return d&&d<=day}).length;
@@ -67,16 +66,14 @@ export function Path70(p:Props){
         <p>{w.nav}</p>
         {weeklyCircuit&&<button onClick={()=>{setModel(weeklyCircuit.id);setTab(1)}}>本周改参练习 · {weeklyCircuit.title}</button>}
         <div className="row70">{w.links.slice(1).map(k=>resource(k,p))}</div>
-        <button aria-pressed={focus} onClick={()=>setFocus(!focus)}>{focus?'强化日 · 4 至 5 小时':'常规日 · 60 分钟'}　切换节奏</button>
-        <p>{focus?'60 分钟独立推导，60 分钟看图和查手册，90 分钟仿真或 Cadence 实作，30 分钟闭卷复盘。可加 60 分钟边界复测。':'5 分钟回忆、15 分钟查图、15 分钟推导、15 分钟验证、10 分钟复盘。第七天休息或补弱。'}</p>
-        {w.tasks.map((t,i)=><label className="task70" key={i}><input type="checkbox" checked={bits[i]==='1'} onChange={()=>{choose('');save(bits.slice(0,i)+(bits[i]==='1'?'0':'1')+bits.slice(i+1),evidence)}}/><span><b>第 {i+1} 天　</b>{t}</span></label>)}
+        {w.tasks.map((t,i)=><label className="task70" key={i}><input type="checkbox" checked={bits[i]==='1'} onChange={()=>{choose('');save(bits.slice(0,i)+(bits[i]==='1'?'0':'1')+bits.slice(i+1),evidence)}}/><span><b>任务 {i+1}　</b>{t}</span></label>)}
         <div className="box70"><b>交付要求</b><p>{w.deliver}</p>
         <textarea aria-label="本周成果与疑问" placeholder="写下你的推导、文件版本或一次失败的原因。自记不会产生实测认证。" maxLength={350} value={evidence} onChange={e=>{choose('');save(bits,e.target.value)}}/></div>
         <details><summary>做完再对照</summary>{w.check}</details>
         <div className="inside70"><b>周测 · {w.quiz[0]}？</b>
           {testOptions(week,attempt).map(v=><button className="pick70" key={v} disabled={ok} aria-pressed={choice===v} onClick={()=>choose(v)}>{v}</button>)}
           {!ok&&<button disabled={!choice||!allTasks(r)||!evidence.trim()} onClick={()=>{save(bits,evidence,choice===w.quiz[1]?'ok':'retry',attempt+1);choose('')}}>提交本周检查</button>}
-          {(!allTasks(r)||!evidence.trim())&&<small>完成六天任务并填写成果后提交。周测只记录学习进度。</small>}
+          {(!allTasks(r)||!evidence.trim())&&<small>完成 6 项任务并填写成果后提交。周测只记录学习进度。</small>}
           {r[2]&&<p role="status">{ok?'通过。':'待复习，请回到上方关联课再答。'}{w.quiz[4]}</p>}
           {ok&&completed<24&&<button onClick={()=>set(first)}>继续未完成的学习周</button>}
         </div>

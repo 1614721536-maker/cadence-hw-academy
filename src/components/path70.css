@@ -286,7 +286,39 @@
   }
 }
 
-/* 首页降噪：更多专项快捷入口折叠抽屉 + StudyWorkbench 深度拓展区 */
+/* 首页降噪：单行续学条 + 统一折叠抽屉 + StudyWorkbench 深度拓展区 */
+.dash-resume-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  padding: 11px 16px;
+  background: var(--panel);
+  border: 1px solid var(--accent);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius-lg);
+}
+
+.dash-resume-info {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.dash-resume-title {
+  font-size: 14px;
+  color: var(--text);
+}
+
+.dash-resume-detail {
+  font-size: 12px;
+  color: var(--muted);
+}
+
 .dash-shortcuts {
   background: var(--panel);
   border: 1px solid var(--border);
@@ -303,7 +335,25 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 8px;
+}
+
+.dash-shortcuts summary::before {
+  content: '▸';
+  color: var(--accent);
+  font-size: 12px;
+  margin-right: 6px;
+  transition: transform var(--transition);
+}
+
+.dash-shortcuts[open] > summary::before {
+  content: '▾';
+}
+
+.dash-shortcuts summary > span:first-child {
+  flex: 1;
+  min-width: 140px;
 }
 
 .dash-shortcuts summary::-webkit-details-marker {
@@ -314,6 +364,12 @@
   font-size: 12px;
   font-weight: 400;
   color: var(--muted);
+}
+
+.dash-drawer-body {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
 }
 
 .dash-shortcuts-grid {

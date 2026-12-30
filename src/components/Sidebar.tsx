@@ -95,94 +95,127 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const independent = independentProgress(progress);
   const totalCapCount = LABS.length + WORKBENCH_IDS.length + PROJECT_FAULT_CASES.length;
 
-  const navItems: {
+  type SidebarNavItem = {
     id: NavSection;
     label: string;
     icon: React.ReactNode;
     badge: string;
-  }[] = [
+  };
+
+  const overviewItem: SidebarNavItem = {
+    id: 'dashboard',
+    label: '学习总览',
+    icon: <LayoutDashboard size={17} />,
+    badge: `${overallPercent}%`,
+  };
+
+  const navGroups: { title: string; items: SidebarNavItem[] }[] = [
     {
-      id: 'dashboard',
-      label: '学习总览',
-      icon: <LayoutDashboard size={17} />,
-      badge: `${overallPercent}%`,
+      title: '一、打基础主线',
+      items: [
+        {
+          id: 'curriculum',
+          label: '系统课程',
+          icon: <BookOpen size={17} />,
+          badge: `${completedLessonsCount}/${totalLessons}`,
+        },
+        {
+          id: 'circuits',
+          label: '核心电路',
+          icon: <CircuitBoard size={17} />,
+          badge: `${masteredCircuitsCount}/${CIRCUIT_BLOCKS.length}`,
+        },
+        {
+          id: 'simulations',
+          label: '交互式电路仿真',
+          icon: <Activity size={17} />,
+          badge: SIMULATIONS.length + ' 套',
+        },
+      ],
     },
     {
-      id: 'curriculum',
-      label: '系统课程',
-      icon: <BookOpen size={17} />,
-      badge: `${completedLessonsCount}/${totalLessons}`,
+      title: '二、进阶与画板实战',
+      items: [
+        {
+          id: 'composite',
+          label: '进阶整图与设计',
+          icon: <GitBranch size={17} />,
+          badge: `${masteredCompositesCount}/${COMPOSITE_CIRCUITS.length} 进阶`,
+        },
+        {
+          id: 'senior',
+          label: '高级专题与整改',
+          icon: <Award size={17} />,
+          badge: `${masteredSeniorCount}/${SENIOR_TOPICS.length} 高级`,
+        },
+        {
+          id: 'projects',
+          label: '4 级实战工坊',
+          icon: <Layers size={17} />,
+          badge: `${completedChecksCount}/${totalProjectChecks}`,
+        },
+        {
+          id: 'studio',
+          label: '高级工程师训练',
+          icon: <GraduationCap size={17} />,
+          badge: 'L1–L5',
+        },
+        {
+          id: 'labs',
+          label: '独立工程实训',
+          icon: <ClipboardCheck size={17} />,
+          badge: `${passedLabsCount + passedBenchesCount + independent.differential}/${LABS.length + WORKBENCH_IDS.length + independent.differentialTotal}`,
+        },
+      ],
     },
     {
-      id: 'circuits',
-      label: '核心电路',
-      icon: <CircuitBoard size={17} />,
-      badge: `${masteredCircuitsCount}/${CIRCUIT_BLOCKS.length}`,
-    },
-    {
-      id: 'simulations',
-      label: '交互式电路仿真',
-      icon: <Activity size={17} />,
-      badge: SIMULATIONS.length + ' 套',
-    },
-    {
-      id: 'composite',
-      label: '进阶整图与设计',
-      icon: <GitBranch size={17} />,
-      badge: `${masteredCompositesCount}/${COMPOSITE_CIRCUITS.length} 进阶`,
-    },
-    {
-      id: 'senior',
-      label: '高级专题与整改',
-      icon: <Award size={17} />,
-      badge: `${masteredSeniorCount}/${SENIOR_TOPICS.length} 高级`,
-    },
-    {
-      id: 'projects',
-      label: '4 级实战工坊',
-      icon: <Layers size={17} />,
-      badge: `${completedChecksCount}/${totalProjectChecks}`,
-    },
-    {
-      id: 'studio',
-      label: '高级工程师训练',
-      icon: <GraduationCap size={17} />,
-      badge: 'L1–L5',
-    },
-    {
-      id: 'labs',
-      label: '独立工程实训',
-      icon: <ClipboardCheck size={17} />,
-      badge: `${passedLabsCount + passedBenchesCount + independent.differential}/${LABS.length + WORKBENCH_IDS.length + independent.differentialTotal}`,
-    },
-    {
-      id: 'cheatsheet',
-      label: '选型·速查·测板',
-      icon: <Terminal size={17} />,
-      badge: '选型/DRC',
-    },
-    {
-      id: 'calculators',
-      label: '硬件计算器',
-      icon: <Calculator size={17} />,
-      badge: '6 合 1',
-    },
-    {
-      id: 'automation',
-      label: '硬件自动化工坊',
-      icon: <ShieldAlert size={17} />,
-      badge: '自动审图',
-    },
-    {
-      id: 'quiz',
-      label: '自测与错题本',
-      icon: <GraduationCap size={17} />,
-      badge:
-        progress.quizHistory.wrongQuestionIds.length > 0
-          ? `错 ${progress.quizHistory.wrongQuestionIds.length}`
-          : `${QUIZ_QUESTIONS.length} 题`,
+      title: '三、随手工具箱',
+      items: [
+        {
+          id: 'cheatsheet',
+          label: '选型·速查·测板',
+          icon: <Terminal size={17} />,
+          badge: '选型/DRC',
+        },
+        {
+          id: 'calculators',
+          label: '硬件计算器',
+          icon: <Calculator size={17} />,
+          badge: '6 合 1',
+        },
+        {
+          id: 'automation',
+          label: '硬件自动化工坊',
+          icon: <ShieldAlert size={17} />,
+          badge: '自动审图',
+        },
+        {
+          id: 'quiz',
+          label: '自测与错题本',
+          icon: <GraduationCap size={17} />,
+          badge:
+            progress.quizHistory.wrongQuestionIds.length > 0
+              ? `错 ${progress.quizHistory.wrongQuestionIds.length}`
+              : `${QUIZ_QUESTIONS.length} 题`,
+        },
+      ],
     },
   ];
+
+  const renderNavItem = (item: SidebarNavItem) => (
+    <button
+      key={item.id}
+      type="button"
+      className={`nav-item ${activeSection === item.id ? 'active' : ''}`}
+      title={`${item.label}（${item.badge}）`}
+      aria-label={item.label}
+      onClick={() => handleSelect(item.id)}
+    >
+      {item.icon}
+      <span className="nav-item-label">{item.label}</span>
+      <span className="nav-item-badge">{item.badge}</span>
+    </button>
+  );
 
   const handleSelect = (id: NavSection) => {
     onNavigate(id);
@@ -251,19 +284,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </button>
 
         <nav className="sidebar-nav">
-          {navItems.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              className={`nav-item ${activeSection === item.id ? 'active' : ''}`}
-              title={`${item.label}（${item.badge}）`}
-              aria-label={item.label}
-              onClick={() => handleSelect(item.id)}
-            >
-              {item.icon}
-              <span className="nav-item-label">{item.label}</span>
-              <span className="nav-item-badge">{item.badge}</span>
-            </button>
+          {renderNavItem(overviewItem)}
+          {navGroups.map((group) => (
+            <div key={group.title} className="nav-group">
+              <div className="nav-group-label">{group.title}</div>
+              {group.items.map(renderNavItem)}
+            </div>
           ))}
         </nav>
 
@@ -332,7 +358,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <span className="sidebar-offline-label">
               {typeof location !== 'undefined' && location.protocol === 'file:' ? '本地单文件' : '支持离线学习'}
             </span>
-            <span>v71</span>
+            <span>v72</span>
           </div>
         </div>
       </aside>

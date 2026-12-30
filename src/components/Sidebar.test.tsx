@@ -51,7 +51,10 @@ describe('desktop collapsible sidebar rail', () => {
     expect(collapseBtn!.getAttribute('aria-expanded')).toBe('true');
     expect(shell.classList.contains('sidebar-collapsed')).toBe(false);
     expect(sidebar.classList.contains('collapsed')).toBe(false);
-    expect(sidebar.textContent).toContain('v71');
+    expect(sidebar.textContent).toContain('v72');
+    expect(sidebar.textContent).toContain('一、打基础主线');
+    expect(sidebar.textContent).toContain('二、进阶与画板实战');
+    expect(sidebar.textContent).toContain('三、随手工具箱');
     expect(sidebar.textContent).toContain('阅读·清单进度');
     expect(sidebar.textContent).toContain('独立复验');
     expect(sidebar.textContent).toContain('0/49');

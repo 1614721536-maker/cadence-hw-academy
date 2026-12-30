@@ -62,6 +62,8 @@ it('resolves every daily resource and rotates options without changing the corre
 });
 it('requires work and evidence, rejects a wrong answer and advances after correction',()=>{
  render(<Site/>);press('展开本周任务');
+ expect(el.textContent).not.toContain('切换节奏');
+ expect(el.textContent).not.toContain('常规日 · 60 分钟');
  const q=pathWeeks[0].quiz;
  press(q[2]);expect(button('提交本周').disabled).toBe(true);
  for(const box of el.querySelectorAll<HTMLInputElement>('[type=checkbox]'))act(()=>box.click());

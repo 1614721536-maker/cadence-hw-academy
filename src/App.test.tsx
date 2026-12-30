@@ -412,9 +412,15 @@ describe('UI views and diagrams smoke rendering', () => {
     expect(slHtml).toContain('Stripline');
   });
 
-  it('renders desktop sidebar collapse control and current release version', () => {
+  it('renders desktop sidebar collapse control, 3-stage groups, and current release version', () => {
     const html = renderToStaticMarkup(<App />);
     expect(html).toContain('收起左侧导航栏');
-    expect(html).toContain('v71');
+    expect(html).toContain('一、打基础主线');
+    expect(html).toContain('二、进阶与画板实战');
+    expect(html).toContain('三、随手工具箱');
+    expect(html).toContain('单电路四步精练');
+    expect(html).not.toContain('30 分钟');
+    expect(html).not.toContain('120 分钟');
+    expect(html).toContain('v72');
   });
 });

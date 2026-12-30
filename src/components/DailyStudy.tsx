@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { UserProgress } from '../types';
 import {
-  budgets,
   dailyStudy,
   modes,
   planKey,
@@ -69,24 +68,12 @@ export function DailyStudy({
   const needsFix = tasks.some((t) => t.status === 'needs_correction');
 
   return (
-    <section className="study61 card stack-sm" aria-label="每日学习计划">
-      <div className="flex-between flex-wrap">
+    <section className="study61 card stack-sm" aria-label="单电路四步精练">
+      <div className="flex-between flex-wrap" style={{ gap: '6px' }}>
         <h2>
-          今日学习计划 · {done}/{tasks.length}
+          单电路四步精练 · {done}/{tasks.length}
         </h2>
-        <div className="study-actions">
-          {budgets.map((time) => (
-            <button
-              type="button"
-              key={time}
-              className="btn btn-sm"
-              aria-pressed={time === minutes}
-              onClick={() => savePlan(time, id)}
-            >
-              {time} 分钟
-            </button>
-          ))}
-        </div>
+        <small>不限时长，按自己的节奏随时继续或换题</small>
       </div>
 
       <div className="study-actions">
@@ -150,7 +137,7 @@ export function DailyStudy({
               }}
             >
               {prefixIcon}
-              {name} · {t.minutes} 分
+              {name}
             </button>
           );
         })}
