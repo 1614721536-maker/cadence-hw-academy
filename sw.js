@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cadence-hw-academy-v72';
+const CACHE_NAME = 'cadence-hw-academy-v73';
 const PRECACHE_URLS = [
   './',
   './index.html',
