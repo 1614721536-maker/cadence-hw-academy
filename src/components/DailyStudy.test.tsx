@@ -304,6 +304,11 @@ describe('daily practice', () => {
     expect(el.textContent).toContain('模型假设');
     press('跟随课件');
     expect(el.textContent).toContain('0.4785 A');
+    press('Rtop ↗');
+    expect((el.querySelector('#study-rTop') as HTMLInputElement).value).toBe('45.3');
+    expect(el.textContent).toContain('3.296 V');
+    press('L1 ↗');
+    expect(el.textContent).toContain('0.4785 A');
     press('模型示例');
     expect(el.textContent).toContain('0.2657 A');
     close();

@@ -81,17 +81,10 @@ export function LinkedExperiment({
   const param = model.parameters.find((p) => p.key === key) ?? model.parameters[0];
 
   const profile = useMemo(() => textbookExperiment(id, model.id), [id, model.id]);
-  const [presetMode, setPresetMode] = useState<'example' | 'textbook'>(() =>
-    savedSim?.model === defaultModelId && savedSim.presetMode === 'textbook' && textbookExperiment(id, defaultModelId).aligned
-      ? 'textbook'
-      : 'example'
-  );
-
-  const savedPresets = useRef<Record<string,'example'|'textbook'>>({[target]:presetMode});
-  const switchPreset = (modelId:string) => {
-    const mode = savedPresets.current[modelId] ?? presetMode;
-    setPresetMode(mode==='textbook' && textbookExperiment(id,modelId).aligned ? 'textbook':'example');
-  };
+  // One course-mode preference across models, independent edits for each mode and model.
+  const [preference,setPresetMode] = useState<'example'|'textbook'>(savedSim?.presetMode ?? 'example');
+  const presetMode = profile.aligned ? preference : 'example';
+  const settingsKey = target + '/' + presetMode;
 
   const modelBaseValues = useMemo(() => {
     if (presetMode === 'textbook' && profile.aligned && profile.values) {
@@ -103,12 +96,12 @@ export function LinkedExperiment({
   const [settings, setSettings] = useState<Record<string, SimulationValues>>(() => {
     if (savedSim && models.some((m) => m.id === savedSim.model) && Object.keys(savedSim.values).length > 0) {
       const m = models.find((item) => item.id === savedSim.model)!;
-      return { [savedSim.model]: normalizeValues(m, savedSim.values) };
+      return { [savedSim.model + '/' + savedSim.presetMode]: normalizeValues(m, savedSim.values) };
     }
     return {};
   });
 
-  const values = settings[target] ?? modelBaseValues;
+  const values = settings[settingsKey] ?? modelBaseValues;
   const result = useMemo(() => model.evaluate(values), [model, values]);
   const [cursor, setCursor] = useState(0.5);
   const [metric, setMetric] = useState<number>(() => resume?.metricIndex ?? preferredMetric[target]?.[param.key] ?? 0);
@@ -177,9 +170,7 @@ export function LinkedExperiment({
       setTarget(mId);
       setKey(pKey);
       setMetric(preferredMetric[mId]?.[pKey] ?? 0);
-      if (mId !== target) {
-        switchPreset(mId);
-      }
+      // The selected model derives its baseline from the current course mode.
       onBindChange?.(true);
     } else {
       onBindChange?.(false);
@@ -251,9 +242,8 @@ export function LinkedExperiment({
       resolvedMode === 'textbook' && nextProf.values
         ? normalizeValues(model, nextProf.values)
         : normalizeValues(model, id === 'pmos-reverse' ? { orientation: 1 } : {});
-    savedPresets.current[target] = resolvedMode;
     setPresetMode(resolvedMode);
-    setSettings((prev) => ({ ...prev, [target]: nextVals }));
+    setSettings(prev=>({...prev,[target + '/' + resolvedMode]:nextVals}));
     clearPrediction();
     onStateChange?.(buildCurrentSimState(status === 'idle' ? 'attempted' : status, nextVals, correction, resolvedMode));
   };
@@ -261,7 +251,6 @@ export function LinkedExperiment({
   const handleModelChange = (nextModelId: string) => {
     const selected = models.find((m) => m.id === nextModelId)!;
     setTarget(selected.id);
-    switchPreset(selected.id);
     if (link && link[0] === selected.id) {
       setKey(link[1]);
       setMetric(preferredMetric[selected.id]?.[link[1]] ?? 0);
@@ -376,7 +365,6 @@ export function LinkedExperiment({
     setTarget(m.id);
     setKey(correction.paramKey);
     setMetric(Math.max(0,idx));
-    if (m.id !== target) switchPreset(m.id);
     clearPrediction();
   };
 
@@ -537,8 +525,7 @@ export function LinkedExperiment({
         value={values[param.key]}
         onChange={(v) => {
           const nextVals = normalizeValues(model, { ...values, [param.key]: v });
-          savedPresets.current[target] = presetMode;
-          setSettings((prev) => ({ ...prev, [target]: nextVals }));
+          setSettings((prev) => ({ ...prev, [settingsKey]: nextVals }));
           setFeedback(null);
           onStateChange?.(buildCurrentSimState(status === 'idle' ? 'attempted' : status, nextVals));
         }}
@@ -608,7 +595,7 @@ export function LinkedExperiment({
           className="btn btn-sm"
           onClick={() => {
             onStateChange?.(buildCurrentSimState(status, modelBaseValues));
-            setSettings((prev) => ({ ...prev, [target]: modelBaseValues }));
+            setSettings((prev) => ({ ...prev, [settingsKey]: modelBaseValues }));
             clearPrediction();
           }}
         >
