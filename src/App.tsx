@@ -33,6 +33,8 @@ import { Sidebar } from './components/Sidebar';
 import { SearchModal } from './components/SearchModal';
 import { Dashboard } from './components/Dashboard';
 import { DailyStudy } from './components/DailyStudy';
+import { Path70, caseChunks } from './components/Path70';
+import { Fault100 } from './components/Fault100';
 import { reviewTarget } from './data/masteryProfile';
 import { recordKey, type StudyLaunch, type StudySave } from './data/dailyStudy';
 import { CurriculumView } from './components/CurriculumView';
@@ -723,6 +725,12 @@ export const App: React.FC = () => {
 
           {activeSection === 'dashboard' && (
             <>
+            <Path70 progress={progress} save={saveStudy} go={handleNavigate}
+              faults={rows=><Fault100 record={rows} save={(next:string[])=>updateProgress(prev=>({
+                ...prev,labResponses:{...prev.labResponses,...caseChunks(next)}
+              }))}/>}
+              read={id=>{setLaunch({id,mode:'read'});handleOpenCircuitBlock(id)}}
+              project={id=>handleOpenProject(id)} system={handleOpenCompositeCircuit} lesson={handleOpenLessonFromDashboard}/>
             <DailyStudy progress={progress} save={saveStudy}
               start={target=>{setLaunch(target);handleOpenCircuitBlock(target.id);}}
               review={id=>{

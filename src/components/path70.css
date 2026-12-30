@@ -1,0 +1,38 @@
+.hw70{min-width:0;max-width:100%;font-size:14px;line-height:1.65;overflow-wrap:anywhere;display:grid;grid-template-columns:minmax(0,1fr);gap:12px;color:var(--text)}
+.hw70 .inside70,.hw70 .box70{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+.hw70 .box70{padding:14px;background:var(--accent-soft);border-radius:10px;border-left:3px solid var(--accent)}
+.hw70 p,.hw70 h3{margin:0}
+.hw70 small,.hw70 .minor70{color:var(--muted);font-size:12px}
+.hw70 b,.hw70 strong{color:var(--accent)}
+.hw70 .row70{display:flex;align-items:center;gap:7px;flex-wrap:wrap;min-width:0}
+.hw70 .between70{justify-content:space-between}
+.hw70 progress{height:6px;width:100%;accent-color:var(--accent)}
+.hw70 :is(input:not([type=checkbox],[type=range],[type=radio]),textarea,select,button){border:1px solid var(--border-strong);background:var(--elevated);border-radius:8px;max-width:100%;min-width:0;color:var(--text);padding:8px 12px;font:inherit;font-size:13px;line-height:1.45}
+.hw70 button{cursor:pointer;white-space:normal;overflow-wrap:anywhere}
+.hw70 button:is(:hover,[aria-pressed=true]){color:var(--accent);border-color:var(--accent);background:var(--accent-soft)}
+.hw70 button:disabled{opacity:.6;cursor:default}
+.hw70 .pick70{text-align:left}
+.hw70 textarea{width:100%;min-height:78px;resize:vertical}
+.hw70 input[type=range]{width:100%;accent-color:var(--accent)}
+.hw70 .task70{display:flex;align-items:flex-start;gap:11px;cursor:pointer;border-top:1px solid var(--border);padding:8px 0}
+.hw70 input[type=checkbox]{flex:none;width:17px;height:17px;margin:3px 0;accent-color:var(--accent)}
+.hw70 summary{cursor:pointer;color:var(--accent);padding:6px 0;font-weight:600}
+.hw70 details{border-top:1px solid var(--border);padding:4px 0}
+.hw70 .tabs70{padding-bottom:10px;border-bottom:1px solid var(--border)}
+.hw70 svg{width:100%;max-width:540px;display:block;margin:auto}
+.card.hw70{margin-bottom:16px}
+.hw70 .heading70{font-size:17px;font-weight:700;color:var(--text)}
+.hw70 .tabs70 button{flex:1 1 105px}
+.hw70 .today70{padding:10px 14px;background:var(--accent-soft);border-radius:8px}
+.hw70 .actions70>button:first-child{font-weight:600;color:var(--accent);border-color:var(--accent)}
+.hw70 .actions70 select{margin-left:auto}
+.hw70 .task70:has(input:checked){color:var(--muted)}
+.hw70 .task70:has(input:checked) b{color:var(--green)}
+.hw70 :is(button,summary,select,input,textarea):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.hw70 a{color:var(--accent)}
+@media(max-width:620px){.hw70 .actions70>*{width:100%}.hw70 .task70{padding:11px 0}.card.hw70{padding:14px}}
+.hw70 .ok70{color:var(--green)}
+@keyframes current70{to{stroke-dashoffset:-32}}
+@media(prefers-reduced-motion:no-preference){.hw70 .flow70{animation:current70 1s linear infinite}}
+.hw70 .warning70{color:var(--amber)}
+@media(max-width:620px){.hw70 .tabs70{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}.hw70 .tabs70 button{padding:9px 2px;font-size:12px}.hw70 input:not([type=checkbox]),.hw70 textarea,.hw70 select{font-size:16px!important}.hw70 button{min-height:40px}.hw70 .box70{padding:10px}}

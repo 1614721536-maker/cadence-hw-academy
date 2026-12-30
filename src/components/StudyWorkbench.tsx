@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { PartQuestions, SweepLab } from './ParamLab';
 import type { CircuitBlock } from '../types';
 import { CORE_PART_DEEP_DIVES } from '../data/corePartDeepDive';
 import { todayDay } from '../data/masteryProfile';
@@ -464,6 +465,8 @@ export function StudyWorkbench({
                   </span>
                 )}
               </div>
+              <PartQuestions key={part} block={block} part={part}/>
+              <details className="hw70"><summary>本电路 · 改参数算读数</summary><SweepLab key={id} id={id}/></details>
               <p>{parts[part].nodes}</p>
               <p>{parts[part].states}</p>
               <details>

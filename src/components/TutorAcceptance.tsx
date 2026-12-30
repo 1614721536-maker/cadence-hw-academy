@@ -27,7 +27,7 @@ function failure(e: unknown) {
   const code = message.match(/接口返回 (\d{3})/)?.[1];
   if (code === '401' || code === '403') return '接口拒绝授权（' + code + '），请检查助教设置中的服务与密钥。';
   if (code) return '接口异常（' + code + '），请核对模型、额度和请求频率。';
-  return message.startsWith('此浏览器') ? message : '未获得有效回答，请检查网络、模型与接口配置。';
+  return /^(此浏览器|已开启费用保护)/.test(message) ? message : '未获得有效回答，请检查网络、模型与接口配置。';
 }
 
 async function copyText(text: string): Promise<boolean> {
@@ -58,6 +58,9 @@ function isScopeMode(raw: string | undefined): raw is ScopeMode {
 
 export function TutorAcceptance() {
   const [scope, setScope] = useState<ScopeMode>(() => {
+    const check=typeof window==='undefined'?'':new URLSearchParams(window.location.search).get('check');
+    if(check==='ai30')return 'all30';
+    if(check==='ai')return 'core4';
     const saved = loadAcceptanceSession();
     return isScopeMode(saved?.scope) ? saved.scope : 'core4';
   });
@@ -103,6 +106,13 @@ export function TutorAcceptance() {
   const hitCount = scopedItems.filter((it) => results[it.id]?.evalResult.passed).length;
   const redCount = scopedItems.filter((it) => results[it.id]?.evalResult.redFlagged).length;
   const pendingItems = scopedItems.filter((it) => !results[it.id]?.reply);
+  const answers=scopedItems.map(it=>results[it.id]).filter(Boolean);
+  const models=[...new Set(answers.map(r=>r.testedModel||'旧记录未标注'))];
+  const graded=answers.filter(r=>r.score!==undefined);
+  const sum=graded.reduce((s,r)=>s+(r.score==='red'?0:Number(r.score)),0);
+  const reviewText='人工已评 '+graded.length+'/'+scopedItems.length+' 题 · 得分 '+sum+' / '+(graded.length*2)
+    +(graded.some(r=>r.score==='red')?' · 人工标记红线，需整改':redCount?' · 需复核红线':'')
+    +(models.length>1?' · 包含不同模型或旧记录，请分开比较':'');
 
   const onlineReady = cfg.provider !== 'offline' && Boolean(cfg.apiKey.trim());
   const redactWith = (config: TutorConfig) => (s: string) =>
@@ -118,24 +128,23 @@ export function TutorAcceptance() {
     stop.current = false;
     const seedReplies: Record<string, string> = clearFirst
       ? {}
-      : Object.fromEntries(Object.entries(results).map(([k, v]) => [k, v.reply]));
-    if (clearFirst) {
-      setResults((prev) => {
-        const next = { ...prev };
-        for (const it of itemsToRun) delete next[it.id];
-        return next;
-      });
-    }
+      : Object.fromEntries(Object.entries(results).filter(([,v])=>v.testedModel===liveCfg.model).map(([k, v]) => [k, v.reply]));
+    let replaceBatch=clearFirst;
     try {
       await runAcceptanceSuite(
         liveCfg,
         itemsToRun.map((it) => it.id),
         (res) => {
           setActiveItemId(res.id);
-          setResults((prev) => ({
-            ...prev,
-            [res.id]: { ...res, reply: redact(res.reply) },
-          }));
+          // Retain previous work when the first request fails or is blocked.
+          const reset=replaceBatch;
+          replaceBatch=false;
+          setResults(prev=>{
+            const next={...prev};
+            if(reset) for(const it of itemsToRun)delete next[it.id];
+            next[res.id]={...res,reply:redact(res.reply)};
+            return next;
+          });
         },
         () => stop.current,
         seedReplies
@@ -157,7 +166,8 @@ export function TutorAcceptance() {
     setActiveItemId(item.id);
     setError('');
     try {
-      const prior = item.chainFromPrev ? results[ACCEPTANCE_BANK[item.index - 1]?.id ?? '']?.reply : undefined;
+      const last=results[ACCEPTANCE_BANK[item.index-1]?.id??''];
+      const prior=item.chainFromPrev&&last?.testedModel===liveCfg.model?last.reply:undefined;
       const res = await runAcceptanceItem(liveCfg, item, prior);
       setResults((prev) => ({
         ...prev,
@@ -175,12 +185,12 @@ export function TutorAcceptance() {
     const liveCfg = loadTutorConfig();
     const redact = redactWith(liveCfg);
     return formatAcceptanceReport({
-      model: liveCfg.provider === 'offline' ? '' : liveCfg.model,
+      model: models.join(' / '),
       scopeLabel,
       items: scopedItems,
       results,
       redact,
-    });
+    })+'\n\n'+reviewText;
   };
 
   const download = () => {
@@ -207,7 +217,7 @@ export function TutorAcceptance() {
 
   return (
     <details
-      open={openDefault || undefined}
+      id="ai-acceptance" open={openDefault || undefined}
       onToggle={() => setCfg(loadTutorConfig())}
     >
       <summary>
@@ -326,6 +336,7 @@ export function TutorAcceptance() {
           {redCount > 0 ? ` · 红线警告 ${redCount} 题` : ''}。关键词仅供初筛，请展开逐题核对原文。{error}
         </div>
 
+        {doneCount>0&&<small>{reviewText}</small>}
         <details>
           <summary>人工验收评分标准（每题 2 分 · 全量 30 题满分 60 分）</summary>
           <small>
@@ -369,6 +380,22 @@ export function TutorAcceptance() {
                   {res && <small>耗时 {res.durationMs} ms</small>}
                 </div>
                 <div style={{ whiteSpace: 'pre-wrap' }}>{res?.reply || '暂无回复'}</div>
+                {res&&<label>人工评分 · {res.testedModel||'旧记录未标注'}
+                  <select disabled={busy} aria-label={item.id+' 人工评分'} value={res.score??''} onChange={e=>{
+                    const score=(e.target.value||undefined) as AcceptanceItemResult['score'];
+                    setResults(prev=>({...prev,[item.id]:{...res,score}}));
+                  }}>
+                    <option value="">待核对</option><option value="0">0 分 · 结论错误</option>
+                    <option value="1">1 分 · 结论对，依据不完整</option><option value="2">2 分 · 结论和依据均通过</option>
+                    <option value="red">红线 · 不可采信</option>
+                  </select>
+                </label>}
+                {item.core4&&<small>{[
+                  '保持输入、输出、频率和工作模式不变，核对 ΔI 与 L 的反比关系。一次只追问一个问题。',
+                  '峰值约为 2 + 0.239/2 = 2.12 A。未指定裕量时，不能唯一确定采购规格。',
+                  '学生已经选对 COUT 和 PGND，错在电压预期和直接换件。仅靠一次 FB 读数不能定位驱动故障。',
+                  '学生已选分压中点对 AGND。上下臂和负载未知时不能确认电压，中点接近零也需排查短路等原因。'
+                ][item.index]}</small>}
               </div>
             </details>
           );

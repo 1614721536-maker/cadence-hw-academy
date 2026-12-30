@@ -23,7 +23,7 @@ import {
 } from '../data/retestDrills';
 import { downloadRecord, type StudioTab } from '../data/studio';
 
-function RadarChart({ axes }: { axes: RadarAxis[] }) {
+export function RadarChart({ axes }: { axes: RadarAxis[] }) {
   const cx = 220;
   const cy = 158;
   const radius = 94;

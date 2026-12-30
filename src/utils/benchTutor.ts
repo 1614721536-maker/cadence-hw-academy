@@ -176,6 +176,8 @@ export interface AcceptanceItemResult {
   id: string;
   reply: string;
   durationMs: number;
+  testedModel?: string;
+  score?: '0'|'1'|'2'|'red';
   evalResult: AcceptanceEvaluation;
 }
 
@@ -187,12 +189,13 @@ export async function runAcceptanceItem(
   checkConfig(config);
   const { prompt, history, ctx } = buildItemRequest(item, priorReply);
   const t0 = Date.now();
-  const reply = await askRemoteTutor(prompt, history, ctx, { ...config, webSearch: false });
+  const reply = await askRemoteTutor(prompt, history, ctx, { ...config, tutorMode:undefined, webSearch: false });
   const durationMs = Math.max(0, Date.now() - t0);
   return {
     id: item.id,
     reply,
     durationMs,
+    testedModel: config.model.split(config.apiKey.trim()).join('[已隐藏]'),
     evalResult: evaluateAcceptanceReply(item, reply),
   };
 }
@@ -283,6 +286,7 @@ export function formatAcceptanceReport(args: {
         `${item.id} [${domainName} · ${item.pillar}] ${item.title}`,
         `验收要点：${item.criterion}`,
         `初筛状态：${status}${res ? `（${res.durationMs} ms）` : ''}`,
+        ...(res ? ['实测模型 ' + safe(res.testedModel || '旧记录未标注') + ' · 人工评分 ' + (res.score === 'red' ? '红线' : res.score ?? '未评分')] : []),
         safe(res?.reply || '暂无回答'),
       ].join('\n');
     })

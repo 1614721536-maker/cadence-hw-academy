@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import {
   AI_PROVIDER_PRESETS,
+  modeGuide, changeService, approvedPreset,
   answerOfflineQuestion,
   askRemoteTutor,
   askRemoteTutorDetailed,
@@ -346,8 +347,9 @@ export const TutorDrawer: React.FC<TutorDrawerProps> = ({
   const webSearchActive = Boolean(config.webSearch) && webSearchSupport.supported;
 
   const updateConfig = (next: TutorConfig) => {
-    setConfig(next);
-    saveTutorConfig(next);
+    const isolated=changeService(config,next);
+    setConfig(isolated);
+    saveTutorConfig(isolated);
     setTestResult(null);
   };
 
@@ -663,6 +665,7 @@ export const TutorDrawer: React.FC<TutorDrawerProps> = ({
                     aria-pressed={webSearchActive}
                     aria-label="切换实时联网搜索"
                     title={webSearchSupport.hint}
+                    disabled={!!config.freeOnly}
                     onClick={() => updateConfig({ ...config, webSearch: !config.webSearch })}
                   >
                     <Globe size={11} />
@@ -722,7 +725,7 @@ export const TutorDrawer: React.FC<TutorDrawerProps> = ({
                   <button
                     type="button"
                     className={`btn btn-sm ${config.provider === 'openai-compat' ? 'btn-primary' : ''}`}
-                    onClick={() => updateConfig({ ...config, provider: 'openai-compat' })}
+                    onClick={() => updateConfig(config.baseUrl.includes('generativelanguage.googleapis.com') ? {...config,provider:'openai-compat',model:'Qwen/Qwen3-8B',baseUrl:'https://api.siliconflow.cn/v1',webSearch:false} : { ...config, provider: 'openai-compat' })}
                   >
                     国内直连 / OpenAI 兼容
                   </button>
@@ -735,7 +738,7 @@ export const TutorDrawer: React.FC<TutorDrawerProps> = ({
                         provider: 'gemini',
                         baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
                         model: config.model.includes('gemini') ? config.model : 'gemini-flash-latest',
-                        webSearch: config.provider === 'gemini' ? config.webSearch : true,
+                        webSearch: false,
                       })
                     }
                   >
@@ -746,6 +749,17 @@ export const TutorDrawer: React.FC<TutorDrawerProps> = ({
 
               {config.provider !== 'offline' && (
                 <>
+                  <div className="stack-sm">
+                    <label className="field">随身导师方式
+                      <select aria-label="随身导师方式" className="input" value={config.tutorMode??''} onChange={e=>updateConfig({...config,tutorMode:e.target.value})}>
+                        <option value="">按课程自动选择</option>
+                        {modeGuide.map(([mode])=><option key={mode}>{mode}</option>)}
+                      </select>
+                    </label>
+                    <small>专项口试、方案复核与面试训练保留各自规则。更换接口地址会清空原密钥，请使用对应平台的密钥。</small>
+                    <label><input type="checkbox" checked={!!config.freeOnly} onChange={e=>updateConfig({...config,freeOnly:e.target.checked,webSearch:false})}/> 费用保护 · 仅限指定 Flash 和千问预设，禁用联网搜索</label>
+                    <small>{config.freeOnly?(approvedPreset(config)?'允许此预设。':'当前请求会被拦截，请选下方智谱 Flash 或硅基千问。'):'使用在线模型可能消耗额度。'}价格和免费资格以服务商实际账户为准。随身问答失败回到离线课件，不自动调用其他付费服务。</small>
+                  </div>
                   <div className="stack-sm">
                     <span className="field-label">快捷服务预设（点一下自动填地址与模型）</span>
                     <div className="flex-row flex-wrap" style={{ gap: '6px' }}>
@@ -762,7 +776,7 @@ export const TutorDrawer: React.FC<TutorDrawerProps> = ({
                                 provider: preset.provider,
                                 baseUrl: preset.baseUrl,
                                 model: preset.model,
-                                webSearch: Boolean(preset.supportsWebSearch),
+                                webSearch: false,
                               })
                             }
                           >
@@ -817,6 +831,7 @@ export const TutorDrawer: React.FC<TutorDrawerProps> = ({
                           type="button"
                           className={`btn btn-sm ${webSearchActive ? 'btn-success' : ''}`}
                           aria-pressed={webSearchActive}
+                          disabled={!!config.freeOnly}
                           onClick={() => updateConfig({ ...config, webSearch: !config.webSearch })}
                         >
                           <Globe size={13} />
@@ -839,6 +854,7 @@ export const TutorDrawer: React.FC<TutorDrawerProps> = ({
                               key={p.id}
                               type="button"
                               className="btn btn-sm"
+                              disabled={!!config.freeOnly}
                               onClick={() =>
                                 updateConfig({
                                   ...config,

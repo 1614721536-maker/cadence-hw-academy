@@ -110,7 +110,7 @@ export function PlotCard({ plot, cursor, onCursor }: {
   const xCursor = plane.minX + cursor*(plane.maxX-plane.minX);
   const tickCount = W < 410 ? 4 : 5;
   const ticks = Array.from({ length: tickCount }, (_, i) => i/(tickCount-1));
-  const readouts = plot.series.map(series => ({ series, point: nearest(series.points, xCursor) }));
+  const readouts = plot.series.map(series => ({ series, point: series.points.length && xCursor>=series.points[0].x && xCursor<=series.points[series.points.length-1].x ? nearest(series.points,xCursor) : undefined }));
   const chooseCursor = (event: React.PointerEvent<SVGSVGElement>) => {
     const bounds = event.currentTarget.getBoundingClientRect();
     const x = (event.clientX - bounds.left) * W / bounds.width;
@@ -143,7 +143,7 @@ export function PlotCard({ plot, cursor, onCursor }: {
         {plot.series.map(series => {
           const path = series.points.filter(p => Number.isFinite(p.x) && Number.isFinite(p.y))
             .map((p,index) => (index ? 'L' : 'M') + sx(p.x).toFixed(2) + ' ' + sy(p.y).toFixed(2)).join(' ');
-          return <path key={series.label} d={path} fill="none" stroke={colors[series.color]} strokeWidth={2.1}
+          return <path key={series.label} d={path} fill="none" stroke={colors[series.color]} strokeWidth={2.1} strokeDasharray={series.label.startsWith('基线 · ')?'5 4':undefined}
             strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />;
         })}
         <line x1={sx(xCursor)} y1={top} x2={sx(xCursor)} y2={bottom} stroke="var(--muted)" strokeDasharray="4 4" />
@@ -170,6 +170,13 @@ export function SimulationsView({model, values, onSelect, onChange, onOpenCircui
   const [waveFirst, setWaveFirst] = useState(model.id !== 'divider');
   const quickParam = model.parameters.find(p => p.key===selectedParam) ?? model.parameters[0];
   const result = useMemo(() => model.evaluate(values), [model, values]);
+  const [baseline,pin]=useState<{id:string;values:SimulationValues}>();
+  const original=useMemo(()=>baseline?.id===model.id ? model.evaluate(baseline.values):null,[model,baseline]);
+  const charts=useMemo(()=>result.plots.map(plot=>{
+    const before=original?.plots.find(p=>p.title===plot.title && p.xUnit===plot.xUnit && p.yUnit===plot.yUnit);
+    if(!before)return plot;
+    return {...plot,series:[...plot.series,...before.series.map(s=>({...s,label:'基线 · '+s.label}))]};
+  }),[result,original]);
   const controlsChanged = (next: SimulationValues) => {
     setPreset('');
     onChange(normalizeValues(model, next));
@@ -290,10 +297,19 @@ export function SimulationsView({model, values, onSelect, onChange, onOpenCircui
               <button type="button" className="btn btn-sm" onClick={download}><Download size={14}/>导出数据 CSV</button>
             </div>
             <p className="text-muted">拖动下方游标或点击曲线图，查看对应采样点的计算值。</p>
+            <div className="flex-row flex-wrap">
+             <button type="button" className="btn btn-sm" onClick={()=>pin({id:model.id,values:{...values}})}>固定当前波形</button>
+             {original&&<button type="button" className="btn btn-sm" onClick={()=>pin(undefined)}>取消对比</button>}
+            </div>
+            {original&&baseline&&<div className="callout callout-accent">
+              <b>虚线为基线，实线为当前结果。导出仅含当前数据。</b>
+              <p>{model.parameters.filter(p=>baseline.values[p.key]!==values[p.key]).map(p=>p.label+' '+baseline.values[p.key]+' → '+values[p.key]+p.unit).join('、')||'调整参数或切换同一模型的故障预设，比较前后波形。'}</p>
+              {original.metrics.map((m,i)=><div key={i}>{m.label}　{m.value} → {result.metrics.find(v=>v.label===m.label)?.value??'当前工况无此项'}</div>)}
+            </div>}
             <label className="sim-cursor-label"><span>曲线游标 {Math.round(cursor*100)}%</span>
               <input type="range" aria-label="曲线游标" min={0} max={100} step={0.5} value={cursor*100} onChange={e => setCursor(Number(e.target.value)/100)}/>
             </label>
-            {result.plots.map(plot => <PlotCard key={plot.title} plot={plot} cursor={cursor} onCursor={setCursor}/>)}
+            {charts.map(plot => <PlotCard key={plot.title} plot={plot} cursor={cursor} onCursor={setCursor}/>)}
           </section>
           <section className="card stack-sm sim-explanation">
             <div className="flex-between flex-wrap"><h2>为什么参数变了，电路也会变？</h2>

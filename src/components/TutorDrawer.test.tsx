@@ -3,6 +3,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { TutorDrawer } from './TutorDrawer';
+import { loadTutorConfig } from '../utils/tutor';
 import { TUTOR_WINDOW_STORAGE_KEY } from '../utils/tutorWindow';
 
 // Enable React act() environment flag for jsdom
@@ -251,11 +252,17 @@ describe('TutorDrawer drag, resize, and reset interactions', () => {
     act(() => unsupportedBtn.click());
     expect(container.textContent).toContain('DeepSeek 官方 / 硅基流动等纯推理 API 本身不带搜索引擎');
 
-    // Clicking "切到 Gemini(免费·可联网)" switches preset and enables webSearch
+    // Clicking "切到 Gemini(搜索可选)" switches preset and enables webSearch
     const switchBtn = Array.from(container.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('切到 Gemini(免费·可联网)')
+      b.textContent?.includes('切到 Gemini(搜索可选)')
     )!;
     act(() => switchBtn.click());
+    expect(loadTutorConfig().apiKey).toBe('');
+    const field=container.querySelector<HTMLInputElement>('input[type="password"]')!;
+    act(()=>{
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(field,'mock-provider-only');
+      field.dispatchEvent(new Event('input',{bubbles:true}));
+    });
     const toggleBtn = container.querySelector<HTMLButtonElement>('button[aria-label="切换实时联网搜索"]')!;
     expect(toggleBtn.textContent).toContain('联网: 开');
     act(() => toggleBtn.click());
