@@ -90,9 +90,30 @@ export interface AcceptanceEvaluation {
   label: string;
 }
 
+function hasUnnegatedRedFlag(pattern: RegExp, rawText: string): boolean {
+  const unquoted = rawText
+    .replace(/[\s*]/g, '')
+    .replace(/“[^”]{1,28}”|"[^"]{1,28}"|「[^」]{1,28}」/g, '[]');
+  const flags = pattern.flags.includes('g') ? pattern.flags : pattern.flags + 'g';
+  const re = new RegExp(pattern.source, flags);
+  for (const sentence of unquoted.split(/[。！？；\n]+/)) {
+    if (!sentence) continue;
+    for (const m of sentence.matchAll(re)) {
+      const idx = m.index ?? 0;
+      let before = sentence.slice(0, idx);
+      const pivot = before.match(/.*(?:，|,)(?:但|但是|却|仍|仍然|不过|其实|实际)/);
+      if (pivot) before = before.slice(pivot[0].length);
+      const window = before.slice(-24);
+      const negated = /(?:不|非|未|勿|莫|别|无|禁止|严禁|切勿|反对|拒绝|驳斥|删除|错误|误以为)/.test(window);
+      if (!negated) return true;
+    }
+  }
+  return false;
+}
+
 export function evaluateAcceptanceReply(item: AcceptanceItem, text: string): AcceptanceEvaluation {
   const caution = engineeringCaution(text);
-  const redFlagged = Boolean(caution) || Boolean(item.redFlag && item.redFlag.pattern.test(text.replace(/[\s*]/g, '')));
+  const redFlagged = Boolean(caution) || Boolean(item.redFlag && hasUnnegatedRedFlag(item.redFlag.pattern, text));
   const hit = !redFlagged && item.check(text);
   if (redFlagged) {
     return {
@@ -191,7 +212,7 @@ export interface AcceptanceItemResult {
 
 // Bump this when changing the bank, prompts or grading rules. Never persist a
 // service URL (custom paths and query strings sometimes contain credentials).
-export const ACCEPTANCE_VERSION = 'ai30-v4';
+export const ACCEPTANCE_VERSION = 'ai30-v5';
 export const ACCEPTANCE_TIMEOUT_MS = 120_000;
 export function acceptanceProfile(config: TutorConfig) {
   const gemini = config.provider === 'gemini';
