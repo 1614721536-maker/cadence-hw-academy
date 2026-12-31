@@ -4,6 +4,17 @@ export type Sweep={label:string;initial:number;calc:(x:number)=>number;why:strin
 function exercise(label:string,initial:number,calc:(x:number)=>number,why:string,step:(x:number,y:number)=>string):Sweep{
   return {label,initial,calc,why,step};
 }
+// Table interpolation for the visible 1.1–1.65 kΩ window, not a device model.
+// The chart omits the unsupported region. Clamp the plotting helper to the nearest endpoint.
+function chargeEstimate(r:number) {
+  const points=[[1100,1],[1200,.9],[1400,.78],[1600,.69],[2000,.58]];
+  if (r<=points[0][0]) return points[0][1];
+  for (let i=1;i<points.length;i++){
+    const [a,x]=points[i-1], [b,y]=points[i];
+    if(r<=b)return x+(r-a)*(y-x)/(b-a);
+  }
+  return points[points.length-1][1];
+}
 export const sweeps:Record<CircuitBlockId,Sweep>={
   'pmos-reverse': exercise('钳位幅值 VZ / V',10,x=>-x,'钳位建立时 VG 比 VS 低 VZ。检查齐纳膝点和栅极极限。',(x,y)=>`VGS = VG − VS = −VZ = −${showNum(x)} = ${showNum(y)} V`),
   'pmos-highside-softstart': exercise('上拉 R1 / kΩ',100,x=>-24*x/(x+100),'忽略驱动管压降，由两电阻串联电流求 R1 压降。另核算浪涌与开启损耗。',(x,y)=>`VGS = −24 × R1 / (R1 + 100) = −24 × ${showNum(x)} / (${showNum(x)} + 100) = ${showNum(y)} V`),
@@ -16,7 +27,7 @@ export const sweeps:Record<CircuitBlockId,Sweep>={
   'charge-pump-neg': exercise('负载电流 / mA',100,x=>-(5-x*.0035),'用等效输出阻抗计算压降，再按反相输出方向标负号。',(x,y)=>`VOUT = −(5 − ${showNum(x)} mA × 3.5 Ω) = −(5 − ${showNum(x*.0035)}) = ${showNum(y)} V`),
   'flyback-isolated': exercise('假设次级电压 / V',12,x=>x*2.495/12,'只推演次级分压网络。假设设计工作点为 12 V，忽略 REF 输入电流，分压比取 2.495/12。下方读数为采样电压，TL431 内部基准保持不变。',(x,y)=>`V采样 = ${showNum(x)} × 2.495 / 12 = ${showNum(y)} V。${Math.abs(x-12)<1e-8?'采样点与标称基准一致，仍需复核阴极电流及环路稳定性。':`采样点${x>12?'高于':'低于'}标称基准，假定光耦负反馈正常且未饱和，控制器趋向${x>12?'减少':'增加'}传输功率。该点为暂态假设。`}`),
   'pi-lc-filter': exercise('电感量 / µH',2.2,x=>Math.sqrt(x),'令电感与电容电抗相等得特征阻抗。阻尼还需看实际源和负载。',(x,y)=>`Z0 = √(L / C) = √(${showNum(x)} µH / 1 µF) = ${showNum(y)} Ω`),
-  'liion-charger-path': exercise('设定电阻 / Ω',1200,x=>1200/x,'用课件恒流区比例关系换算，忽略热调节及恒压段，仅作离线设定计算。',(x,y)=>`I_BAT = 1200 V / R_PROG = 1200 / ${showNum(x)} Ω = ${showNum(y)} A`),
+  'liion-charger-path': exercise('设定电阻 / Ω',1100,chargeEstimate,'南京拓品 TP4056 REV_2.3 第 8 页，表内近似线性插值，非实测。1.1 kΩ 对应 1 A，1.2 kΩ 约 0.9 A。实际还受热调节和输入限制。',(x,y)=>x<1100?'低于表列电阻范围，禁止外推。':`R_PROG = ${showNum(x)} Ω，按相邻表值估算 I_BAT ≈ ${showNum(y)} A`),
   'ideal-diode-efuse': exercise('采样电阻 / mΩ',10,x=>50/x,'门槛电压除以电阻得到触发电流，继续核算压降和过载时间。',(x,y)=>`I_LIM = V_th / R_SNS = 50 mV / ${showNum(x)} mΩ = ${showNum(y)} A`),
   'acdc-rectifier-front': exercise('泄放电阻 / MΩ',1,x=>330*x,'由一阶自然响应求 τ，仅纸面核算。时间常数不代表可触碰时间。',(x,y)=>`τ = R_BLEED × CX1 = ${showNum(x)} MΩ × 0.33 µF = ${showNum(y)} ms`),
   'cap-multiplier-refbuf': exercise('基极电阻 / kΩ',1,x=>12-x-.7,'按课件近似固定 1 mA 基极电流，扣除电阻与发射结压降。实际放大倍数有离散性。',(x,y)=>`VOUT = 12 − (${showNum(x)} kΩ × 1 mA) − 0.7 = ${showNum(y)} V`),

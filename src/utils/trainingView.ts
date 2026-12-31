@@ -1,5 +1,5 @@
 // Only keep validated navigation choices on this history entry. No answers or account data.
-export type TrainingField = 'tab' | 'circuit' | 'case' | 'math' | 'review' | 'skill';
+export type TrainingField = 'tab' | 'circuit' | 'case' | 'math' | 'review' | 'skill' | 'bench';
 
 export function recallView<T extends string | number>(key: TrainingField, options: readonly T[], fallback: T): T {
   try {

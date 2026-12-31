@@ -42,6 +42,7 @@ import {
 import './fault100.css';
 
 export interface Fault100Props {
+  openBench?: (id:string)=>void;
   record: string[];
   save: (rows: string[]) => void;
 }
@@ -74,7 +75,7 @@ function statusBadgeClass(status: Fault100Status): string {
   return 'f100-badge';
 }
 
-export function Fault100({ record, save }: Fault100Props) {
+export function Fault100({ record, save, openBench }: Fault100Props) {
   const entryMap = useMemo(() => parseFault100Record(record), [record]);
   const summary = useMemo(() => summarizeFault100(record), [record]);
 
@@ -584,6 +585,7 @@ export function Fault100({ record, save }: Fault100Props) {
             </div>
 
             <h3 className="f100-case-title">{activeCase.title}</h3>
+            {openBench && <button type="button" onClick={()=>openBench(activeCase.id)}>核对本题实物报告</button>}
 
             {isRetryingWrong && (
               <div className="f100-lock-hint">

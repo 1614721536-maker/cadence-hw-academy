@@ -731,8 +731,9 @@ export const App: React.FC = () => {
                   progress={progress}
                   save={saveStudy}
                   go={handleNavigate}
-                  faults={(rows) => (
+                  faults={(rows, openBench) => (
                     <Fault100
+                      openBench={openBench}
                       record={rows}
                       save={(next: string[]) =>
                         updateProgress((prev) => ({

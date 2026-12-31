@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { screenedTutorText } from '../utils/engineeringCautions';
 import {
   Bot,
   Check,
@@ -437,14 +438,15 @@ export const TutorDrawer: React.FC<TutorDrawerProps> = ({
     setLoading(true);
     try {
       const result = await askRemoteTutorDetailed(q, messages, studyContext, config);
+      const shown = screenedTutorText(result.text);
       setMessages((prev) => [
         ...prev,
         {
           id: `a-${Date.now() + 1}`,
           role: 'assistant',
-          text: result.text,
+          text: shown,
           sources: result.sources,
-          comparison: compareTutorReply(q, result.text, studyContext),
+          comparison: compareTutorReply(q, shown, studyContext),
           sourceLabel: `AI 导师 · ${config.model}${result.searched ? ' · 已联网' : ''}`,
           createdAt: new Date().toISOString(),
         },

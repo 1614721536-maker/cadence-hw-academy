@@ -1,0 +1,52 @@
+.physical {
+  scroll-margin-top: 88px;
+  gap: 14px;
+  container-type: inline-size;
+}
+.physical-title {
+  border-top: 1px solid var(--border);
+  padding-top: 14px;
+  display: grid;
+  gap: 6px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.physical-filters,
+.physical-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.physical-filters {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.physical label {
+  min-width: 0;
+  font-size: 13px;
+  color: var(--muted);
+  display: grid;
+  gap: 4px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.physical :is(input,select,textarea) {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  text-overflow: ellipsis;
+}
+.physical :is(input, select, button) { min-height: 40px; }
+.physical :is(select,option) { white-space: nowrap; }
+.physical .bench-warning {
+  border-inline-start: 3px solid var(--warning, #c78824);
+  padding-inline-start: 10px;
+  font-size: 13px;
+}
+.physical .meter-csv > * + * { margin-top: 8px; }
+.physical .meter-csv input[type=file] { white-space: normal; overflow-wrap: anywhere; }
+.physical button:disabled { cursor: default; opacity: .65; }
+.physical :where(button,summary,input,select,textarea):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@container (max-width: 540px) {
+  .physical-filters,.physical-grid { grid-template-columns: minmax(0, 1fr); }
+  .physical label :is(input,select,textarea) { font-size: 16px; }
+  .physical :is(select, input, button) { min-height: 44px; }
+  .physical .box70 { padding: 10px; }
+}

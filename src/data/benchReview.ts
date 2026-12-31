@@ -249,15 +249,15 @@ export const benchCases: Record<CircuitBlockId, Benchmark[]> = {
   'liion-charger-path': [
     {
       title: 'TP4056 恒流充电电流设定',
-      condition: '5 V USB 输入，电池 3.5 V 恒流阶段，R_PROG = 1.2 kΩ（I_BAT = 1200 V / R_PROG）',
+      condition: '5 V 输入，电池 3.5 V，假设恒流且未热调节，R_PROG = 1.1 kΩ，采用南京拓品 TP4056 REV_2.3',
       input: 5,
       parts: ['R_PROG', 'U1'],
       point: /I_?BAT|充电电流|电池电流|BAT|PROG/i,
       ref: currentSensor,
       unit: 'A',
-      nominal: 1200 / 1200,
-      derivation: '按 TP4056 手册 I_BAT = 1200 V / R_PROG = 1200 / 1200 A，亦可用 V_PROG ≈ 1.00 V 间接反推。',
-      check: '同时核对 3.0 V 电池电压下线性充电热耗 (5−3)×1 A = 2 W 及 PCB 散热铜皮。',
+      nominal: 1,
+      derivation: '查规格书第 8 页，1.1 kΩ 对应 1 A，1.2 kΩ 约 0.9 A。持续充电上限为 1 A，不能按电阻反比向上外推。',
+      check: '本工况主路径耗散约 (5−3.5)×1=1.5 W。核对实物报告中的温度、输入裕量和电池支路电流。',
     },
   ],
   'ideal-diode-efuse': [

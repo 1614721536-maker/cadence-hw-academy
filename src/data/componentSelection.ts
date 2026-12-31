@@ -52,7 +52,7 @@ export const COMPONENT_SELECTION_GUIDES: ComponentSelectionGuide[] = [
       '把 24V 电源指示灯限流电阻随手画成 2.2kΩ 0402：实算功耗 0.22W 是 0402 极限的 3.5 倍，通电 10 分钟板子发黄焦糊！',
       '用普通厚膜贴片电阻当 50mΩ 电流采样电阻：不仅温漂大到 ±400ppm，而且焊接锡膏电阻就把 50mΩ 精度吃掉一半。',
     ],
-    benchVerify: '上电满载运行 5 分钟，用热成像或手指轻触高功耗电阻（>65°C 说明降额不足）；精密分压节点用四位半万用表实测比例与理论值误差应 < 1%。',
+    benchVerify: '按批准的工况与安全规程，用非接触热像记录环境、负载和温升至热稳定，校核发射率。严禁手摸带电或高温器件。将实际功耗与具体料号在相应温度、焊盘条件下的降额曲线比较，不用统一壳温判废。精密分压还需计入电阻容差、温漂及仪表负载，按设计误差预算复核。',
   },
   {
     id: 'sel-capacitor',
@@ -380,7 +380,7 @@ export const COMPONENT_SELECTION_GUIDES: ComponentSelectionGuide[] = [
       { scenario: '标称 24V 入口浪涌保护初筛', partNumber: 'SMBJ26A / SMBJ28A（单向）', pkg: 'SMB', keyVal: 'V_RWM 分别为 26V、28V。若持续输入可到 36V，两者都应排除。即使只用于 24V，也要复核电源正偏差与实际钳位。' },
       { scenario: '5V 电源入口防过压浪涌', partNumber: 'SMBJ5.0A / SMAJ5.0A（精密低压选低钳位如 TPD1E10B06）', pkg: 'SMA / SMB', keyVal: 'V_RWM = 5.0V，V_C ≈ 9.2V，搭配后级耐压 ≥ 12V 芯片' },
       { scenario: 'USB2.0 / 通用高速 IO 静电防护', partNumber: 'USBLC6-2SC6 (USB2.0) / SRV05-4 (4路) / TPD4E05U06 (0.5pF)', pkg: 'SOT-23-6 / USON', keyVal: 'C_j = 0.5pF~3pF，±15kV 空气 / ±8kV 接触 ESD' },
-      { scenario: 'RS485 / CAN 工业总线专用 TVS', partNumber: 'SM712 (RS485 专用 -7V/+12V) / PESD1CAN (CAN 专用 ±24V)', pkg: 'SOT-23', keyVal: '完美匹配总线非对称/宽共模工作范围，不断通信' },
+      { scenario: 'RS485 / CAN 工业总线专用 TVS', partNumber: 'SM712 (RS485 专用 -7V/+12V) / PESD1CAN (CAN)', pkg: 'SOT-23', keyVal: 'PESD1CAN 每路反向截止电压为 24 V，结电容最大 17 pF（0 V、1 MHz）。持续错接须另核对收发器耐压、故障电流和温升，故障期间通信可能中断。' },
       { scenario: '220V 市电入口防雷（必须放保险丝后！）', partNumber: '14D471K 压敏电阻 (MOV) + T2A/250V 慢熔保险丝', pkg: '直插 Ø14mm', keyVal: '压敏电压 470V（220Vrms 峰值 311V 留足裕量）' },
     ],
     selectionSteps: [
@@ -402,12 +402,12 @@ export const COMPONENT_SELECTION_GUIDES: ComponentSelectionGuide[] = [
     badge: '接口与隔离',
     title: '电平转换、数字隔离、总线收发器与 PhotoMOS 选型',
     decisionRule:
-      '电平转换按总线分家：I2C 开漏用 BSS138/PCA9306，SPI/UART/ATE 排线一律用显式 DIR + I_off 强推挽（74LVC1T45/8T245）远离 TXB0108！高速隔离告别 PC817 直接上容耦/磁耦数字隔离器（ISO7741/ADuM1401）！',
+      '先按信号类型选转换器。I2C 用适配开漏的器件，如 PCA9306。SPI、UART 排线优先按每根线的传输方向分配推挽通道，单侧可掉电时再核对 I_off 与电源隔离条件。跨地电位传输还须单独评估数字隔离器。',
     keySpecs: [
       {
         param: '电平转换类型（显式 DIR vs 开漏 vs 自动方向）',
         deratingFloor: 'SPI/UART/GPIO/长排线：显式 DIR + I_off（74LVCxT45）｜I2C：开漏（BSS138/TCA9406）｜慎用 TXB0108',
-        whyMatters: 'TXB0108 遇到外部上拉或 >70pF 长排线极易 20MHz 自激；无 I_off 的普通缓冲器跨板掉电时会把断电 MCU 倒灌到 2V 死机！',
+        whyMatters: 'TXB0108 支持 I_off，但弱保持驱动对线缆负载敏感。TI 给出的负载电容上限为 70pF，若用外部上拉或下拉，阻值应大于 50kΩ。强上拉、过大电容或反射可能造成电平异常或边沿反复触发。',
       },
       {
         param: '隔离通道方向配比与速率（SPI 往返延迟！）',
@@ -426,7 +426,8 @@ export const COMPONENT_SELECTION_GUIDES: ComponentSelectionGuide[] = [
       },
     ],
     goldenParts: [
-      { scenario: '高速 SPI / UART / ATE 跨电压域防倒灌', partNumber: 'SN74LVC1T45 (1位) / SN74LVC8T245 (8位) / SN74AXC4T774', pkg: 'SOT-23-6 / TSSOP-24', keyVal: '1.65~5.5V 任意互转，显式 DIR + I_off 局部掉电隔离' },
+      { scenario: '单向通道或整组同向传输', partNumber: 'SN74LVC1T45 / SN74LVC8T245', pkg: 'SOT-23-6 / TSSOP-24', keyVal: '两侧推荐 1.65–5.5V，支持 I_off。1T45 单通道、无 OE，8T245 八位共用 DIR 和低有效 OE。' },
+      { scenario: '四线 SPI 三出一入', partNumber: 'SN74AXC4T774', pkg: 'TSSOP-16（PW）', keyVal: '两侧推荐 0.65–3.6V。四路独立 DIR，共用低有效 OE，支持 I_off。可连接 3.3V 和 1.8V 域，禁止接入 5V 电源。' },
       { scenario: '高速 SPI / UART 5kV 电气隔离', partNumber: 'ISO7741DW (3+1 容耦) / ADuM1401ARWZ (3+1 磁耦)', pkg: 'SOIC-16 宽体 (DW)', keyVal: '100Mbps，CMTI > 100kV/µs，5kVrms 强化绝缘' },
       { scenario: '隔离副边微功率供电（搭配数字隔离器）', partNumber: 'B0505S-1WR3 (经济) / SN6501 + 隔离变压器 + LDO (低噪)', pkg: 'SIP-4 / SOT-23-5', keyVal: '注意 B0505S 空载飙 6V，精密副边必须接后级 LDO！' },
       { scenario: '3.3V MCU 直连工业 RS485 / CAN', partNumber: 'SP3485 / SIT3088E (RS485)｜SN65HVD230 / TJA1051T/3 (CAN)', pkg: 'SOIC-8', keyVal: '支持 3.3V 逻辑直连，工业长线加隔离模块（ADM2483/ISO1042）' },
@@ -434,14 +435,14 @@ export const COMPONENT_SELECTION_GUIDES: ComponentSelectionGuide[] = [
     ],
     selectionSteps: [
       '1. 查总线类型：单向推挽（SPI/UART/PWM）选显式 DIR 转换器；双向开漏（I2C）选开漏专用转换器。',
-      '2. 若跨板/热插拔/独立供电，强制要求芯片规格书明确带「I_off (Partial Power-Down)」字样。',
+      '2. 单独断电时查 I_off 的测试电压、漏流上限和 VCC 隔离条件。热插拔还须确认接触顺序、输出使能、瞬态过压及 ESD 防护。',
       '3. 需要跨地电位隔离时，按速率定器件：< 5kHz 开关量用 PC817，> 50kHz 或 SPI/高速串口一律用数字隔离器 + 宽体封装（爬电 ≥ 8mm）。',
       '4. 查具体隔离器的默认输出与供电条件。光继电器另列真值表，写明输入 LED 无电流和驱动达标时的输出状态，确认断线或掉电时的系统响应。',
       '5. 为跨隔离侧配独立电源（VCC2/GND2）并按手册在两侧电源脚就近去耦。',
       '6. ATE 纸面练习。通道要求控制失电时断开，允许串联压降 20mV，测试电流 10mA。若某开关在此工作点实测 R_on=15Ω，判断 TLP4176G 的默认状态及该阻值能否分别满足要求。',
     ],
     traps: [
-      '在 ATE 测试排线里图方便放了一片 TXS0108E：长线电容一挂上去，SPI 时钟边沿全变锯齿自激，怎么改软件都通不了！',
+      '只查 TXB0108 的标称速率，漏算连接器、排线和输入电容。应在接收端核对高低电平、振铃和采样时序，再比较缩短排线后的波形。',
       '数字隔离器两侧误用同一 GND 网名会合并隔离域。核对导出网表中每个地脚的实际归属。',
       '练习核对。TLP4176G 失电时导通，不符合默认断开的要求。压降预算只允许 20mV/10mA=2Ω，题设的 15Ω 将产生 150mV 压降。这个阻值是题设读数，不能照搬其他测试电流下的手册值。',
     ],

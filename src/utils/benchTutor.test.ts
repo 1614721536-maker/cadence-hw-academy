@@ -11,7 +11,7 @@ import {
   runAcceptanceSuite,
   runQuality,
 } from './benchTutor';
-import type { TutorConfig } from './tutor';
+import { safeResponseModel, type TutorConfig } from './tutor';
 
 const config: TutorConfig = {
   provider: 'openai-compat',
@@ -23,6 +23,18 @@ const config: TutorConfig = {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('AI model acceptance suite (4-question core + 30-question 6-domain bank)', () => {
+  it('records the Gemini version only when it is a safe model identifier', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
+      modelVersion: 'gemini-fixture-001',
+      candidates: [{ content: { parts: [{ text: '回答' }] } }],
+    }))));
+    const result = await runAcceptanceItem({ ...config, provider: 'gemini' }, ACCEPTANCE_BANK[0]);
+    expect(result.responseModel).toBe('gemini-fixture-001');
+    expect(result.testedModel).toBe(config.model);
+    for (const raw of [null, {}, 'sk-fake-key', 'Bearer nope', 'token-private', 'host/user?key=token', 'a'.repeat(50), 'id-' + config.apiKey]) {
+      expect(safeResponseModel(raw, config.apiKey)).toBeUndefined();
+    }
+  });
   it('uses two linked oral turns and two isolated reviews, without leaking configuration into prompts', async () => {
     const samples = [
       '说反了，纹波与电感成反比，电感电流的斜率会怎么变？',

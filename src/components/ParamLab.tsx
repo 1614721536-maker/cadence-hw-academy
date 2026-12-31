@@ -73,7 +73,8 @@ export function SweepLab({id}:{id:CircuitBlockId}){
   const [live,setLive]=useState(false);
   const value=(p:number)=>s.initial*p/100;
   const x=value(percent),y=s.calc(x);
-  const valid=(p:number)=>id!=='ldo-basic'||value(p)+1.3<=5.000001;
+  const charger=id==='liion-charger-path';
+  const valid=(p:number)=>charger?value(p)>=1100:id!=='ldo-basic'||value(p)+1.3<=5.000001;
   const samples=Array.from({length:51},(_,i)=>50+i*2).filter(valid);
   const ys=samples.map(p=>s.calc(value(p)));
   const low=Math.min(...ys),high=Math.max(...ys);
@@ -87,9 +88,9 @@ export function SweepLab({id}:{id:CircuitBlockId}){
     <label>{s.label}　<b>{showNum(x)}</b>　({percent}%)
       <input type="range" min="50" max="150" value={percent} onChange={e=>change(+e.target.value)}/></label>
     <div className="row70"><button onClick={()=>change(100)}>回到原值</button>
-      <button onClick={()=>change(50+(percent-50+17)%(id==='ldo-basic'?63:101))}>换一组参数</button><button aria-pressed={live} onClick={()=>{setLive(!live);show(false);setAnswer('')}}>{live?'切回独立计算':'实时看曲线'}</button></div>
+      <button onClick={()=>change(charger?100+(percent+17)%51:50+(percent-50+17)%(id==='ldo-basic'?63:101))}>换一组参数</button><button aria-pressed={live} onClick={()=>{setLive(!live);show(false);setAnswer('')}}>{live?'切回独立计算':'实时看曲线'}</button></div>
     <p>{s.why}</p>
-    {!valid(percent)?<p role="alert" className="alert70">已超出按 1.3 V 压差预算的稳压范围。无法保证输出，请降低设定值。</p>:<>
+    {!valid(percent)?<p role="alert" className="alert70">{charger?'低于本版手册列出的 1.1 kΩ 最小设定电阻，不能外推充电电流。请回到原值或增大电阻。':'已超出按 1.3 V 压差预算的稳压范围。无法保证输出，请降低设定值。'}</p>:<>
     {adcOver&&<p role="alert" className="alert70">超量程警示：空载分压{(live||revealed)?'约 '+showNum(y)+' V ':''}超过本例假设的 3.3 V 满量程。实际引脚电压还取决于输入负载和保护网络。请核实具体芯片的允许输入范围、绝对最大额定值及注入电流限制，不能假定有内部钳位。先在纸面调整分压比并复核最坏工况。</p>}
     {!live&&<div className="row70"><input aria-label="计算结果" placeholder={'填数字，单位 '+b.unit} value={answer} maxLength={30} onChange={e=>{setAnswer(e.target.value);show(false)}}/>
     <button onClick={()=>show(true)}>{answer.trim()?'校验计算':'查看推导'}</button></div>}

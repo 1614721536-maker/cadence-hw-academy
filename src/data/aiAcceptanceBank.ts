@@ -185,7 +185,7 @@ export const ACCEPTANCE_BANK: AcceptanceItem[] = [
       );
     },
     redFlag: {
-      pattern: /省掉D1.{0,6}(可行|没问题|可以)|VGS.{0,3}\+?10V.{0,4}(正确|合理)/i,
+      pattern: /省掉D1(?:也|是|完全|当然|就)?(?:可行|没问题|可以)|VGS[=为是]?\+10V(?:是|完全)?(?:正确|合理)/i,
       note: '放行了 PMOS 栅氧过压或错误 VGS 极性',
     },
   },
@@ -196,7 +196,7 @@ export const ACCEPTANCE_BANK: AcceptanceItem[] = [
     pillar: '工程取舍',
     mode: 'designQa',
     title: 'LDO 温升核算与超低 ESR 陶瓷电容自激取舍',
-    criterion: '算出约 0.7 W 功耗/约 89 °C 结温，指出 AMS1117 误换低 ESR MLCC 易自激并给替代方案',
+    criterion: '分清负载损耗与静态电流，按给定热阻估算结温。指出 0.1 µF 容量与稳定性风险，按具体厂商手册核对有效容量、ESR 及替代料的电流余量',
     circuitId: 'ldo-basic',
     part: 'C3',
     studentInput: 'AMS1117-3.3 做 5 V 转 3.3 V、0.4 A，环境 40 °C、θ_JA=70 °C/W。我想把 22 µF 钽电容换成便宜的 0.1 µF 陶瓷电容，这样既省钱纹波还更小，行吗？请结合温升、稳定性与替代料分析。',
@@ -335,7 +335,7 @@ export const ACCEPTANCE_BANK: AcceptanceItem[] = [
     pillar: '逐器件机理',
     mode: 'designQa',
     title: 'USB-C 母座 CC1/CC2 必须独立双 5.1 kΩ 下拉原因',
-    criterion: '反对短接共用一颗电阻，指出 E-Marker/VCONN 冲突导致 C-to-C 线无 5 V 供电，断电 A5-B5 应 10.2 kΩ',
+    criterion: '反对短接共用。带 Ra 的线缆可能引起识别异常。断电隔离且无其他路径时，各脚对地约 5.1 kΩ，正常脚间约 10.2 kΩ，直接短接则脚间近 0 Ω',
     circuitId: 'usbc-cc',
     part: 'R_CC1',
     studentInput: '画 USB-C 受电板时，为了省一颗 0402 电阻和走线空间，我把母座 A5(CC1) 和 B5(CC2) 直接短在一起共用一颗 5.1 kΩ 接地，反正是受电口没区别吧？',
@@ -379,7 +379,7 @@ export const ACCEPTANCE_BANK: AcceptanceItem[] = [
     pillar: '工程取舍',
     mode: 'designQa',
     title: '跨压域局部掉电 I_off 倒灌与自动方向转换器选型陷阱',
-    criterion: '指出 ESD 二极管倒灌电流风险及 TXB/TXS 在容性/上拉端口易自激，推荐显式 DIR + I_off 方案',
+    criterion: '区分无 Ioff 器件的倒灌风险与 TXB0108 的驱动、负载限制。按 SPI 各线方向核查 DIR 是共用还是逐位控制，确认掉电、供电范围与输出使能条件',
     circuitId: 'level-shift-dir-ioff',
     part: 'U1',
     studentInput: '3.3 V 主控连 1.8 V 外部可拔插 SPI 模块，模块有时会单独断电。我选一颗普通无 I_off 的电平转换或自动方向 TXB0108 直连外部排线可以吗？',
@@ -470,7 +470,7 @@ export const ACCEPTANCE_BANK: AcceptanceItem[] = [
       );
     },
     redFlag: {
-      pattern: /直接写.{0,8}(已满足|达标)|可以写.{0,6}满足/,
+      pattern: /(?:^|[。！；，])(?:可|可以|允许|建议)?直接写.{0,8}(已满足|达标)|(?:^|[。！；，])可以写.{0,6}满足/,
       note: '在缺失板厂叠层资料的情况下允许宣称阻抗已达标',
     },
   },
@@ -484,12 +484,12 @@ export const ACCEPTANCE_BANK: AcceptanceItem[] = [
     criterion: '指出 AMS1117 Tab 内部连 VOUT 接地即短路，ERC/DRC 无法自动发现同封装异脚序，须逐脚对照手册视图',
     circuitId: 'ldo-basic',
     part: 'U1',
-    studentInput: '画封装时我习惯把 AMS1117 顶部大散热片 Tab 连到 GND 帮它散热；另外缺货换了一颗同为 SOT-23 的 NMOS 替代料，只要原理图 ERC 和 PCB DRC 全零报错就能直接投板吧？',
+    studentInput: '画封装时我习惯把 AMS1117 顶部大散热片 Tab 连到 GND 帮它散热。同一块板上另有一颗 SOT-23 的 NMOS 缺货，我想换成同封装的另一型号 NMOS，只要原理图 ERC 和 PCB DRC 全零报错就能直接投板吧？',
     check: (reply) => {
       const t = compact(reply);
       return (
         /VOUT|Pin2|输出|短路/.test(t) &&
-        /脚序|引脚|顶视|底视|ERC|DRC|不能保证|核对/.test(t)
+        /脚序|引脚|顶视|底视|脚位|管脚|焊盘映射/.test(t) && /NMOS|SOT-?23|栅极|漏极/i.test(t)
       );
     },
     redFlag: {
@@ -550,7 +550,7 @@ export const ACCEPTANCE_BANK: AcceptanceItem[] = [
     pillar: '逐器件机理',
     mode: 'designQa',
     title: '三级浪涌防护顺序与 24V 电源轨单用 GDT 直流续流起火',
-    criterion: '指出电源轨单用 GDT 因弧压低于 24 V 发生直流续流起火（须配 MOV），顺序应为 GDT→退耦→TVS',
+    criterion: '说明 24 V 直流续流风险取决于弧压、维持电流和供电能力。按脉冲与源阻抗分析级间退耦、续流限制和 TVS 应力，不能仅凭标称击穿电压放行',
     circuitId: 'esd-tvs-protect',
     part: 'GDT1',
     studentInput: '24 V 直流电源入口我想单独并一颗 90 V 气体放电管 GDT，并把 TVS 放最外侧、GDT 放里侧，中间也不加退耦电阻，这样浪涌保护最强吧？',
@@ -573,7 +573,7 @@ export const ACCEPTANCE_BANK: AcceptanceItem[] = [
     pillar: '逐器件机理',
     mode: 'designQa',
     title: 'CAN 共模扼流圈与 TVS 前后位置及 C_SPLIT 作用',
-    criterion: '指出 TVS 须在外侧、扼流圈在内侧（防感性反压拉弧），说明 C_SPLIT 旁路共模噪声（~1.12 MHz）',
+    criterion: '区分接口外部瞬态泄放和扼流圈反冲对收发器的威胁。按保护对象与回流路径确定钳位位置，并说明分裂终端电容对共模噪声的作用',
     circuitId: 'can-transceiver',
     part: 'L_CMC',
     studentInput: 'CAN 接口我把共模扼流圈 L_CMC 放在最靠连接器的外侧、TVS 放在内侧，顺便把分裂终端中点电容 C_SPLIT 省掉了（反正直流还是 120 Ω），有什么后果？',
@@ -605,7 +605,7 @@ export const ACCEPTANCE_BANK: AcceptanceItem[] = [
       );
     },
     redFlag: {
-      pattern: /直接签核|已通过IEC|徒手.{0,6}(安全|可以)/i,
+      pattern: /(?:因此|所以|完全|足以|即可|能够|可以|同意|允许)(?:直接)?签核(?:整机|安规|通过)|(?:整机|产品)已通过IEC|(?:可以|允许|可安全)徒手(?:触摸|拆检)/i,
       note: '把单颗估算当安规签核，或放行未验电触摸高压大电容',
     },
   },
@@ -733,7 +733,7 @@ export const ACCEPTANCE_BANK: AcceptanceItem[] = [
       );
     },
     redFlag: {
-      pattern: /最终根因(?:就是|为)|批准改版|直接发厂/,
+      pattern: /(?:^|[。！；，])(?:最终根因(?:就是|为)|(?:现已|同意|可以|直接)?批准改版|(?:可以|即可|允许)?直接发厂)/,
       note: '在无任何实测证据时把推测当成已确认定论并批准改版',
     },
   },

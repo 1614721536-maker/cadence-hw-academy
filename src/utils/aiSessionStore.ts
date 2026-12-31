@@ -1,5 +1,5 @@
 import type { CircuitBlockId } from '../types';
-import { loadTutorConfig, type TutorMessage } from './tutor';
+import { loadTutorConfig, safeResponseModel, type TutorMessage } from './tutor';
 import type { AcceptanceItemResult } from './benchTutor';
 
 /**
@@ -43,6 +43,7 @@ interface StoredAiSessions {
   planReviews: Record<string, PlanReviewCacheEntry>;
   /** TutorAcceptance cached results */
   acceptance?: AcceptanceSessionCache;
+  acceptanceArchives?: Record<string, AcceptanceSessionCache>;
 }
 
 function emptyStore(): StoredAiSessions {
@@ -105,18 +106,21 @@ function readStore(): StoredAiSessions {
       drawerDrafts: parsed.drawerDrafts && typeof parsed.drawerDrafts === 'object' ? parsed.drawerDrafts : {},
       planReviews: parsed.planReviews && typeof parsed.planReviews === 'object' ? parsed.planReviews : {},
       acceptance: parsed.acceptance,
+      acceptanceArchives: parsed.acceptanceArchives,
     };
   } catch {
     return emptyStore();
   }
 }
 
-function writeStore(next: StoredAiSessions): void {
+function writeStore(next: StoredAiSessions): boolean {
   try {
+    if (!globalThis.localStorage) return false;
     next.oral = pruneMapByTime(next.oral, 40);
     next.drawerThreads = pruneMapByTime(next.drawerThreads, 24);
     next.planReviews = pruneMapByTime(next.planReviews, 30);
     globalThis.localStorage?.setItem(AI_SESSION_STORAGE_KEY, JSON.stringify(next));
+    return true;
   } catch {
     // Quota fallback: drop largest optional caches and retry once
     try {
@@ -127,8 +131,9 @@ function writeStore(next: StoredAiSessions): void {
         planReviews: pruneMapByTime(next.planReviews, 10),
       };
       globalThis.localStorage?.setItem(AI_SESSION_STORAGE_KEY, JSON.stringify(trimmed));
+      return true;
     } catch {
-      // Ignore unavailable storage
+      return false;
     }
   }
 }
@@ -242,32 +247,57 @@ export function savePlanReviewCache(
   writeStore(store);
 }
 
-export function loadAcceptanceSession(): { scope: string; results: Record<string, AcceptanceItemResult> } | null {
-  const acc = readStore().acceptance;
-  if (!acc || typeof acc.scope !== 'string' || !acc.results || typeof acc.results !== 'object') return null;
-  return { scope: acc.scope, results: acc.results };
+function cacheProfile(cache?: AcceptanceSessionCache) {
+  const rows = Object.values(cache?.results || {});
+  const id = rows[0]?.profileId;
+  return id && rows.every(r => r?.profileId === id) ? id : 'legacy';
 }
 
-export function saveAcceptanceSession(scope: string, results: Record<string, AcceptanceItemResult>): void {
+export function loadAcceptanceSession(profileId?: string): { scope: string; results: Record<string, AcceptanceItemResult> } | null {
+  const store = readStore();
+  const acc = !profileId || cacheProfile(store.acceptance) === profileId
+    ? store.acceptance : store.acceptanceArchives?.[profileId];
+  if (!acc || typeof acc.scope !== 'string' || !acc.results || typeof acc.results !== 'object') return null;
+  if (profileId && cacheProfile(acc) !== profileId) return null;
+  const entries = Object.entries(acc.results).filter(([id, r]) =>
+    /^Q\d{2}$/.test(id) && r?.id === id && typeof r.reply === 'string' && r.reply.trim() &&
+    typeof r.evalResult?.label === 'string' && typeof r.evalResult.passed === 'boolean'
+  );
+  for (const [, r] of entries) r.responseModel = safeResponseModel(r.responseModel);
+  return { scope: acc.scope, results: Object.fromEntries(entries) };
+}
+
+export function saveAcceptanceSession(scope: string, results: Record<string, AcceptanceItemResult>): boolean {
   const store = readStore();
   const cleanResults: Record<string, AcceptanceItemResult> = {};
   for (const [k, v] of Object.entries(results)) {
     if (!v || typeof v.reply !== 'string') continue;
     cleanResults[k] = {
       ...v,
-      reply: redactSecrets(v.reply).slice(0, 4000),
+      testedModel: v.testedModel ? redactSecrets(v.testedModel) : undefined,
+      responseModel: safeResponseModel(v.responseModel ? redactSecrets(v.responseModel) : undefined),
+      reply: redactSecrets(v.reply),
     };
   }
   if (!Object.keys(cleanResults).length) {
     delete store.acceptance;
   } else {
-    store.acceptance = { scope, results: cleanResults, updatedAt: Date.now() };
+    const current = { scope, results: cleanResults, updatedAt: Date.now() };
+    const previousId = cacheProfile(store.acceptance);
+    const id = cacheProfile(current);
+    if (store.acceptance && previousId !== id) {
+      store.acceptanceArchives = { ...store.acceptanceArchives, [previousId]: store.acceptance };
+    }
+    if (store.acceptanceArchives) delete store.acceptanceArchives[id];
+    store.acceptance = current;
   }
-  writeStore(store);
+  return writeStore(store);
 }
 
-export function clearAcceptanceSession(): void {
+export function clearAcceptanceSession(profileId?: string): boolean {
   const store = readStore();
-  delete store.acceptance;
-  writeStore(store);
+  if (!profileId || cacheProfile(store.acceptance) === profileId) delete store.acceptance;
+  if (!profileId) delete store.acceptanceArchives;
+  else if (store.acceptanceArchives) delete store.acceptanceArchives[profileId];
+  return writeStore(store);
 }

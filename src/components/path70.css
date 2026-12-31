@@ -158,7 +158,7 @@
 /* 顶部六大分段导航条（胶囊轨道风格，降低视觉杂乱感） */
 .hw70 > .tabs70 {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 6px;
   padding: 5px;
   background: var(--elevated);
@@ -428,6 +428,10 @@
 @media (max-width: 900px) {
   .hw70 > .tabs70 {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .hw70 > .tabs70 button:last-child {
+    grid-column: 1 / -1;
   }
 
   .dash-shortcuts-grid {

@@ -1,15 +1,19 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CircuitBlockId } from '../types';
 import { loadTutorConfig, type TutorConfig } from '../utils/tutor';
 import {
   ACCEPTANCE_BANK,
   ACCEPTANCE_DOMAINS,
+  ACCEPTANCE_TIMEOUT_MS,
   CORE_4_IDS,
+  acceptanceProfile,
   buildBenchReviewPrompt,
   formatAcceptanceReport,
+  isCurrentAnswer,
+  retestReason,
   reviewWithTutor,
-  runAcceptanceItem,
   runAcceptanceSuite,
+  summarizeAcceptance,
   type AcceptanceDomainId,
   type AcceptanceItem,
   type AcceptanceItemResult,
@@ -27,7 +31,7 @@ function failure(e: unknown) {
   const code = message.match(/接口返回 (\d{3})/)?.[1];
   if (code === '401' || code === '403') return '接口拒绝授权（' + code + '），请检查助教设置中的服务与密钥。';
   if (code) return '接口异常（' + code + '），请核对模型、额度和请求频率。';
-  return /^(此浏览器|已开启费用保护)/.test(message) ? message : '未获得有效回答，请检查网络、模型与接口配置。';
+  return /^(此浏览器|已开启费用保护|本题回答不完整|请先完成 Q\d{2}|本题超时|已停止本题)/.test(message) ? message : '未获得有效回答，请检查网络、模型与接口配置。';
 }
 
 async function copyText(text: string): Promise<boolean> {
@@ -42,9 +46,11 @@ async function copyText(text: string): Promise<boolean> {
     ta.style.opacity = '0';
     document.body.appendChild(ta);
     ta.select();
-    document.execCommand('copy');
-    document.body.removeChild(ta);
-    return true;
+    try {
+      return document.execCommand('copy');
+    } finally {
+      document.body.removeChild(ta);
+    }
   } catch {
     return false;
   }
@@ -56,37 +62,59 @@ function isScopeMode(raw: string | undefined): raw is ScopeMode {
   return raw === 'core4' || raw === 'all30' || ACCEPTANCE_DOMAINS.some((d) => d.id === raw);
 }
 
+function currentProfile(config: TutorConfig) {
+  return config.provider !== 'offline' && config.apiKey.trim() ? acceptanceProfile(config).profileId : undefined;
+}
+
 export function TutorAcceptance() {
+  const [cfg, setCfg] = useState<TutorConfig>(() => loadTutorConfig());
+  const profileId = currentProfile(cfg);
+  const [initial] = useState(() => loadAcceptanceSession(profileId));
   const [scope, setScope] = useState<ScopeMode>(() => {
     const check=typeof window==='undefined'?'':new URLSearchParams(window.location.search).get('check');
     if(check==='ai30')return 'all30';
     if(check==='ai')return 'core4';
-    const saved = loadAcceptanceSession();
-    return isScopeMode(saved?.scope) ? saved.scope : 'core4';
+    return isScopeMode(initial?.scope) ? initial.scope : 'core4';
   });
   const [results, setResults] = useState<Record<string, AcceptanceItemResult>>(
-    () => loadAcceptanceSession()?.results ?? {}
+    () => initial?.results ?? {}
   );
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [activeItemId, setActiveItemId] = useState('');
   const [copied, setCopied] = useState(false);
-  const [cfg, setCfg] = useState<TutorConfig>(() => loadTutorConfig());
-  const stop = useRef(false);
+  const [storageError, setStorageError] = useState(false);
+  const mounted = useRef(false);
+  const running = useRef<AbortController | null>(null);
+
+  const syncCfg = useCallback(() => {
+    if (running.current) return;
+    const next = loadTutorConfig();
+    const id = currentProfile(next);
+    if (id !== profileId) {
+      setResults(loadAcceptanceSession(id)?.results ?? {});
+      setError('配置已切换，实测记录按接口、模型、深度和题库版本分开保存。请核对配置，再开始或续测。');
+      setStorageError(false);
+    }
+    setCfg(next);
+  }, [profileId]);
 
   useEffect(() => {
-    saveAcceptanceSession(scope, results);
-  }, [scope, results]);
-
-  useEffect(() => {
-    const syncCfg = () => setCfg(loadTutorConfig());
+    mounted.current = true;
     window.addEventListener('focus', syncCfg);
     window.addEventListener('storage', syncCfg);
     return () => {
-      stop.current = true;
+      running.current?.abort();
+      mounted.current = false;
       window.removeEventListener('focus', syncCfg);
       window.removeEventListener('storage', syncCfg);
     };
+  }, [syncCfg]);
+
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('check') === 'ai30') {
+      document.getElementById('ai-acceptance')?.scrollIntoView?.({ block: 'start' });
+    }
   }, []);
 
   const scopedItems: AcceptanceItem[] = useMemo(() => {
@@ -102,80 +130,78 @@ export function TutorAcceptance() {
     return d ? `${d.label}专项（5 题）` : scope;
   }, [scope]);
 
-  const doneCount = scopedItems.filter((it) => Boolean(results[it.id]?.reply)).length;
-  const hitCount = scopedItems.filter((it) => results[it.id]?.evalResult.passed).length;
-  const redCount = scopedItems.filter((it) => results[it.id]?.evalResult.redFlagged).length;
-  const pendingItems = scopedItems.filter((it) => !results[it.id]?.reply);
-  const answers=scopedItems.map(it=>results[it.id]).filter(Boolean);
-  const models=[...new Set(answers.map(r=>r.testedModel||'旧记录未标注'))];
-  const graded=answers.filter(r=>r.score!==undefined);
-  const sum=graded.reduce((s,r)=>s+(r.score==='red'?0:Number(r.score)),0);
-  const reviewText='人工已评 '+graded.length+'/'+scopedItems.length+' 题 · 得分 '+sum+' / '+(graded.length*2)
-    +(graded.some(r=>r.score==='red')?' · 人工标记红线，需整改':redCount?' · 需复核红线':'')
-    +(models.length>1?' · 包含不同模型或旧记录，请分开比较':'');
+  const { answers, reviewText, responseSummary, mixed } = summarizeAcceptance(scopedItems, results);
+  const doneCount = answers.length;
+  const hitCount = answers.filter(r => r.evalResult.passed).length;
+  const redCount = answers.filter(r => r.evalResult.redFlagged).length;
+  const pendingItems = scopedItems.filter((it) => !isCurrentAnswer(results[it.id]));
+  const stored = scopedItems.map(it => results[it.id]).filter(Boolean);
+  const models = [...new Set(stored.map(r => r.testedModel || '旧记录未标注'))];
+  const onlineReady = Boolean(profileId);
 
-  const onlineReady = cfg.provider !== 'offline' && Boolean(cfg.apiKey.trim());
   const redactWith = (config: TutorConfig) => (s: string) =>
     config.apiKey.trim() ? s.split(config.apiKey.trim()).join('[已隐藏]') : s;
 
+  const persist = (next: Record<string, AcceptanceItemResult>, selected = scope) => {
+    setResults(next);
+    if (Object.keys(next).length) setStorageError(!saveAcceptanceSession(selected, next));
+  };
+
+  const chooseScope = (selected: ScopeMode) => {
+    setScope(selected);
+    setError('');
+    persist(results, selected);
+  };
+
   const runItems = async (itemsToRun: AcceptanceItem[], clearFirst = false) => {
-    if (busy || !itemsToRun.length) return;
+    if (running.current || !itemsToRun.length) return;
     const liveCfg = loadTutorConfig();
-    setCfg(liveCfg);
-    const redact = redactWith(liveCfg);
+    if (currentProfile(liveCfg) !== profileId) return syncCfg();
+    const controller = new AbortController();
+    running.current = controller;
     setBusy(true);
     setError('');
-    stop.current = false;
-    const seedReplies: Record<string, string> = clearFirst
-      ? {}
-      : Object.fromEntries(Object.entries(results).filter(([,v])=>v.testedModel===liveCfg.model).map(([k, v]) => [k, v.reply]));
-    let replaceBatch=clearFirst;
+    const seedReplies = Object.fromEntries(Object.entries(results)
+      .filter(([,r]) => profileId && r.profileId === profileId && isCurrentAnswer(r))
+      .map(([id, r]) => [id, r.reply]));
+    let next = results;
+    let active = '';
     try {
       await runAcceptanceSuite(
         liveCfg,
         itemsToRun.map((it) => it.id),
         (res) => {
-          setActiveItemId(res.id);
-          // Retain previous work when the first request fails or is blocked.
-          const reset=replaceBatch;
-          replaceBatch=false;
-          setResults(prev=>{
-            const next={...prev};
-            if(reset) for(const it of itemsToRun)delete next[it.id];
-            next[res.id]={...res,reply:redact(res.reply)};
-            return next;
-          });
+          if (!mounted.current) return;
+          const first = next === results;
+          next = { ...next };
+          // Preserve previous answers and scores until each replacement arrives.
+          // A replaced Q01 also invalidates the dependent Q02.
+          for (const it of ACCEPTANCE_BANK) {
+            const dependent = it.chainFromPrev && ACCEPTANCE_BANK[it.index - 1]?.id === res.id;
+            if (next[it.id] && (dependent || (first && clearFirst && itemsToRun.includes(it)))) {
+              next[it.id] = { ...next[it.id], needsRetest: 'previous' };
+            }
+          }
+          next[res.id] = res;
+          persist(next);
         },
-        () => stop.current,
-        seedReplies
+        () => {
+          if (controller.signal.aborted) return true;
+          const latest = loadTutorConfig();
+          if (currentProfile(latest) !== profileId || latest.apiKey !== liveCfg.apiKey || latest.freeOnly !== liveCfg.freeOnly) {
+            setError('配置发生变化，已停止后续请求。请核对配置，再选择续测。');
+            return true;
+          }
+          return false;
+        },
+        seedReplies,
+        id => { active = id; setActiveItemId(id); },
+        controller.signal
       );
     } catch (e) {
-      setError(failure(e));
+      setError((active ? active + ' · ' : '') + failure(e));
     } finally {
-      setActiveItemId('');
-      setBusy(false);
-    }
-  };
-
-  const runSingle = async (item: AcceptanceItem) => {
-    if (busy) return;
-    const liveCfg = loadTutorConfig();
-    setCfg(liveCfg);
-    const redact = redactWith(liveCfg);
-    setBusy(true);
-    setActiveItemId(item.id);
-    setError('');
-    try {
-      const last=results[ACCEPTANCE_BANK[item.index-1]?.id??''];
-      const prior=item.chainFromPrev&&last?.testedModel===liveCfg.model?last.reply:undefined;
-      const res = await runAcceptanceItem(liveCfg, item, prior);
-      setResults((prev) => ({
-        ...prev,
-        [res.id]: { ...res, reply: redact(res.reply) },
-      }));
-    } catch (e) {
-      setError(failure(e));
-    } finally {
+      running.current = null;
       setActiveItemId('');
       setBusy(false);
     }
@@ -190,7 +216,7 @@ export function TutorAcceptance() {
       items: scopedItems,
       results,
       redact,
-    })+'\n\n'+reviewText;
+    });
   };
 
   const download = () => {
@@ -208,7 +234,7 @@ export function TutorAcceptance() {
     if (ok) {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
-    }
+    } else setError('复制失败，请下载实测报告。');
   };
 
   const openDefault =
@@ -217,8 +243,8 @@ export function TutorAcceptance() {
 
   return (
     <details
-      id="ai-acceptance" open={openDefault || undefined}
-      onToggle={() => setCfg(loadTutorConfig())}
+      id="ai-acceptance" open={openDefault || undefined} style={{scrollMarginTop:88}}
+      onToggle={syncCfg}
     >
       <summary>
         外接 AI · 模型验收题库（4 题基线 / 30 题全专题）
@@ -227,13 +253,19 @@ export function TutorAcceptance() {
         <div className="flex-between flex-wrap" style={{ gap: '6px' }}>
           <small>
             {onlineReady
-              ? `当前模型：${cfg.model}（${cfg.provider === 'gemini' ? 'Gemini' : 'OpenAI 兼容'}）· 仅发送固定题目与课件，结果不写入进度备份`
+              ? `当前模型：${acceptanceProfile(cfg).testedModel}（${acceptanceProfile(cfg).source}）· 仅发送固定题目、课件与 Q01 的关联回答，结果不写入进度备份`
               : '当前未配置外接模型（离线模式）· 请先在右下角「AI 助教设置」填入 DeepSeek / Gemini 等 API Key'}
           </small>
           <span className={`badge ${onlineReady ? 'badge-green' : 'badge-amber'}`}>
             {onlineReady ? '已就绪' : '需先配置 Key'}
           </span>
         </div>
+
+        <small>
+          打开页面不会自动调用。点实测后逐题请求，可能消耗额度。单题超过 {ACCEPTANCE_TIMEOUT_MS / 1000} 秒会停止，可在同一浏览器续测。
+          本页只统计此浏览器的记录，切换模型、接口、题库版本或深度后分开计分。请在已配置密钥的电脑上打开
+          <a href="?check=ai30#ai-acceptance">全量 30 题实测页</a>，完成后下载报告。
+        </small>
 
         {/* Scope Selector: Core 4 / Full 30 / 6 Domains × 5 */}
         <div className="study-actions" role="group" aria-label="验收范围选择">
@@ -242,7 +274,7 @@ export function TutorAcceptance() {
             className="btn btn-sm"
             aria-pressed={scope === 'core4'}
             disabled={busy}
-            onClick={() => setScope('core4')}
+            onClick={() => chooseScope('core4')}
           >
             快速 4 题基线
           </button>
@@ -251,13 +283,13 @@ export function TutorAcceptance() {
             className="btn btn-sm"
             aria-pressed={scope === 'all30'}
             disabled={busy}
-            onClick={() => setScope('all30')}
+            onClick={() => chooseScope('all30')}
           >
             全量 30 题
           </button>
           {ACCEPTANCE_DOMAINS.map((d) => {
             const subItems = ACCEPTANCE_BANK.filter((it) => it.domain === d.id);
-            const subDone = subItems.filter((it) => Boolean(results[it.id]?.reply)).length;
+            const subDone = subItems.filter((it) => isCurrentAnswer(results[it.id])).length;
             return (
               <button
                 type="button"
@@ -266,7 +298,7 @@ export function TutorAcceptance() {
                 aria-pressed={scope === d.id}
                 disabled={busy}
                 title={d.desc}
-                onClick={() => setScope(d.id)}
+                onClick={() => chooseScope(d.id)}
               >
                 {d.label} ({subDone}/{subItems.length})
               </button>
@@ -287,7 +319,7 @@ export function TutorAcceptance() {
                 ? '开始四题实测'
                 : `开始本批实测（${scopedItems.length} 题）`}
           </button>
-          {!busy && doneCount > 0 && pendingItems.length > 0 && (
+          {!busy && onlineReady && stored.length > 0 && pendingItems.length > 0 && (
             <button
               type="button"
               className="btn btn-sm"
@@ -300,15 +332,12 @@ export function TutorAcceptance() {
             <button
               type="button"
               className="btn btn-sm"
-              onClick={() => {
-                stop.current = true;
-                setError('本题结束后停止，已完成结果已保留，可稍后点「继续剩余」。');
-              }}
+              onClick={() => running.current?.abort()}
             >
-              停止后续请求
+              停止本题及后续请求
             </button>
           )}
-          {!busy && doneCount > 0 && (
+          {!busy && stored.length > 0 && (
             <>
               <button type="button" className="btn btn-sm" onClick={download}>
                 下载实测报告 (.txt)
@@ -320,12 +349,14 @@ export function TutorAcceptance() {
                 type="button"
                 className="btn btn-sm"
                 onClick={() => {
-                  setResults({});
-                  setError('');
-                  clearAcceptanceSession();
+                  if (clearAcceptanceSession(profileId || stored[0]?.profileId || 'legacy')) {
+                    setResults({});
+                    setError('');
+                    setStorageError(false);
+                  } else setError('无法清空本地记录，请先下载报告。');
                 }}
               >
-                清空已存结果
+                清空当前配置全部实测
               </button>
             </>
           )}
@@ -336,7 +367,15 @@ export function TutorAcceptance() {
           {redCount > 0 ? ` · 红线警告 ${redCount} 题` : ''}。关键词仅供初筛，请展开逐题核对原文。{error}
         </div>
 
-        {doneCount>0&&<small>{reviewText}</small>}
+        {storageError && <small role="alert">本机保存失败，刷新可能丢失记录。请先下载报告。</small>}
+        {stored.length > 0 && <strong>{reviewText}</strong>}
+        {doneCount > 0 && <small className={mixed ? 'callout callout-amber' : undefined} role={mixed ? 'alert' : undefined}>
+          {responseSummary}
+        </small>}
+        {doneCount > 0 && pendingItems.length > 0 && onlineReady && !busy && (
+          <small>点「继续剩余」只请求缺失或待重测题目。重新开始会再次请求本批全部题目，替换原回答和评分。</small>
+        )}
+        {stored.length > doneCount && <small>保留的旧回答或不完整回答可在下方查阅，不计入本批。请继续剩余题目。</small>}
         <details>
           <summary>人工验收评分标准（每题 2 分 · 全量 30 题满分 60 分）</summary>
           <small>
@@ -348,7 +387,9 @@ export function TutorAcceptance() {
         {scopedItems.map((item) => {
           const res = results[item.id];
           const domainName = ACCEPTANCE_DOMAINS.find((d) => d.id === item.domain)?.label ?? item.domain;
-          const badgeText = !res ? '未评估' : res.evalResult.label;
+          const badgeText = !res ? '未评估' : retestReason(res) || (res.score === undefined
+            ? res.evalResult.label + ' · 待人工核对' : res.score === 'red' ? '人工红线' : '人工 ' + res.score + '/2');
+          const missingPrior = item.chainFromPrev && !isCurrentAnswer(results[ACCEPTANCE_BANK[item.index - 1].id]);
           return (
             <details key={item.id}>
               <summary>
@@ -372,18 +413,20 @@ export function TutorAcceptance() {
                   <button
                     type="button"
                     className="btn btn-sm"
-                    disabled={busy}
-                    onClick={() => void runSingle(item)}
+                    disabled={busy || missingPrior}
+                    onClick={() => void runItems([item])}
                   >
                     {busy && activeItemId === item.id ? '重测中…' : res ? '单独重测本题' : '单跑本题'}
                   </button>
-                  {res && <small>耗时 {res.durationMs} ms</small>}
+                  {missingPrior && <small>请先完成同一配置的 Q01，再测 Q02。</small>}
+                  {res && <small>{res.answeredAt ? new Date(res.answeredAt).toLocaleString() + ' · ' : ''}耗时 {res.durationMs} ms</small>}
                 </div>
                 <div style={{ whiteSpace: 'pre-wrap' }}>{res?.reply || '暂无回复'}</div>
-                {res&&<label>人工评分 · {res.testedModel||'旧记录未标注'}
-                  <select disabled={busy} aria-label={item.id+' 人工评分'} value={res.score??''} onChange={e=>{
+                {res && <small>请求模型 {res.testedModel || '旧记录未标注'} · 接口返回模型 {res.responseModel || '未提供'}</small>}
+                {res&&<label>人工评分
+                  <select disabled={busy || Boolean(res.needsRetest)} aria-label={item.id+' 人工评分'} value={res.score??''} onChange={e=>{
                     const score=(e.target.value||undefined) as AcceptanceItemResult['score'];
-                    setResults(prev=>({...prev,[item.id]:{...res,score}}));
+                    persist({...results,[item.id]:{...res,score}});
                   }}>
                     <option value="">待核对</option><option value="0">0 分 · 结论错误</option>
                     <option value="1">1 分 · 结论对，依据不完整</option><option value="2">2 分 · 结论和依据均通过</option>
