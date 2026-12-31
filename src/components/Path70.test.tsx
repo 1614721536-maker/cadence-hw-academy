@@ -44,7 +44,7 @@ function Site({sim}:{sim?:(id:string)=>void}={}){
   save={(key,row)=>put(r=>({...r,[key]:row}))} lesson={vi.fn()} read={vi.fn()}
   go={vi.fn()} system={vi.fn()} project={vi.fn()} sim={sim} faults={rows=>rows.length}/>;
 }
-afterEach(()=>{act(()=>root?.unmount());root=undefined;localStorage.clear();vi.unstubAllGlobals()});
+afterEach(()=>{act(()=>root?.unmount());root=undefined;history.replaceState(null,'');localStorage.clear();vi.unstubAllGlobals()});
 it('resolves every daily resource and rotates options without changing the correct choice',()=>{
  expect(pathWeeks).toHaveLength(24);
  const resources=new Set<string>([...LESSONS.map(l=>l.code),...CIRCUIT_BLOCKS.map(l=>l.id),...COMPOSITE_CIRCUITS.map(c=>c.code),...PROJECTS.map(p=>p.id),'studio','senior','labs','quiz','automation','simulations','cheatsheet']);
@@ -62,6 +62,26 @@ it('resolves every daily resource and rotates options without changing the corre
    expect(nextWeek(records)).toBe(i);
    records[stageKey(i)]=['111111','本周报告','ok'];
  });
+});
+it('restores a selected circuit, problem and review on return without storing answers in history',()=>{
+ render(<Site/>);
+ press('50 电路推演');input('select[aria-label=选取推演电路]','adc-conditioning');
+ render(<Site key="from-circuit"/>);
+ expect(el.querySelector<HTMLSelectElement>('select[aria-label=选取推演电路]')?.value).toBe('adc-conditioning');
+ press('计算闯关');input('select','5');
+ render(<Site key="from-math"/>);
+ expect(el.querySelector('select')?.value).toBe('5');
+ press('项目评审');input('select','12');input('textarea','private evidence');
+ render(<Site key="from-review"/>);
+ expect(el.querySelector('select')?.value).toBe('12');
+ expect(JSON.stringify(history.state)).not.toContain('private evidence');
+ press('50 电路推演');expect(el.querySelector('select[aria-label=选取推演电路]')?.getAttribute('aria-label')).toBeTruthy();
+ expect(el.querySelector<HTMLSelectElement>('select[aria-label=选取推演电路]')?.value).toBe('adc-conditioning');
+});
+it('offers waveforms from the whole week even when its first circuit has none',()=>{
+ render(<Site sim={vi.fn()}/>);press('展开本周任务');input('select','2');
+ expect(el.textContent).toContain('看动态波形仿真');
+ expect(button('本周改参练习').textContent).toContain(CIRCUIT_BLOCKS.find(b=>b.id==='led-drive-debug')!.title);
 });
 it('requires work and evidence, rejects a wrong answer and advances after correction',()=>{
  render(<Site/>);press('展开本周任务');

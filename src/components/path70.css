@@ -189,7 +189,7 @@
   box-shadow: var(--shadow-sm);
 }
 
-:where(.hw70 svg) {
+:where(.hw70 svg:not(.lucide)) {
   width: 100%;
   max-width: 540px;
   display: block;

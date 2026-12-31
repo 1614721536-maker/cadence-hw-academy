@@ -1,3 +1,4 @@
+import { recallView, rememberView } from '../utils/trainingView';
 import { useState } from 'react';
 import { RadarChart } from './StudioProfile';
 import type {NavSection,UserProgress} from '../types';
@@ -34,7 +35,10 @@ export function schedule70(r:string[],day:string,remembered:boolean){
 export function LearnTools({progress,save,go,profile,lesson}:{progress:UserProgress;save:StudySave;go:(s:NavSection)=>void;profile:boolean;lesson:(id:string)=>void}){
  const records=progress.labResponses??{},day=todayDay();
  const due=CIRCUIT_BLOCKS.filter(b=>{const d=records['skill70-'+b.id]?.[3];return d&&d<=day});
- const [i,set]=useState(0),[id,select]=useState(due[0]?.id??CIRCUIT_BLOCKS[0].id);
+ const [i,pickReview]=useState(()=>recallView('review', [...steps,...reviews].map((_,i)=>i),0));
+ const [id,pickSkill]=useState(()=>recallView('skill',CIRCUIT_BLOCKS.map(b=>b.id),due[0]?.id??CIRCUIT_BLOCKS[0].id));
+ const set=(value:number)=>{pickReview(value);rememberView('review',value)};
+ const select=(value:typeof id)=>{pickSkill(value);rememberView('skill',value)};
  const key='skill70-'+id,r=records[key]??[],bits=r[0]||'000000',note=r[1]||'';
  const tasks=[...steps,...reviews.map(([a,b,c,d])=>[a,b,c,d])];
  const t=tasks[i],entry=records['review70-'+i]??[];

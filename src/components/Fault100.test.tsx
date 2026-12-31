@@ -16,6 +16,7 @@ let container: HTMLDivElement | null = null;
 let root: ReturnType<typeof createRoot> | null = null;
 
 afterEach(() => {
+  history.replaceState(null,'');
   if (root) {
     act(() => {
       root?.unmount();
@@ -74,6 +75,12 @@ function clickButtonContaining(el: HTMLElement, text: string) {
 }
 
 describe('Fault100 交互证伪工作台与错题重练流程', () => {
+  it('returns to the case selected on this browser entry', () => {
+    history.replaceState({hardwareTraining:{case:'F042'}},'');
+    const {el}=mountFault100();
+    expect(el.querySelector('.f100-case-title')?.textContent).toBe(FAULT100_BY_ID.F042.title);
+  });
+
   it('在未开始筛选下选择第一条假设后不跳到其他题', () => {
     const {el}=mountFault100();
     const current=FAULT100_BY_ID.F001;

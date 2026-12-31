@@ -9144,6 +9144,10 @@ export function parseFault100Record(record: readonly string[] | null | undefined
       misses,
       updatedAt,
     };
+    // A truncated or stale backup must never lock a learner out of an incomplete case.
+    if (status === 'passed' && (!attempts || !evaluateFault100Entry(c, map[id]).passed)) {
+      map[id].status = 'in_progress';
+    }
   }
   return map;
 }
@@ -9193,7 +9197,7 @@ export function serializeFault100Record(map: Readonly<Record<string, Fault100Ent
 
 export function countDiscriminatingProbes(c: Fault100Case, measuredProbes: readonly number[]): number {
   let count = 0;
-  for (const idx of measuredProbes) {
+  for (const idx of new Set(measuredProbes)) {
     const probe = c.probes[idx];
     if (probe && probe.discriminating && !probe.hazardous) {
       count += 1;
@@ -9203,7 +9207,8 @@ export function countDiscriminatingProbes(c: Fault100Case, measuredProbes: reado
 }
 
 export function evaluateFault100Entry(c: Fault100Case, entry: Fault100Entry): Fault100EvalResult {
-  const hypothesesReady = entry.hyposLocked && entry.hypotheses.length >= FAULT100_MIN_HYPOTHESES;
+  const hypotheses = new Set(entry.hypotheses.filter(i => Number.isInteger(i) && !!c.hypotheses[i]));
+  const hypothesesReady = entry.hyposLocked && hypotheses.size >= FAULT100_MIN_HYPOTHESES;
   const includedTrueHypothesis = entry.hypotheses.includes(c.trueHypothesisIndex);
   const discriminatingMeasured = countDiscriminatingProbes(c, entry.probes);
   const probesReady = discriminatingMeasured >= FAULT100_MIN_DISCRIMINATING_PROBES;

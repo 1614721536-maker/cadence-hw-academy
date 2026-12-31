@@ -33,6 +33,11 @@ describe('v71 CSS cascade isolation between Path70 and nested Fault100', () => {
     }
   });
 
+  it('does not enlarge warning, search or button icons to diagram width', () => {
+    expect(path70Css).not.toContain(':where(.hw70 svg)');
+    expect(path70Css).toContain(':where(.hw70 svg:not(.lucide))');
+  });
+
   it('keeps segmented tab rail styling and Fault100 mobile search icon clearance', () => {
     expect(path70Css).toContain('.hw70 > .tabs70');
     expect(path70Css).toContain('.dash-shortcuts-grid');

@@ -1,3 +1,4 @@
+import { recallView, rememberView } from '../utils/trainingView';
 import { useState, useMemo } from 'react';
 import {todayDay} from '../data/masteryProfile';
 import { LESSONS } from '../data/curriculum';
@@ -32,7 +33,8 @@ const names=['path','models','math','faults','review','skills'];
 export function Path70(p:Props){
   const records=p.progress.labResponses??{};
   const search=typeof window==='undefined'?'':new URLSearchParams(window.location.search).get('training')||'';
-  const [tab,setTab]=useState(()=>Math.max(0,names.indexOf(search)));
+  const [tab,selectTab]=useState(()=>names.indexOf(recallView('tab',names,names.includes(search)?search:'path')));
+  const setTab=(i:number)=>{selectTab(i);rememberView('tab',names[i])};
   const [week,setWeek]=useState(()=>Number.isInteger(+records['path70-view']?.[0]) && pathWeeks[+records['path70-view'][0]]?+records['path70-view'][0]:nextWeek(records));
   const [expanded,expand]=useState(()=>names.includes(search));
   const [choice,choose]=useState('');
@@ -43,9 +45,10 @@ export function Path70(p:Props){
   const completed=pathWeeks.filter((_,i)=>passed(records[stageKey(i)]??[])).length;
   const next=bits.indexOf('0'),ok=passed(r);
   const evidence=r[1]??'';
-  const weeklyCircuit=CIRCUIT_BLOCKS.find(b=>w.links.includes(b.id));
-  const weeklySims=weeklyCircuit?simulationsForCircuit(weeklyCircuit.id):[];
-  const [model,setModel]=useState<CircuitBlockId>('buck-basic');
+  const weeklyCircuits=w.links.flatMap(k=>CIRCUIT_BLOCKS.filter(b=>b.id===k));
+  const weeklyCircuit=weeklyCircuits[0];
+  const weeklySims=[...new Map(weeklyCircuits.flatMap(b=>simulationsForCircuit(b.id)).map(sim=>[sim.id,sim])).values()];
+  const [model,setModel]=useState<CircuitBlockId>(()=>recallView('circuit',CIRCUIT_BLOCKS.map(b=>b.id),'buck-basic'));
   const save=(mask:string,text:string,status?:string,count=attempt)=>p.save(key,[mask,text,status!==undefined?status:(r[2]==='ok'?'ok':''),String(count)]);
   const faultRows=useMemo(()=>[0,1,2].flatMap(i=>records['case70-'+i]??[]),[records]);
   const day=todayDay(),due=CIRCUIT_BLOCKS.filter(b=>{const d=records['skill70-'+b.id]?.[3];return d&&d<=day}).length;
@@ -67,8 +70,8 @@ export function Path70(p:Props){
         <b>{phases[Math.floor(week/4)]} · {w.q}</b>
         <p>{w.nav}</p>
         {weeklyCircuit&&<div className="row70">
-          <button onClick={()=>{setModel(weeklyCircuit.id);setTab(1)}}>本周改参练习 · {weeklyCircuit.title}</button>
-          {p.sim&&weeklySims[0]&&<button onClick={()=>p.sim!(weeklySims[0].id)}>看动态波形仿真 · {weeklySims[0].title}</button>}
+          <button onClick={()=>{setModel(weeklyCircuit.id);rememberView('circuit',weeklyCircuit.id);setTab(1)}}>本周改参练习 · {weeklyCircuit.title}</button>
+          {p.sim&&weeklySims.map(sim=><button key={sim.id} onClick={()=>p.sim!(sim.id)}>看动态波形仿真 · {sim.title}</button>)}
         </div>}
         <div className="row70">{w.links.slice(1).map(k=>resource(k,p))}</div>
         {w.tasks.map((t,i)=><label className="task70" key={i}><input type="checkbox" checked={bits[i]==='1'} onChange={()=>{choose('');save(bits.slice(0,i)+(bits[i]==='1'?'0':'1')+bits.slice(i+1),evidence)}}/><span><b>任务 {i+1}　</b>{t}</span></label>)}
@@ -84,7 +87,7 @@ export function Path70(p:Props){
         </div>
       </div>}
     </>}
-    {tab===1&&<><SwitchBench openSim={p.sim}/><SweepPicker initial={model} open={p.read} openSim={p.sim}/></>}
+    {tab===1&&<><SwitchBench openSim={p.sim}/><SweepPicker initial={model} onSelect={id=>{setModel(id);rememberView('circuit',id)}} open={p.read} openSim={p.sim}/></>}
     {tab===2&&<EngineeringExam save={p.save} records={records}/>}
     {tab===3&&<>
       <p>先分析现象，再找能排除假设的证据。下列操作均在网页模拟，危险选项不能照做。</p>

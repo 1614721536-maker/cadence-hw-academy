@@ -90,7 +90,7 @@ export function SweepLab({id}:{id:CircuitBlockId}){
       <button onClick={()=>change(50+(percent-50+17)%(id==='ldo-basic'?63:101))}>换一组参数</button><button aria-pressed={live} onClick={()=>{setLive(!live);show(false);setAnswer('')}}>{live?'切回独立计算':'实时看曲线'}</button></div>
     <p>{s.why}</p>
     {!valid(percent)?<p role="alert" className="alert70">已超出按 1.3 V 压差预算的稳压范围。无法保证输出，请降低设定值。</p>:<>
-    {adcOver&&<p role="alert" className="alert70">超量程警示：当前空载分压 {showNum(y)} V 已超过 3.3 V ADC 轨{y>3.6?'及典型 3.6 V 绝对耐压上限':''}，实际芯片会导通片内保护二极管钳位并可能串扰相邻通道；请减小下臂或加前端限幅。</p>}
+    {adcOver&&<p role="alert" className="alert70">超量程警示：空载分压{(live||revealed)?'约 '+showNum(y)+' V ':''}超过本例假设的 3.3 V 满量程。实际引脚电压还取决于输入负载和保护网络。请核实具体芯片的允许输入范围、绝对最大额定值及注入电流限制，不能假定有内部钳位。先在纸面调整分压比并复核最坏工况。</p>}
     {!live&&<div className="row70"><input aria-label="计算结果" placeholder={'填数字，单位 '+b.unit} value={answer} maxLength={30} onChange={e=>{setAnswer(e.target.value);show(false)}}/>
     <button onClick={()=>show(true)}>{answer.trim()?'校验计算':'查看推导'}</button></div>}
     {(live||revealed)&&<div className="box70" role="status">
@@ -110,11 +110,11 @@ export function SweepLab({id}:{id:CircuitBlockId}){
     </div>}</>}
   </div>;
 }
-export function SweepPicker({open,openSim,initial='buck-basic'}:{initial?:CircuitBlockId;open:(id:CircuitBlockId)=>void;openSim?:(simId:string)=>void}){
+export function SweepPicker({open,openSim,onSelect,initial='buck-basic'}:{initial?:CircuitBlockId;onSelect?:(id:CircuitBlockId)=>void;open:(id:CircuitBlockId)=>void;openSim?:(simId:string)=>void}){
  const [id,set]=useState<CircuitBlockId>(initial);
  const block=CIRCUIT_BLOCKS.find(b=>b.id===id)!;
  const linkedSims=simulationsForCircuit(id);
- return <><select aria-label="选取推演电路" value={id} onChange={e=>set(e.target.value as CircuitBlockId)}>
+ return <><select aria-label="选取推演电路" value={id} onChange={e=>{const next=e.target.value as CircuitBlockId;set(next);onSelect?.(next)}}>
    {CIRCUIT_BLOCKS.map(b=><option value={b.id} key={b.id}>{b.title}</option>)}
  </select><SweepLab key={id} id={id}/>
  <details key={'formula'+id}><summary>本电路公式与边界</summary>{block.formulas.map((f,i)=><p key={i}><b>{f.name}</b><br/>{f.expr}<br/>{f.example}</p>)}</details>

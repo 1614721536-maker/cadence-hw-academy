@@ -1,3 +1,4 @@
+import { recallView, rememberView } from '../utils/trainingView';
 import { useMemo, useState } from 'react';
 import {
   Activity,
@@ -77,7 +78,7 @@ export function Fault100({ record, save }: Fault100Props) {
   const entryMap = useMemo(() => parseFault100Record(record), [record]);
   const summary = useMemo(() => summarizeFault100(record), [record]);
 
-  const [selectedId, setSelectedId] = useState<string>(FAULT100_CASES[0].id);
+  const [selectedId, setSelectedId] = useState<string>(()=>recallView('case',Object.keys(FAULT100_BY_ID),FAULT100_CASES[0].id));
   const [domainFilter, setDomainFilter] = useState<'all' | Fault100Domain>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | Fault100Status>('all');
   const [searchText, setSearchText] = useState<string>('');
@@ -170,6 +171,7 @@ export function Fault100({ record, save }: Fault100Props) {
   const commitEntry = (nextEntry: Fault100Entry) => {
     // The current question can leave the filtered list as soon as the first answer is saved.
     setSelectedId(nextEntry.id);
+    rememberView('case',nextEntry.id);
     if(statusFilter!=='all' && statusFilter!==nextEntry.status) setStatusFilter('all');
     const nextMap: Record<string, Fault100Entry> = Object.create(null);
     for (const key of Object.keys(entryMap)) {
@@ -181,6 +183,7 @@ export function Fault100({ record, save }: Fault100Props) {
 
   const selectCase = (id: string) => {
     setSelectedId(id);
+    rememberView('case',id);
     setHazardAlert(null);
     setShowWrongHint(false);
     setJustSubmittedId(null);

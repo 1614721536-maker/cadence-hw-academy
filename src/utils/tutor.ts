@@ -784,11 +784,10 @@ export function cleanTutorReplyText(raw: string): string {
  * transparently flags that static textbook figures are not a live recomputation.
  */
 export function isCustomNumericQuery(question: string): boolean {
-  const q = question.trim();
-  if (!q) return false;
-  const hasQty = /\d+(?:\.\d+)?\s*(?:mV|V|mA|uA|µA|A|kΩ|MΩ|mΩ|Ω|ohm|uF|µF|nF|pF|uH|µH|mH|kHz|MHz|Hz|mW|W|℃|°C)/i.test(q);
-  if (!hasQty) return false;
-  return /(?:如果|假如|若把|把.{0,12}(?:改成|换成|改为|调到|变成)|(?:改成|换成|改为|改用|换用|变成)\s*\d|重新算|重算|重选|按我的|我这板|我板子|换成.*怎么|改成.*多少)/.test(q);
+  const q = question.normalize('NFKC').trim();
+  const quantity = /\d+(?:\.\d+)?\s*(?:[pnumμkMG]?(?:V|A|Ω|ohms?|F|H|Hz|W|s)|k(?![A-Za-z])|°C|%|[千兆毫微纳皮]?(?:伏|安|欧|法|亨|赫|瓦|秒)|摄氏度)/i;
+  if (!quantity.test(q)) return false;
+  return /如果|假如|若(?:把|将|输入|输出|负载|电压|电流|改)|(?:改成|换成|改为|改用|换用|调到|设为|变成|增至|降至)\s*(?:约|为)?\s*\d|重新算|重算|重选|按我的|我这板|我板子|换成.*怎么|改成.*多少/.test(q);
 }
 
 const OFFLINE_RECALC_GUARDRAIL =

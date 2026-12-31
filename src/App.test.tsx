@@ -421,6 +421,6 @@ describe('UI views and diagrams smoke rendering', () => {
     expect(html).toContain('单电路四步精练');
     expect(html).not.toContain('30 分钟');
     expect(html).not.toContain('120 分钟');
-    expect(html).toContain('v73');
+    expect(html).toContain('v74');
   });
 });

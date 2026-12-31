@@ -1,3 +1,4 @@
+import { recallView, rememberView } from '../utils/trainingView';
 import {useState} from 'react';
 import {showNum,matches} from '../data/sweep70';
 import type { StudySave } from '../data/dailyStudy';
@@ -17,7 +18,7 @@ export const problems:Problem[]=[
  ['数字接口','串行时序余量','时钟频率 / MHz',10,'ns',x=>500/x-18-6-3,'数据在下降沿推出、下个上升沿采样，占空比 50%。最大输出延迟 18 ns、建立时间 6 ns、最坏偏斜 3 ns。求建立余量。','可用时间为半周期。余量 = 500/fMHz − tCO,max − tSU − tskew，负数说明无法保证建立。','另查最短路径的保持时间、占空比失真与抖动。',(x,y)=>`半周期 T/2 = 500 / ${showNum(x)} = ${showNum(500/x)} ns → 余量 = ${showNum(500/x)} − 18 − 6 − 3 = ${showNum(y)} ns`],
 ];
 export function EngineeringExam({records,save}:{records:Record<string,string[]>;save:StudySave}){
- const [idx,set]=useState(0),[draft,type]=useState(''),[mark,grade]=useState('');
+ const [idx,set]=useState(()=>recallView('math',problems.map((_,i)=>i),0)),[draft,type]=useState(''),[mark,grade]=useState('');
  const [area,title,label,start,unit,calc,cond,derive,why,subst]=problems[idx];
  const key='calc70-'+idx,r=records[key]??[];
  const seed=Math.max(0,parseInt(r[0])||0)%9;
@@ -25,7 +26,7 @@ export function EngineeringExam({records,save}:{records:Record<string,string[]>;
  const y=calc(x);
  function clear(){grade('');type('')}
  return <div className="inside70"><div className="row70 between70"><b>工程计算 · {area}</b><div className="row70">{r[1]==='ok'&&<span className="badge70 ok70">本题已通过</span>}<span className="minor70">通过 {problems.filter((_,i)=>records['calc70-'+i]?.[1]==='ok').length} / {problems.length}</span></div></div>
- <select aria-label="工程计算题目" value={idx} onChange={e=>{set(+e.target.value);clear()}}>{problems.map(([a,t],i)=><option key={t} value={i}>{a} · {t}{records['calc70-'+i]?.[1]==='ok'?' ✓':''}</option>)}</select>
+ <select aria-label="工程计算题目" value={idx} onChange={e=>{set(+e.target.value);rememberView('math',+e.target.value);clear()}}>{problems.map(([a,t],i)=><option key={t} value={i}>{a} · {t}{records['calc70-'+i]?.[1]==='ok'?' ✓':''}</option>)}</select>
  <h3>{title}</h3><p>{cond}</p><div className="box70"><b>{label} = {x}</b>
  <div className="row70"><input disabled={r[1]==='retry'||!!mark} value={draft} maxLength={32} aria-label="我的计算" placeholder={'请填写数值 · '+unit} onChange={e=>{type(e.target.value);grade('')}}/>{unit}
  <button disabled={!draft.trim()||!!mark||r[1]==='retry'} onClick={()=>{const ok=matches(draft,y);const state=ok?'ok':'retry';grade(state);save(key,[String(seed),ok||r[1]==='ok'?'ok':'retry'])}}>核对</button>
